@@ -7,8 +7,9 @@ import androidx.sqlite.db.SupportSQLiteQuery
 internal data class SourceRow(@PrimaryKey val slot: Int = 1, val sourceId: String, val generation: String, val secret: ByteArray, val savedAt: Long, val kind: String? = null, val label: ByteArray? = null) {
     override fun toString() = "[protected source row]"
 }
-@Entity(tableName = "item_identities", indices = [Index(value = ["sourceId", "identityKey"], unique = true)])
-internal data class IdentityRow(@PrimaryKey val id: Int, val sourceId: String, val identityKey: String)
+/** [syncKey] is the item's sync key sealed with its playlist's key (HMAC), so the database alone cannot be matched. */
+@Entity(tableName = "item_identities", indices = [Index(value = ["sourceId", "identityKey"], unique = true), Index(value = ["sourceId", "syncKey"])])
+internal data class IdentityRow(@PrimaryKey val id: Int, val sourceId: String, val identityKey: String, val syncKey: String? = null)
 @Entity(tableName = "library_entries", indices = [Index(value = ["sourceId", "position"]), Index(value = ["sourceId", "kind", "position"]), Index(value = ["sourceId", "groupLabel", "position"]), Index(value = ["sourceId", "guideKey"])])
 internal data class EntryRow(@PrimaryKey val id: Int, val position: Int, val title: String?, val groupLabel: String?, val kind: String, val seriesId: Long?, val providerKey: String?, val address: ByteArray?, @ColumnInfo(defaultValue = "''") val sourceId: String,
     val categoryKey: String? = null, val year: Int? = null, val rating: Double? = null, val artwork: ByteArray? = null, val guideKey: String? = null) {
@@ -20,7 +21,13 @@ internal data class ActiveRow(@PrimaryKey val slot: Int = 1, val sourceId: Strin
 @Entity(tableName = "entry_search")
 internal data class SearchRow(@PrimaryKey @ColumnInfo(name = "rowid") val id: Int, val searchText: String)
 @Entity(tableName = "favourites", primaryKeys = ["sourceId", "itemId"])
-internal data class FavouriteRow(val sourceId: String, val itemId: Int)
+internal data class FavouriteRow(val sourceId: String, val itemId: Int, @ColumnInfo(defaultValue = "0") val changedAt: Long = 0)
+/** When a favourite was removed, so a paired device's older "added" does not bring it back. */
+@Entity(tableName = "favourite_removals", primaryKeys = ["sourceId", "itemId"])
+internal data class FavouriteRemovalRow(val sourceId: String, val itemId: Int, val changedAt: Long)
+internal data class SyncFavouriteRow(val sourceId: String, val itemId: Int, val favourite: Boolean, val changedAt: Long)
+internal data class SyncMatchRow(val id: Int, val syncKey: String)
+internal data class SyncBackfillRow(val id: Int, val providerKey: String?, val address: ByteArray?)
 @Entity(tableName = "watch_progress", primaryKeys = ["sourceId", "refDigest"], indices = [Index(value = ["sourceId", "kind", "completed", "watchedAtMs"])])
 internal data class WatchProgressRow(val sourceId: String, val refDigest: String, val rootItemId: Int, val kind: String, val positionMs: Long,
     val durationMs: Long?, val completed: Boolean, val watchedAtMs: Long, val snapshot: ByteArray?) {
@@ -58,9 +65,28 @@ internal interface LibraryDao {
     @Query("SELECT itemId FROM favourites WHERE sourceId = :sourceId") suspend fun favouriteIds(sourceId: String): List<Int>
     @Query("DELETE FROM favourites WHERE sourceId = :sourceId") suspend fun clearFavourites(sourceId: String)
     @Query("DELETE FROM favourites") suspend fun clearFavourites()
+    @Query("SELECT changedAt FROM favourites WHERE sourceId = :sourceId AND itemId = :id") suspend fun favouriteChangedAt(sourceId: String, id: Int): Long?
+    @Upsert suspend fun favouriteRemoval(row: FavouriteRemovalRow)
+    @Query("SELECT changedAt FROM favourite_removals WHERE sourceId = :sourceId AND itemId = :id") suspend fun favouriteRemovedAt(sourceId: String, id: Int): Long?
+    @Query("DELETE FROM favourite_removals WHERE sourceId = :sourceId AND itemId = :id") suspend fun clearFavouriteRemoval(sourceId: String, id: Int)
+    @Query("DELETE FROM favourite_removals WHERE sourceId = :sourceId") suspend fun clearFavouriteRemovals(sourceId: String)
+    @Query("DELETE FROM favourite_removals") suspend fun clearFavouriteRemovals()
+    @Query("""SELECT sourceId, itemId, 1 AS favourite, changedAt FROM favourites
+        UNION ALL SELECT sourceId, itemId, 0 AS favourite, changedAt FROM favourite_removals
+        ORDER BY changedAt DESC LIMIT :limit""") suspend fun syncFavourites(limit: Int): List<SyncFavouriteRow>
+    @Query("""SELECT sourceId, itemId, 1 AS favourite, changedAt FROM favourites WHERE sourceId = :sourceId AND itemId = :id
+        UNION ALL SELECT sourceId, itemId, 0 AS favourite, changedAt FROM favourite_removals WHERE sourceId = :sourceId AND itemId = :id""")
+    suspend fun syncFavourite(sourceId: String, id: Int): List<SyncFavouriteRow>
+    @Query("SELECT * FROM watch_progress ORDER BY watchedAtMs DESC LIMIT :limit") suspend fun syncProgress(limit: Int): List<WatchProgressRow>
+    @Query("""SELECT i.id, i.syncKey FROM item_identities i JOIN library_entries e ON e.sourceId = i.sourceId AND e.id = i.id
+        WHERE i.sourceId = :sourceId AND i.syncKey IN (:keys)""") suspend fun syncMatches(sourceId: String, keys: List<String>): List<SyncMatchRow>
+    @Query("""SELECT e.id, e.providerKey, e.address FROM library_entries e JOIN item_identities i ON i.sourceId = e.sourceId AND i.id = e.id
+        WHERE e.sourceId = :sourceId AND i.syncKey IS NULL LIMIT :limit""") suspend fun syncBackfill(sourceId: String, limit: Int): List<SyncBackfillRow>
+    @Query("UPDATE item_identities SET syncKey = :syncKey WHERE id = :id") suspend fun setSyncKey(id: Int, syncKey: String)
     @Query("SELECT * FROM watch_progress WHERE sourceId = :sourceId AND refDigest = :refDigest") suspend fun progress(sourceId: String, refDigest: String): WatchProgressRow?
     @Upsert suspend fun progress(row: WatchProgressRow)
     @Query("DELETE FROM watch_progress WHERE sourceId = :sourceId AND refDigest = :refDigest") suspend fun clearProgress(sourceId: String, refDigest: String)
+    @Query("SELECT * FROM watch_progress WHERE sourceId = :sourceId AND refDigest IN (:digests)") suspend fun progressRows(sourceId: String, digests: List<String>): List<WatchProgressRow>
     @Query("DELETE FROM watch_progress WHERE sourceId = :sourceId") suspend fun clearProgress(sourceId: String)
     @Query("DELETE FROM watch_progress") suspend fun clearProgress()
     @Query("""SELECT w.*, e.title AS rootTitle, e.groupLabel AS rootGroup, e.kind AS rootKind, e.artwork AS rootArtwork, s.generation AS generation
@@ -108,5 +134,5 @@ internal interface LibraryDao {
     @Query("DELETE FROM guide_state") suspend fun clearGuideState()
 }
 @Database(entities = [SourceRow::class, IdentityRow::class, EntryRow::class, ActiveRow::class, SearchRow::class, FavouriteRow::class, WatchProgressRow::class,
-    GuideStateRow::class, GuideChannelRow::class, GuideProgrammeRow::class], version = 5, exportSchema = true)
+    GuideStateRow::class, GuideChannelRow::class, GuideProgrammeRow::class, FavouriteRemovalRow::class], version = 6, exportSchema = true)
 internal abstract class LibraryDatabase : RoomDatabase() { abstract fun library(): LibraryDao }

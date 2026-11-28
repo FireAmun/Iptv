@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import com.posthog.android.PostHogAndroid
+import kotlinx.coroutines.flow.asSharedFlow
 
 class IptvApplication : Application() {
     val libraryStore by lazy { com.fireamun.iptv.core.storage.RoomLibraryStore.open(this) }
@@ -18,10 +19,15 @@ class IptvApplication : Application() {
     /** Process-wide so a guide download survives Activity recreation. */
     val guideRefresher by lazy { GuideRefresher(libraryStore, guideScope, { GuideRefresher.unmetered(this) }) }
     private val remoteScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    private val syncApplied = kotlinx.coroutines.flow.MutableSharedFlow<Boolean>(extraBufferCapacity = 8, onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+    /** Emits after the paired phone or TV changed a watch position here, with true when a favourite changed too. */
+    val syncUpdates = syncApplied.asSharedFlow()
+    /** Favourites and Continue Watching shared with the paired phone or TV while connected. */
+    val remoteSync by lazy { RemoteLibrarySync(libraryStore, { parentalControls.locks(it) }, remoteScope, { syncApplied.tryEmit(it) }) }
     /** TV side of the phone remote; listens only while a TV screen is in front. */
-    val remoteHost by lazy { RemoteHost(this, remoteScope) }
+    val remoteHost by lazy { RemoteHost(this, remoteScope, sync = remoteSync) }
     /** Phone side of the phone remote. */
-    val remoteController by lazy { RemoteController(this, remoteScope) }
+    val remoteController by lazy { RemoteController(this, remoteScope, sync = remoteSync) }
     override fun onCreate() {
         super.onCreate()
         initializePostHog()

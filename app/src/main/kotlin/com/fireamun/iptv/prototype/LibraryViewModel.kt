@@ -125,6 +125,17 @@ class LibraryViewModel(
         return try { guideStore?.schedule(sourceId, itemId, now - 2 * 3_600_000L, now + 48 * 3_600_000L, 500).orEmpty() } catch (_: ImportFailure) { emptyList() }
     }
     /** A new guide was stored: lists re-read so live rows show it. */
+    /**
+     * The paired phone or TV changed Continue Watching here, and favourites when [favourites] is set. Only the lists
+     * reload: a resume question or a playback being chosen is left alone.
+     */
+    fun syncApplied(favourites: Boolean) {
+        val state = mutableState.value
+        if (state.activeSourceId == null || state.importing || state.saving || state.restoring || state.switchingSource || state.storageBlocked) return
+        if (favourites) browseInput.value = browseInput.value.copy(revision = browseInput.value.revision + 1)
+        progress.historyChanged()
+    }
+
     fun guideUpdated(sourceId: String) { if (sourceId == mutableState.value.activeSourceId) updateBrowse(loadCategories = false) }
 
     /** Every category label of [kind] in the active playlist, for choosing parental locks. */

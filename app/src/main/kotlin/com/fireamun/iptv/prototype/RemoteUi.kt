@@ -84,6 +84,7 @@ internal fun TvRemoteSettings(host: RemoteHost) {
     Column(Modifier.fillMaxWidth().testTag("remote_settings"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(DR.string.remote_tv_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(stringResource(DR.string.remote_tv_description), color = p.muted, style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(DR.string.remote_sync_note), color = p.muted, style = MaterialTheme.typography.bodyMedium)
         if (ui.unavailable) Text(stringResource(DR.string.remote_tv_unavailable), color = p.error)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(DR.string.remote_tv_enabled), Modifier.weight(1f), fontWeight = FontWeight.Medium)
@@ -289,6 +290,7 @@ internal fun PhoneRemoteSettings(controller: RemoteController) {
     Column(Modifier.fillMaxWidth().testTag("remote_client"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(stringResource(DR.string.remote_phone_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Text(stringResource(DR.string.remote_phone_description), color = p.muted, style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(DR.string.remote_sync_note), color = p.muted, style = MaterialTheme.typography.bodyMedium)
         if (tv == null) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(onClick = {

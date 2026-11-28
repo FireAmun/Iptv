@@ -271,6 +271,7 @@ abstract class LibraryActivity : AppCompatActivity() {
             SideEffect { liveOrder = { catalogue.itemSnapshotList.items.filter { it.kind == ContentKind.LIVE || it.kind == ContentKind.UNKNOWN }.map { it.id } } }
             val guideClock = rememberGuideClock()
             LaunchedEffect(Unit) { guide.updates.collect { library.guideUpdated(it) } }
+            LaunchedEffect(Unit) { (application as IptvApplication).syncUpdates.collect { library.syncApplied(it) } }
             val browserState = rememberSaveableStateHolder()
             // A recreated activity has already consumed this launch, even if rotated mid-intro.
             var introFinished by remember { mutableStateOf(savedInstanceState != null) }

@@ -7,6 +7,9 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import com.fireamun.iptv.core.data.*
 import com.fireamun.iptv.core.model.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.io.*
@@ -17,11 +20,21 @@ import java.util.UUID
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-class RoomLibraryStore private constructor(private val database: LibraryDatabase, private val protector: EnvelopeProtector) : LibraryPersistence, PlaybackProgressPersistence, GuidePersistence {
+class RoomLibraryStore private constructor(private val database: LibraryDatabase, private val protector: EnvelopeProtector) : LibraryPersistence, PlaybackProgressPersistence, GuidePersistence, SyncPersistence {
     private val dao = database.library()
     private val mutex = Mutex()
     private val progressStore = WatchProgressStore(dao)
     private class Envelope(val source: SourceSpec, val key: ByteArray)
+
+    // What changed on this device after a paired device's cursor; memory only (a new connection gets everything).
+    private sealed interface Touch
+    private data class FavouriteTouch(val sourceId: String, val itemId: Int) : Touch
+    private data class ProgressTouch(val sourceId: String, val refDigest: String) : Touch
+    private val journalLock = Any()
+    private val journal = ArrayDeque<Pair<Long, Touch>>()
+    private var journalFloor = 0L
+    private val changes = MutableStateFlow(0L)
+    override val localChanges: StateFlow<Long> = changes.asStateFlow()
 
     override suspend fun openSession(): LibrarySession? = guarded {
         mutex.withLock { database.withTransaction {
@@ -114,8 +127,12 @@ class RoomLibraryStore private constructor(private val database: LibraryDatabase
     override suspend fun setFavourite(sourceId: String, generation: String, itemId: Int, favourite: Boolean): Unit = guarded {
         mutex.withLock { database.withTransaction {
             require(dao.source(sourceId)?.generation == generation && dao.entry(sourceId, itemId) != null)
-            if (favourite) dao.favourite(FavouriteRow(sourceId, itemId)) else dao.clearFavourite(sourceId, itemId)
-        } }
+            writeFavourite(sourceId, itemId, favourite, System.currentTimeMillis())
+        }; touch(FavouriteTouch(sourceId, itemId)) }
+    }
+    private suspend fun writeFavourite(sourceId: String, itemId: Int, favourite: Boolean, changedAt: Long) {
+        if (favourite) { dao.favourite(FavouriteRow(sourceId, itemId, changedAt)); dao.clearFavouriteRemoval(sourceId, itemId) }
+        else { dao.clearFavourite(sourceId, itemId); dao.favouriteRemoval(FavouriteRemovalRow(sourceId, itemId, changedAt)) }
     }
 
     override suspend fun restore(): SavedLibrary? = guarded {
@@ -198,7 +215,7 @@ class RoomLibraryStore private constructor(private val database: LibraryDatabase
         mutex.withLock {
             val empty = database.withTransaction {
                 require(dao.source(sourceId) != null)
-                dao.clearSearch(sourceId); dao.clearFavourites(sourceId); dao.clearProgress(sourceId); dao.clearEntries(sourceId); dao.clearIdentities(sourceId); dao.clearSource(sourceId)
+                dao.clearSearch(sourceId); dao.clearFavourites(sourceId); dao.clearFavouriteRemovals(sourceId); dao.clearProgress(sourceId); dao.clearEntries(sourceId); dao.clearIdentities(sourceId); dao.clearSource(sourceId)
                 dao.clearGuideChannels(sourceId); dao.clearProgrammes(sourceId); dao.clearGuideState(sourceId)
                 val remaining = dao.sources()
                 if (remaining.isEmpty()) dao.clearActive()
@@ -273,15 +290,17 @@ class RoomLibraryStore private constructor(private val database: LibraryDatabase
                                 // Occurrences are global so duplicates retain their original identity
                                 // semantics even when they straddle a batch boundary.
                                 val occurrence = occurrences.getOrDefault(digest, 0); occurrences[digest] = occurrence + 1
-                                entry to "$digest:$occurrence"
+                                Triple(entry, "$digest:$occurrence", SyncKeys.forItem(source, entry.providerKey, entry.address)?.let { sealSyncKey(key, it) })
                             }
                             val identities = if (refreshing) dao.identities(id, batch.map { it.second }).associateBy { it.identityKey } else emptyMap()
                             val added = ArrayList<IdentityRow>(batch.size)
-                            val rows = batch.mapIndexed { offset, (entry, identityKey) ->
+                            val rows = batch.mapIndexed { offset, (entry, identityKey, syncKey) ->
                                 currentCoroutineContext().ensureActive()
-                                val stable = identities[identityKey] ?: run {
+                                val stable = identities[identityKey]?.also { kept ->
+                                    if (syncKey != null && kept.syncKey != syncKey) dao.setSyncKey(kept.id, syncKey)
+                                } ?: run {
                                     require(nextId <= Int.MAX_VALUE)
-                                    IdentityRow(nextId++.toInt(), id, identityKey).also { added.add(it) }
+                                    IdentityRow(nextId++.toInt(), id, identityKey, syncKey).also { added.add(it) }
                                 }
                                 val channel = entry.channel
                                 if (remapped != null) remapped.add(PlaylistEntry(channel.copy(id = stable.id), entry.address, entry.seriesId, entry.providerKey, entry.artwork))
@@ -316,7 +335,7 @@ class RoomLibraryStore private constructor(private val database: LibraryDatabase
     override suspend fun clear(): Unit = guarded {
         mutex.withLock {
             database.withTransaction {
-                dao.clearSearch(); dao.clearFavourites(); dao.clearProgress(); dao.clearEntries(); dao.clearIdentities(); dao.clearSource(); dao.clearActive()
+                dao.clearSearch(); dao.clearFavourites(); dao.clearFavouriteRemovals(); dao.clearProgress(); dao.clearEntries(); dao.clearIdentities(); dao.clearSource(); dao.clearActive()
                 dao.clearGuideChannels(); dao.clearProgrammes(); dao.clearGuideState()
             }
             clearUnusedKey()
@@ -329,9 +348,9 @@ class RoomLibraryStore private constructor(private val database: LibraryDatabase
             val source = dao.source(target.sourceId) ?: error("Missing saved source")
             val root = dao.entry(target.sourceId, target.rootItemId) ?: error("Missing catalogue root")
             val authenticated = envelope(source)
-            try { progressStore.save(target, progress, snapshot, root, authenticated.key) }
+            try { progressStore.save(target, progress, snapshot, root, authenticated.key); progressStore.digest(target, authenticated.key) }
             finally { authenticated.key.fill(0) }
-        } }
+        }.also { touch(ProgressTouch(target.sourceId, it)) } }
     }
     override suspend fun read(target: ProgressTarget): ProgressRecord? = guarded {
         mutex.withLock { database.withTransaction {
@@ -459,6 +478,156 @@ class RoomLibraryStore private constructor(private val database: LibraryDatabase
         return try { MediaAddress.parse(bytes.toString(Charsets.UTF_8)) ?: error("Invalid protected guide link") } finally { bytes.fill(0) }
     }
 
+    private fun touch(change: Touch) = synchronized(journalLock) {
+        val next = changes.value + 1
+        journal.addLast(next to change)
+        while (journal.size > MAX_JOURNAL) journalFloor = journal.removeFirst().first
+        changes.value = next
+    }
+
+    /** The sync key sealed with one playlist's key: matching needs that key, so the stored value reveals nothing. */
+    private fun sealSyncKey(key: ByteArray, syncKey: String): String {
+        val mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }
+        val bytes = "sync\u0000$syncKey".toByteArray(Charsets.UTF_8)
+        val sealed = mac.doFinal(bytes)
+        return try { hex(sealed) } finally { sealed.fill(0); bytes.fill(0) }
+    }
+    private fun hex(bytes: ByteArray) = buildString(bytes.size * 2) {
+        for (byte in bytes) { val value = byte.toInt() and 255; append("0123456789abcdef"[value ushr 4]); append("0123456789abcdef"[value and 15]) }
+    }
+    /** The portable key of one stored item; opens its link only when it has no server item number. */
+    private fun portableKey(row: SourceRow, envelope: Envelope, entry: EntryRow): String? {
+        val address = if (entry.providerKey != null && envelope.source.xtream != null) null
+            else decrypt(AesGcm { SecretKeySpec(envelope.key, "AES") }, entry.address, addressContext(row, entry.id))
+        return SyncKeys.forItem(envelope.source, entry.providerKey, address)
+    }
+
+    override suspend fun syncChanges(after: Long, share: (SyncItemInfo) -> Boolean): SyncChanges = guarded {
+        mutex.withLock { database.withTransaction {
+            val (cursor, touched) = synchronized(journalLock) {
+                val now = changes.value
+                if (after <= 0 || after < journalFloor || after > now) now to null
+                else now to journal.filter { it.first > after }.map { it.second }.distinct()
+            }
+            val favouriteRows = if (touched == null) dao.syncFavourites(MAX_SYNC_FAVOURITES)
+                else touched.filterIsInstance<FavouriteTouch>().flatMap { dao.syncFavourite(it.sourceId, it.itemId) }
+            val progressRows = if (touched == null) dao.syncProgress(MAX_SYNC_PROGRESS)
+                else touched.filterIsInstance<ProgressTouch>().groupBy { it.sourceId }.flatMap { (sourceId, list) -> dao.progressRows(sourceId, list.map { it.refDigest }) }
+            val opened = HashMap<String, Pair<SourceRow, Envelope>?>()
+            suspend fun open(sourceId: String) = if (sourceId in opened) opened[sourceId] else dao.source(sourceId)?.let { it to envelope(it) }.also { opened[sourceId] = it }
+            try {
+                val favourites = favouriteRows.mapNotNull { row ->
+                    currentCoroutineContext().ensureActive()
+                    val (source, envelope) = open(row.sourceId) ?: return@mapNotNull null
+                    val entry = dao.entry(row.sourceId, row.itemId) ?: return@mapNotNull null
+                    if (!share(SyncItemInfo(row.sourceId, ContentKind.valueOf(entry.kind), entry.groupLabel))) return@mapNotNull null
+                    portableKey(source, envelope, entry)?.let { FavouriteSync(it, row.favourite, row.changedAt) }
+                }.groupBy { it.key }.values.map { same -> same.maxBy { it.changedAtMs } }
+                val progress = progressRows.mapNotNull { row ->
+                    currentCoroutineContext().ensureActive()
+                    val (source, envelope) = open(row.sourceId) ?: return@mapNotNull null
+                    val root = dao.entry(row.sourceId, row.rootItemId) ?: return@mapNotNull null
+                    if (!share(SyncItemInfo(row.sourceId, ContentKind.valueOf(root.kind), root.groupLabel))) return@mapNotNull null
+                    val key = portableKey(source, envelope, root) ?: return@mapNotNull null
+                    val record = progressStore.read(ProgressReference(row.sourceId, row.refDigest), row, root, envelope.key) ?: return@mapNotNull null
+                    val episode = record.snapshot?.let { EpisodeSync(it.providerKey, it.title, it.season, it.episode) }
+                    ProgressSync(key, episode, record.progress)
+                }.groupBy { it.key to it.episode?.providerKey }.values.map { same -> same.maxBy { it.progress.watchedAtMs } }
+                SyncChanges(SyncSnapshot(favourites, progress), cursor)
+            } finally { opened.values.forEach { it?.second?.key?.fill(0) } }
+        } }
+    }
+
+    override suspend fun applySync(snapshot: SyncSnapshot): SyncApplied = guarded {
+        require(snapshot.favourites.size + snapshot.progress.size <= MAX_SYNC_APPLY)
+        if (snapshot.isEmpty) return@guarded SyncApplied(false)
+        val touched = ArrayList<Touch>()
+        val needs = ArrayList<EpisodeNeed>()
+        mutex.withLock {
+            database.withTransaction {
+                for (source in dao.sources()) {
+                    currentCoroutineContext().ensureActive()
+                    val envelope = envelope(source)
+                    try {
+                        backfillSyncKeys(source, envelope)
+                        val sealed = (snapshot.favourites.map { it.key } + snapshot.progress.map { it.key }).distinct().associateBy { sealSyncKey(envelope.key, it) }
+                        val matches = sealed.keys.chunked(500).flatMap { dao.syncMatches(source.sourceId, it) }.groupBy({ sealed.getValue(it.syncKey) }, { it.id })
+                        if (matches.isEmpty()) continue
+                        for (change in snapshot.favourites) for (itemId in matches[change.key].orEmpty()) {
+                            val local = maxOf(dao.favouriteChangedAt(source.sourceId, itemId) ?: -1, dao.favouriteRemovedAt(source.sourceId, itemId) ?: -1)
+                            if (change.changedAtMs <= local) continue
+                            val current = dao.isFavourite(source.sourceId, itemId)
+                            writeFavourite(source.sourceId, itemId, change.favourite, change.changedAtMs)
+                            if (current != change.favourite) touched += FavouriteTouch(source.sourceId, itemId)
+                        }
+                        for (change in snapshot.progress) for (rootId in matches[change.key].orEmpty()) {
+                            val root = dao.entry(source.sourceId, rootId) ?: continue
+                            val rootKind = ContentKind.valueOf(root.kind)
+                            val episode = change.episode
+                            val target = when {
+                                episode != null && rootKind == ContentKind.SERIES -> ProgressTarget(source.sourceId, rootId, ContentKind.EPISODE, episode.providerKey)
+                                episode == null && (rootKind == ContentKind.MOVIE || rootKind == ContentKind.EPISODE) -> ProgressTarget(source.sourceId, rootId, rootKind)
+                                else -> continue
+                            }
+                            val existing = progressStore.read(target, root, envelope.key)
+                            if (existing != null && existing.progress.watchedAtMs >= change.progress.watchedAtMs) continue
+                            val episodeSnapshot = if (episode == null) null
+                                else existing?.snapshot?.let { EpisodeSnapshot(it.providerKey, episode.title ?: it.title, episode.season ?: it.season, episode.episode ?: it.episode, it.address) }
+                            if (episode != null && episodeSnapshot == null) {
+                                // This device never opened that episode, so it has no link for it yet: the caller looks it up.
+                                val connection = envelope.source.xtream
+                                val seriesId = root.seriesId
+                                if (connection != null && seriesId != null) needs += EpisodeNeed(source.sourceId, rootId, seriesId, connection, change)
+                                continue
+                            }
+                            progressStore.save(target, change.progress, episodeSnapshot, root, envelope.key)
+                            touched += ProgressTouch(source.sourceId, progressStore.digest(target, envelope.key))
+                        }
+                    } finally { envelope.key.fill(0) }
+                }
+            }
+            touched.distinct().forEach(::touch)
+        }
+        SyncApplied(touched.isNotEmpty(), needs, touched.any { it is FavouriteTouch })
+    }
+
+    override suspend fun applyEpisode(need: EpisodeNeed, snapshot: EpisodeSnapshot): Boolean = guarded {
+        val episode = need.change.episode ?: return@guarded false
+        require(snapshot.providerKey == episode.providerKey)
+        mutex.withLock {
+            val digest = database.withTransaction {
+                val source = dao.source(need.sourceId) ?: return@withTransaction null
+                val root = dao.entry(need.sourceId, need.rootItemId)?.takeIf { it.kind == ContentKind.SERIES.name } ?: return@withTransaction null
+                val envelope = envelope(source)
+                try {
+                    val target = ProgressTarget(need.sourceId, need.rootItemId, ContentKind.EPISODE, episode.providerKey)
+                    val existing = progressStore.read(target, root, envelope.key)
+                    if (existing != null && existing.progress.watchedAtMs >= need.change.progress.watchedAtMs) return@withTransaction null
+                    progressStore.save(target, need.change.progress, snapshot, root, envelope.key)
+                    progressStore.digest(target, envelope.key)
+                } finally { envelope.key.fill(0) }
+            }
+            digest?.let { touch(ProgressTouch(need.sourceId, it)) }
+            digest != null
+        }
+    }
+
+    /** Gives items saved before sync existed their sealed sync key; once per playlist, in batches. */
+    private suspend fun backfillSyncKeys(source: SourceRow, envelope: Envelope) {
+        while (true) {
+            val rows = dao.syncBackfill(source.sourceId, BACKFILL_BATCH)
+            if (rows.isEmpty()) return
+            for (row in rows) {
+                currentCoroutineContext().ensureActive()
+                val address = if (row.providerKey != null && envelope.source.xtream != null) null
+                    else decrypt(AesGcm { SecretKeySpec(envelope.key, "AES") }, row.address, addressContext(source, row.id))
+                // An item that cannot be matched still gets a value, so it is not visited again.
+                val portable = SyncKeys.forItem(envelope.source, row.providerKey, address) ?: "none:${row.id}"
+                dao.setSyncKey(row.id, sealSyncKey(envelope.key, portable))
+            }
+        }
+    }
+
     private fun clearUnusedKey() {
         // The DB deletion is committed. Platform cleanup failure must not revive removed data in UI.
         try { protector.clear() }
@@ -501,8 +670,13 @@ class RoomLibraryStore private constructor(private val database: LibraryDatabase
     }
     companion object {
         private const val SAVE_BATCH_SIZE = 250
+        private const val MAX_JOURNAL = 2_000
+        private const val MAX_SYNC_FAVOURITES = 2_000
+        private const val MAX_SYNC_PROGRESS = 300
+        private const val MAX_SYNC_APPLY = 2_500
+        private const val BACKFILL_BATCH = 500
         private const val GUIDE_BATCH_SIZE = 500
         fun open(context: Context, name: String = "library.db", protector: EnvelopeProtector = KeystoreEnvelope()) =
-            RoomLibraryStore(Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build(), protector)
+            RoomLibraryStore(Room.databaseBuilder(context.applicationContext, LibraryDatabase::class.java, name).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build(), protector)
     }
 }

@@ -69,6 +69,13 @@ class PlaybackProgressCoordinator(
         refreshHistory()
     }
 
+    /** Reloads the rows after another device changed them, unless a resume question or a selection is in progress. */
+    fun historyChanged() {
+        val current = mutableState.value
+        if (current.prompt != null || current.loading || pending != null) return
+        refreshHistory()
+    }
+
     private fun refreshHistory() {
         val source = sourceId ?: return
         val kind = mutableState.value.kind ?: return
