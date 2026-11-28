@@ -2,6 +2,7 @@
 <resources>
     <string name="remote_tv_title">الهاتف كجهاز تحكم</string>
     <string name="remote_tv_description">استخدم هاتفًا عليه Amar Iptv كجهاز تحكم لهذا التلفزيون. يجب أن يكون الهاتف والتلفزيون على شبكة Wi-Fi نفسها، وأن يكون التطبيق مفتوحًا على التلفزيون.</string>
+    <string name="remote_sync_note">أثناء اتصال الهاتف كجهاز تحكم، تبقى المفضلة ومتابعة المشاهدة متطابقة على الهاتف والتلفزيون لقوائم التشغيل الموجودة على كليهما. تبقى الفئات المقفلة على كل جهاز.</string>
     <string name="remote_tv_enabled">السماح بالتحكم من الهاتف</string>
     <string name="remote_tv_pair">ربط هاتف</string>
     <string name="remote_tv_phones">الهواتف المرتبطة</string>

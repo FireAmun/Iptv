@@ -14,6 +14,7 @@ import com.fireamun.iptv.core.remote.RemoteKey
 import com.fireamun.iptv.core.remote.RemoteRefusal
 import com.fireamun.iptv.core.remote.RemoteServer
 import com.fireamun.iptv.core.remote.RemoteServerState
+import com.fireamun.iptv.core.remote.RemoteSync
 import com.fireamun.iptv.core.remote.SentSource
 import com.fireamun.iptv.core.remote.RemoteTrust
 import com.fireamun.iptv.core.remote.TrustedPhone
@@ -49,6 +50,7 @@ class RemoteHost(
     private val context: Context,
     private val scope: CoroutineScope,
     private val protector: EnvelopeProtector = KeystoreEnvelope(REMOTE_KEY_ALIAS),
+    private val sync: RemoteSync? = null,
 ) {
     private val preferences: SharedPreferences = context.getSharedPreferences("remote_host", Context.MODE_PRIVATE)
     private val trust = PreferencesRemoteTrust(preferences)
@@ -114,7 +116,7 @@ class RemoteHost(
         server?.let { return it }
         val identity = try { identity() } catch (_: Exception) { mutable.update { it.copy(unavailable = true) }; return null }
         fingerprint = identity.fingerprint
-        return RemoteServer(identity, trust, forwarding, { deviceName(context) }, scope).also { created ->
+        return RemoteServer(identity, trust, forwarding, { deviceName(context) }, scope, sync = sync).also { created ->
             server = created
             // Server state changes on network threads; screens collect [state], so it changes on the main thread.
             scope.launch(Dispatchers.Main.immediate) { created.state.collect { value -> mutable.update { it.copy(server = value) } } }

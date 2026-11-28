@@ -15,6 +15,7 @@ import com.fireamun.iptv.core.remote.RemoteKey
 import com.fireamun.iptv.core.remote.RemoteRefusal
 import com.fireamun.iptv.core.remote.RemoteRefusedException
 import com.fireamun.iptv.core.remote.RemoteSession
+import com.fireamun.iptv.core.remote.RemoteSync
 import com.fireamun.iptv.core.remote.SavedTv
 import com.fireamun.iptv.core.remote.SentSource
 import com.fireamun.iptv.core.storage.EnvelopeProtector
@@ -55,6 +56,7 @@ class RemoteController(
     private val scope: CoroutineScope,
     private val client: RemoteClient = RemoteClient(),
     private val protector: EnvelopeProtector = KeystoreEnvelope(RemoteHost.REMOTE_KEY_ALIAS),
+    private val sync: RemoteSync? = null,
 ) {
     private val preferences: SharedPreferences = context.getSharedPreferences("remote_client", Context.MODE_PRIVATE)
     private val discovery = RemoteDiscovery(context)
@@ -122,12 +124,12 @@ class RemoteController(
         publish { it.copy(connection = RemoteConnection.CONNECTING, problem = null) }
         connectJob = scope.launch {
             try {
-                val opened = try { client.connect(tv, scope) } catch (unreachable: IOException) {
+                val opened = try { client.connect(tv, scope, sync) } catch (unreachable: IOException) {
                     if (unreachable is RemoteRefusedException) throw unreachable
                     // The router may have given the TV a new address; the same certificate identifies it.
                     val moved = discovery.find(tv.fingerprint, FIND_MS)?.takeIf { it.host != tv.host || it.port != tv.port } ?: throw unreachable
                     val updated = tv.copy(host = moved.host, port = moved.port)
-                    client.connect(updated, scope).also { save(updated) }
+                    client.connect(updated, scope, sync).also { save(updated) }
                 }
                 session = opened
                 publish { it.copy(connection = RemoteConnection.CONNECTED, tvName = opened.tvName) }

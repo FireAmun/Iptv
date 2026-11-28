@@ -243,6 +243,75 @@ class RemotePairingTest {
         } finally { quick.stop() }
     }
 
+    /** One side's favourites for the sync tests: changes bump [changes]; what arrives is recorded. */
+    private class FakeSync(initial: List<SyncedFavourite>) : RemoteSync {
+        val items = CopyOnWriteArrayList(initial)
+        val got = CopyOnWriteArrayList<SyncedFavourite>()
+        val progress = CopyOnWriteArrayList<SyncedProgress>()
+        override val changes = kotlinx.coroutines.flow.MutableStateFlow(1L)
+        override suspend fun changesAfter(cursor: Long): Pair<SyncBatch, Long> {
+            val now = changes.value
+            val list = if (cursor == 0L) items.toList() else items.drop((cursor - 1).toInt().coerceAtMost(items.size))
+            return SyncBatch(list) to now
+        }
+        override suspend fun receive(batch: SyncBatch) { got += batch.favourites; progress += batch.progress }
+        fun add(item: SyncedFavourite) { items += item; changes.value = items.size.toLong() }
+    }
+
+    private fun key(n: Int) = n.toString(16).padStart(64, '0')
+
+    @Test fun favouritesTravelBothWaysOnConnectAndThenAsTheyChange() = runBlocking {
+        val tvSide = FakeSync(listOf(SyncedFavourite(key(1), true, 10)))
+        val phoneSide = FakeSync(listOf(SyncedFavourite(key(2), false, 20)))
+        val syncing = RemoteServer(identity, trust, actions, { "Living room TV" }, scope, clock = { now }, preferredPort = 0, sync = tvSide)
+        try {
+            val link = syncing.offer("127.0.0.1").link
+            val approval = scope.async { withTimeout(10_000) { syncing.state.first { it.pending != null } }; syncing.approve() }
+            val tv = (client.pair(link, "Phone") as PairOutcome.Paired).tv
+            approval.await()
+            val session = client.connect(tv, scope, phoneSide)
+            withTimeout(10_000) { while (phoneSide.got.isEmpty() || tvSide.got.isEmpty()) kotlinx.coroutines.delay(20) }
+            assertEquals(listOf(SyncedFavourite(key(1), true, 10)), phoneSide.got.toList())
+            assertEquals(listOf(SyncedFavourite(key(2), false, 20)), tvSide.got.toList())
+
+            tvSide.add(SyncedFavourite(key(3), true, 30))
+            phoneSide.add(SyncedFavourite(key(4), true, 40))
+            withTimeout(10_000) { while (phoneSide.got.size < 2 || tvSide.got.size < 2) kotlinx.coroutines.delay(20) }
+            assertEquals("Only the change is sent", SyncedFavourite(key(3), true, 30), phoneSide.got.last())
+            assertEquals(SyncedFavourite(key(4), true, 40), tvSide.got.last())
+            assertEquals("Keys still work alongside sync", null, session.press(RemoteKey.OK))
+            session.close()
+        } finally { syncing.stop() }
+    }
+
+    @Test fun syncBatchesAreStrict() {
+        fun parse(f: String = "[]", p: String = "[]") = syncBatch(com.google.gson.JsonParser.parseString("""{"t":"sync","f":$f,"p":$p}""").asJsonObject)
+        val k = key(7)
+        assertEquals(1, parse(f = """[["$k",1,5]]""")!!.favourites.size)
+        assertNull("Not a key", parse(f = """[["abc",1,5]]"""))
+        assertNull("Not 0 or 1", parse(f = """[["$k",2,5]]"""))
+        assertNull("Negative time", parse(f = """[["$k",1,-5]]"""))
+        assertNull("Wrong shape", parse(f = """[["$k",1]]"""))
+        assertNull("Too many", parse(f = (0..MAX_SYNC_ITEMS).joinToString(",", "[", "]") { """["$k",1,5]""" }))
+        val episode = parse(p = """[{"k":"$k","p":5000,"d":60000,"c":0,"w":9,"e":"EPISODE:12","n":"Pilot${Char(0x202E)}","s":1,"x":2}]""")!!.progress.single()
+        assertEquals(SyncedProgress(k, 5000, 60000, false, 9, "EPISODE:12", "Pilot", 1, 2), episode)
+        assertNull("Bad episode key", parse(p = """[{"k":"$k","p":5,"c":0,"w":9,"e":"MOVIE:1"}]"""))
+        assertNull("Episode details without an episode", parse(p = """[{"k":"$k","p":5,"c":0,"w":9,"n":"x"}]"""))
+        assertNull("Zero duration", parse(p = """[{"k":"$k","p":5,"d":0,"c":0,"w":9}]"""))
+        assertNull("Missing time", parse(p = """[{"k":"$k","p":5,"c":0}]"""))
+    }
+
+    @Test fun largeSyncBatchesAreSplitIntoFrames() {
+        val many = SyncBatch((1..700).map { SyncedFavourite(key(it), it % 2 == 0, it.toLong()) },
+            (1..300).map { SyncedProgress(key(it), 1_000L * it, 3_600_000, false, it.toLong(), "EPISODE:$it", "T".repeat(MAX_EPISODE_TITLE), 1, it) })
+        val frames = syncMessages(many)
+        assertTrue(frames.size > 1)
+        frames.forEach { assertTrue(it.toString().toByteArray().size + 32 <= MAX_FRAME_BYTES) }
+        val back = frames.map { syncBatch(it)!! }
+        assertEquals(many.favourites, back.flatMap { it.favourites })
+        assertEquals(many.progress, back.flatMap { it.progress })
+    }
+
     @Test fun sentSourcesAreStrictAndNeverPrintTheirSecrets() {
         fun parse(vararg fields: Pair<String, Any?>) = SentSource.from(message("source", *fields))
         assertEquals(SentSource.Playlist("https://example.com/x.m3u"), parse("kind" to "playlist", "link" to "https://example.com/x.m3u"))

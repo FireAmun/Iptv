@@ -3,6 +3,7 @@
     <!-- TV: Settings > Phone remote -->
     <string name="remote_tv_title">Phone remote</string>
     <string name="remote_tv_description">Use a phone with Amar Iptv as a remote for this TV. The phone and the TV must be on the same Wi-Fi, and this app must be open on the TV.</string>
+    <string name="remote_sync_note">While the phone remote is connected, favourites and Continue watching stay the same on the phone and the TV for playlists both have. Locked categories stay on each device.</string>
     <string name="remote_tv_enabled">Allow phone remote</string>
     <string name="remote_tv_pair">Pair a phone</string>
     <string name="remote_tv_phones">Paired phones</string>

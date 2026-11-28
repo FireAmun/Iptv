@@ -56,3 +56,16 @@ internal val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("CREATE TABLE IF NOT EXISTS guide_programmes (sourceId TEXT NOT NULL, channelId TEXT NOT NULL, startMs INTEGER NOT NULL, endMs INTEGER NOT NULL, title TEXT NOT NULL, description TEXT, PRIMARY KEY(sourceId, channelId, startMs))")
     }
 }
+
+/**
+ * Add phone/TV sync: a sealed sync key per item identity (filled in on first use or the next refresh), when each
+ * favourite changed, and remembered removals. Existing favourites count as changed long ago.
+ */
+internal val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE item_identities ADD COLUMN syncKey TEXT")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_item_identities_sourceId_syncKey ON item_identities(sourceId, syncKey)")
+        db.execSQL("ALTER TABLE favourites ADD COLUMN changedAt INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("CREATE TABLE IF NOT EXISTS favourite_removals (sourceId TEXT NOT NULL, itemId INTEGER NOT NULL, changedAt INTEGER NOT NULL, PRIMARY KEY(sourceId, itemId))")
+    }
+}

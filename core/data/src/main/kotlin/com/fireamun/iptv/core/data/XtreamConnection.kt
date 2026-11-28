@@ -10,6 +10,8 @@ class XtreamConnection private constructor(private val server: HttpUrl, private 
     val address: MediaAddress get() = MediaAddress.parse(server.toString())!!
     override fun toString(): String = "[protected server login]"
     internal fun writeTo(output: java.io.DataOutput) { output.writeUTF(server.toString()); output.writeUTF(username); output.writeUTF(password) }
+    /** Server and account name (never the password): the same login on two devices gives the same value. */
+    internal fun accountIdentity(): String = "$server\u0000$username"
 
     internal fun apiUrl(action: String? = null, seriesId: Long? = null): HttpUrl = server.newBuilder()
         .addPathSegment("player_api.php").addQueryParameter("username", username).addQueryParameter("password", password)

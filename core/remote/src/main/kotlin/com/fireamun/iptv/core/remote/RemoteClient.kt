@@ -5,10 +5,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -106,9 +109,10 @@ class RemoteClient(private val timeoutMs: Int = 5_000, private val approvalMs: I
 
     /**
      * Authenticates as a paired phone. Throws [RemoteRefusedException] when the TV refuses (for example
-     * [RemoteRefusal.REVOKED]) and [IOException] when it cannot be reached.
+     * [RemoteRefusal.REVOKED]) and [IOException] when it cannot be reached. With [sync], favourites and Continue
+     * Watching are exchanged with the TV for as long as the session stays open.
      */
-    suspend fun connect(tv: SavedTv, scope: CoroutineScope): RemoteSession = withContext(Dispatchers.IO) {
+    suspend fun connect(tv: SavedTv, scope: CoroutineScope, sync: RemoteSync? = null): RemoteSession = withContext(Dispatchers.IO) {
         val socket = openPinned(tv.host, tv.port, tv.fingerprint, timeoutMs).first
         try {
             val input = DataInputStream(BufferedInputStream(socket.inputStream))
@@ -116,7 +120,7 @@ class RemoteClient(private val timeoutMs: Int = 5_000, private val approvalMs: I
             Frames.write(output, message("auth", "v" to REMOTE_PROTOCOL, "phone" to tv.phoneId, "secret" to tv.secret))
             val reply = Frames.read(input)
             when (reply.type()) {
-                "ready" -> RemoteSession(socket, input, output, cleanDeviceName(reply.text("tv", 120)) ?: tv.tvName, scope, timeoutMs.toLong(), approvalMs.toLong())
+                "ready" -> RemoteSession(socket, input, output, cleanDeviceName(reply.text("tv", 120)) ?: tv.tvName, scope, timeoutMs.toLong(), approvalMs.toLong(), sync)
                 "rejected" -> throw RemoteRefusedException(refusal(reply))
                 else -> throw RemoteProtocolException("Unexpected reply")
             }
@@ -140,6 +144,7 @@ class RemoteSession internal constructor(
     private val replyMs: Long,
     /** How long a sent playlist may wait for the person at the TV. */
     private val answerMs: Long = replyMs,
+    private val sync: RemoteSync? = null,
 ) : Closeable {
     private val mutableOpen = MutableStateFlow(true)
     val open: StateFlow<Boolean> = mutableOpen.asStateFlow()
@@ -150,6 +155,10 @@ class RemoteSession internal constructor(
     private val waiting = ConcurrentHashMap<Int, CompletableDeferred<RemoteRefusal?>>()
     @Volatile private var reader: Job? = null
     @Volatile private var pinger: Job? = null
+    @Volatile private var syncing: Job? = null
+    @Volatile private var applying: Job? = null
+    /** What the TV sent, applied in order without holding up replies to keys. */
+    private val received = Channel<SyncBatch>(16)
 
     init {
         socket.soTimeout = 0
@@ -157,6 +166,10 @@ class RemoteSession internal constructor(
             try {
                 while (true) {
                     val reply = Frames.read(input)
+                    if (reply.type() == "sync" && !reply.has("id")) {
+                        if (sync != null) received.send(syncBatch(reply) ?: throw RemoteProtocolException("Sync"))
+                        continue
+                    }
                     if (reply.type() == "rejected") {
                         endedBy = reply.text("code", 32)?.let { code -> RemoteRefusal.entries.firstOrNull { it.name == code } } ?: RemoteRefusal.FAILED
                         break
@@ -175,6 +188,36 @@ class RemoteSession internal constructor(
                 runCatching { Frames.write(output, message("ping", "id" to ids.incrementAndGet())) }.onFailure { close() }
             }
         }
+        if (sync != null) {
+            applying = scope.launch(Dispatchers.IO) {
+                for (batch in received) try { sync.receive(batch) } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { }
+            }
+            syncing = scope.launch(Dispatchers.IO) { share(sync) }
+        }
+    }
+
+    /** Sends the TV everything once, then each change on the phone (gathered for a moment) while the session is open. */
+    private suspend fun share(shared: RemoteSync) {
+        var cursor = 0L
+        try {
+            while (mutableOpen.value) {
+                val (batch, next) = shared.changesAfter(cursor)
+                for (frame in syncMessages(batch)) {
+                    // The first batch may wait while the TV prepares its library, so it gets the longer wait.
+                    var refusal = request(answerMs) { id -> frame.deepCopy().apply { addProperty("id", id) } }
+                    while (refusal == RemoteRefusal.RATE_LIMITED) {
+                        delay(SYNC_RETRY_MS)
+                        refusal = request(answerMs) { id -> frame.deepCopy().apply { addProperty("id", id) } }
+                    }
+                    // A TV without sync answers FAILED; stop sharing rather than resend.
+                    if (refusal != null) return
+                }
+                cursor = next
+                shared.changes.first { it > cursor }
+                delay(1_000)
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { }
     }
 
     /** Null when the TV carried out the key, otherwise why not. Throws [IOException] once the session is closed. */
@@ -218,7 +261,13 @@ class RemoteSession internal constructor(
         runCatching { socket.close() }
         reader?.cancel()
         pinger?.cancel()
+        syncing?.cancel()
+        applying?.cancel()
+        received.close()
         waiting.values.forEach { it.completeExceptionally(IOException("Closed")) }
         waiting.clear()
     }
 }
+
+/** How long the phone waits before resending sync to a TV that asked it to slow down. */
+private const val SYNC_RETRY_MS = 2_000L

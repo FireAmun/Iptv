@@ -9,7 +9,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -89,6 +92,8 @@ class RemoteServer(
     private val random: SecureRandom = SecureRandom(),
     private val preferredPort: Int = REMOTE_DEFAULT_PORT,
     private val timeouts: Timeouts = Timeouts(),
+    /** Favourites and Continue Watching shared with connected phones; null turns sync off. */
+    private val sync: RemoteSync? = null,
 ) {
     data class Timeouts(val handshakeMs: Int = 10_000, val idleMs: Int = 45_000, val approvalMs: Long = 60_000, val offerMs: Long = 120_000)
 
@@ -215,8 +220,21 @@ class RemoteServer(
         publishConnected()
         socket.soTimeout = timeouts.idleMs
         val bucket = TokenBucket(clock)
+        val syncBucket = TokenBucket(clock, capacity = 120.0, msPerToken = 250.0)
         // A sent playlist waits for the person at the TV without holding up keys and pings on this connection.
         var asking: Job? = null
+        val pushing = sync?.let { shared -> scope.launch(Dispatchers.IO) { push(shared, socket, output) } }
+        // What the phone sends is applied in order by its own worker, so keys are answered meanwhile.
+        val incoming = sync?.let { Channel<Pair<Int, SyncBatch>>(SYNC_QUEUE) }
+        val applying = if (sync == null || incoming == null) null else scope.launch(Dispatchers.IO) {
+            try {
+                for ((id, batch) in incoming) {
+                    if (synchronized(lock) { authenticated[socket] } == null) return@launch
+                    val refusal = try { sync.receive(batch); null } catch (cancelled: CancellationException) { throw cancelled } catch (_: Exception) { RemoteRefusal.FAILED }
+                    Frames.write(output, result(id, refusal))
+                }
+            } catch (cancelled: CancellationException) { throw cancelled } catch (_: IOException) { }
+        }
         try { while (true) {
             val request = Frames.read(input)
             val id = request.integer("id") ?: throw RemoteProtocolException("Missing id")
@@ -259,9 +277,37 @@ class RemoteServer(
                     }
                     Frames.write(output, result(id, refusal))
                 }
+                "sync" -> {
+                    val batch = syncBatch(request)
+                    val refusal = when {
+                        incoming == null || batch == null -> RemoteRefusal.FAILED
+                        !syncBucket.take() -> RemoteRefusal.RATE_LIMITED
+                        synchronized(lock) { authenticated[socket] } == null -> return
+                        incoming.trySend(id to batch).isSuccess -> null
+                        else -> RemoteRefusal.RATE_LIMITED
+                    }
+                    // An accepted batch is answered by the worker once it is applied.
+                    if (refusal != null) Frames.write(output, result(id, refusal))
+                }
                 else -> Frames.write(output, result(id, RemoteRefusal.FAILED))
             }
-        } } finally { asking?.cancel() }
+        } } finally { asking?.cancel(); pushing?.cancel(); applying?.cancel(); incoming?.close() }
+    }
+
+    /** Sends this phone everything once, then each change on the TV (gathered for a moment) while it stays connected. */
+    private suspend fun push(shared: RemoteSync, socket: SSLSocket, output: DataOutputStream) {
+        var cursor = 0L
+        try {
+            while (true) {
+                val (batch, next) = shared.changesAfter(cursor)
+                if (synchronized(lock) { authenticated[socket] } == null) return
+                for (frame in syncMessages(batch)) Frames.write(output, frame)
+                cursor = next
+                shared.changes.first { it > cursor }
+                delay(SYNC_SETTLE_MS)
+            }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { }
     }
 
     private class Answer(val refusal: RemoteRefusal?)
@@ -376,13 +422,13 @@ class RemoteServer(
         mutable.update { it.copy(connected = ids) }
     }
 
-    /** Twenty keys at once, refilled at twenty per second: enough for held buttons, not for floods. */
-    private class TokenBucket(private val clock: () -> Long) {
-        private var tokens = 20.0
+    /** By default twenty keys at once, refilled at twenty per second: enough for held buttons, not for floods. */
+    private class TokenBucket(private val clock: () -> Long, private val capacity: Double = 20.0, private val msPerToken: Double = 50.0) {
+        private var tokens = capacity
         private var last = clock()
         fun take(): Boolean {
             val now = clock()
-            tokens = minOf(20.0, tokens + (now - last).coerceAtLeast(0) / 50.0)
+            tokens = minOf(capacity, tokens + (now - last).coerceAtLeast(0) / msPerToken)
             last = now
             if (tokens < 1) return false
             tokens -= 1
@@ -393,5 +439,7 @@ class RemoteServer(
     private companion object {
         const val MAX_CONNECTIONS = 6
         const val MAX_PHONES = 10
+        const val SYNC_SETTLE_MS = 1_000L
+        const val SYNC_QUEUE = 4
     }
 }
