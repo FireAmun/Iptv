@@ -41,7 +41,8 @@ What leaves the device:
 
 - **PostHog** (our service provider, US servers, HTTPS only), after the user accepts the Terms and while Settings › Legal & About › usage statistics is on. Events and fields are listed in [PostHog monitoring](posthog.md) and in the Privacy Policy.
 - **The user's own providers**: playlist, server, logo and stream requests go directly to addresses the user enters. We never receive or store them; credentials stay encrypted on the device. Not declared as collection.
-- No other SDK sends data: Media3, OkHttp, Coil, Room and Compose make no developer-bound transfers. The only permission is `INTERNET`. Android backup is off.
+- **The user's own paired phone or TV** (phone remote): key presses, typed text, playlists the user chooses to send, and favourites/watch positions travel directly between the user's devices on the local network over an encrypted connection. Nothing reaches us. Not declared as collection.
+- No other SDK sends data: Media3, OkHttp, Coil, Room, Compose and ZXing make no developer-bound transfers. Permissions in the release manifest: `INTERNET`, `ACCESS_NETWORK_STATE` (guide refresh on unmetered networks, remote availability), `CAMERA` (only on the phone remote's Scan TV code screen; frames are decoded on the device and never stored or sent; camera features are optional), plus `WAKE_LOCK` and the not-exported dynamic receiver permission added by libraries. Android backup is off.
 
 Form answers:
 
