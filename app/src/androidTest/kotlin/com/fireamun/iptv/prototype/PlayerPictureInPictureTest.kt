@@ -302,6 +302,8 @@ class PlayerPictureInPictureTest {
     private fun withReopenedActivityAfterNativeClose(fixture: Fixture, block: (Fixture) -> Unit) {
         var current: Activity? = null
         try {
+            // Reopening while SystemUI is still removing the closed PiP window can put the activity back into it on API 28.
+            await { !shell("dumpsys activity activities").contains("mode=pinned") }
             context.startActivity(Intent(context, fixture.type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             await {
                 var ready = false
