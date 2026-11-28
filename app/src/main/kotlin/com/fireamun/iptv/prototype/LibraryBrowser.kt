@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -101,7 +102,7 @@ internal fun LibraryBrowser(state: LibraryState, items: LazyPagingItems<Channel>
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (state.tab == LibraryTab.SETTINGS) settings()
-                else pages.SaveableStateProvider("${state.activeSourceId}:${state.catalogueGeneration}:${state.tab}:${state.canGoBack}") {
+                else pages.FreshPage("${state.activeSourceId}:${state.catalogueGeneration}:${state.tab}:${state.canGoBack}") {
                     ContentBrowser(state, items, television, imageLoader, onTab, onQuery, onCategory, onPlay, onFavourite, onBack, watch, onRecent, externalFocusEpoch)
                 }
             }
@@ -129,6 +130,22 @@ internal fun LibraryBrowser(state: LibraryState, items: LazyPagingItems<Channel>
         }
       }
     }
+}
+
+/**
+ * Shows [content] as [page], keeping its saved state, with new nodes for each page.
+ *
+ * `SaveableStateProvider` alone reuses the previous page's nodes when the page changes (it is `ReusableContent`):
+ * each node is reset, detached and attached again. On TV, focus comes back to the channel row it left when a dialog
+ * closes, and adding a playlist from the phone switches the page in that same frame. The row's focusable had just
+ * launched its bring-into-view; the reset cancels that coroutine, and Compose's test clock still resumes it on the
+ * reattached row, so the list queues a request from a cancelled caller. Foundation (1.11, 1.12) then throws
+ * `IllegalStateException: uncancelled requests present` the next time that list's scroll animation is cancelled.
+ * With new nodes the old row is detached for good and its late request does nothing.
+ */
+@Composable
+internal fun SaveableStateHolder.FreshPage(page: String, content: @Composable () -> Unit) {
+    key(page) { SaveableStateProvider(page, content) }
 }
 
 @Composable
