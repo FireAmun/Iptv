@@ -347,7 +347,8 @@ class RemoteFlowTest {
                 assertEquals(SentSource.ServerLogin("Family", "http://tv.example.test", "fixture-user", "fixture-password"), received.last())
                 assertEquals(2, received.size)
 
-                compose.onNodeWithTag("remote_source_close").performClick()
+                // With the keyboard up on a small screen Close can sit off screen, where a touch lands on nothing.
+                compose.onNodeWithTag("remote_source_close").performSemanticsAction(SemanticsActions.OnClick)
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag("remote_source_form").fetchSemanticsNodes().isEmpty() }
                 await("remote_panel")
             }
