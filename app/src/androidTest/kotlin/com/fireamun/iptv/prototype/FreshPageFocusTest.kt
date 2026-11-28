@@ -1,5 +1,6 @@
 package com.fireamun.iptv.prototype
 
+import android.view.View
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -46,11 +48,11 @@ class FreshPageFocusTest {
         var page by mutableStateOf("first")
         var focusedOn: String? = null
         lateinit var scope: CoroutineScope
-        // As on TV with a remote: outside touch mode, the view hands focus straight back when a focused row resets.
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        lateinit var view: View
         compose.mainClock.autoAdvance = false
         compose.setContent {
             scope = rememberCoroutineScope()
+            view = LocalView.current
             val pages = rememberSaveableStateHolder()
             pages.FreshPage(page) {
                 val shown = page
@@ -63,6 +65,19 @@ class FreshPageFocusTest {
             }
         }
         compose.waitForIdle()
+        // As on TV with a remote: outside touch mode, the view hands focus straight back when a focused row resets.
+        val wasInTouchMode = compose.runOnIdle { view.isInTouchMode }
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        instrumentation.setInTouchMode(false)
+        try {
+            pageSwitchWhileFocused(list, row, scope) { page = "second" }
+            assertTrue("the row never gained focus before the page changed; this test no longer reaches the fix", focusedOn == "first")
+        } finally {
+            instrumentation.setInTouchMode(wasInTouchMode)
+        }
+    }
+
+    private fun pageSwitchWhileFocused(list: LazyListState, row: FocusRequester, scope: CoroutineScope, switchPage: () -> Unit) {
         val holder = compose.runOnIdle {
             // A higher-priority scroll makes the list's bring-into-view animation end by cancellation as soon as it
             // starts, which is when it cancels and checks every request still queued.
@@ -70,10 +85,9 @@ class FreshPageFocusTest {
         }
         compose.waitForIdle()
         // A focused row, then a new page, as when a playlist sent from the phone is added.
-        compose.runOnIdle { row.requestFocus(); page = "second" }
+        compose.runOnIdle { row.requestFocus(); switchPage() }
         repeat(3) { compose.mainClock.advanceTimeByFrame() }
         compose.waitForIdle()
-        assertTrue("the row never gained focus before the page changed; this test no longer reaches the fix", focusedOn == "first")
         holder.cancel()
         compose.waitForIdle()
     }
