@@ -68,6 +68,8 @@ data class LibraryState(
     val restoring: Boolean = false,
     val sources: List<SavedSource> = emptyList(),
     val activeSourceId: String? = null,
+    /** The open playlist's link or server uses http://, so Settings says it is not encrypted. */
+    val sourceUnencrypted: Boolean = false,
     val switchingSource: Boolean = false,
     val entryCount: Int = channels.size,
     val catalogueGeneration: String? = null,

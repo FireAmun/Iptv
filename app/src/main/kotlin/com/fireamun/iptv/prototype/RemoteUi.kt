@@ -49,6 +49,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.fireamun.iptv.core.designsystem.CinemaIcon
 import com.fireamun.iptv.core.designsystem.CinemaSymbol
 import com.fireamun.iptv.core.designsystem.cinemaPalette
+import com.fireamun.iptv.core.designsystem.isUnencryptedAddress
 import com.fireamun.iptv.core.remote.RemoteKey
 import com.fireamun.iptv.core.remote.RemoteRefusal
 import com.fireamun.iptv.core.remote.SentSource
@@ -235,6 +236,11 @@ internal fun SourceRequestDialog(request: IncomingSource) {
                         is SentSource.ServerLogin -> stringResource(DR.string.remote_source_server, isolated(source.name), isolated(request.host))
                     }
                     Text(detail, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center, modifier = Modifier.testTag("remote_source_detail"))
+                    val unencrypted = when (val source = request.source) {
+                        is SentSource.Playlist -> isUnencryptedAddress(source.link)
+                        is SentSource.ServerLogin -> isUnencryptedAddress(source.server)
+                    }
+                    if (unencrypted) Text(stringResource(DR.string.http_notice_source), color = p.error, textAlign = TextAlign.Center, modifier = Modifier.testTag("http_notice"))
                     Text(stringResource(DR.string.remote_source_note), color = p.muted, textAlign = TextAlign.Center)
                     val button = Modifier.heightIn(min = 48.dp).focusProperties { canFocus = true }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -528,11 +534,13 @@ private fun SendSourceForm(controller: RemoteController, connected: Boolean, onC
             if (serverLogin) {
                 SourceField(name, MAX_SOURCE_NAME, DR.string.remote_source_name, "remote_source_name", KeyboardType.Text, !waiting, ::send, ltr = false, onChange = edit { name = it })
                 SourceField(server, MAX_SOURCE_SERVER, DR.string.remote_source_server_url, "remote_source_server", KeyboardType.Uri, !waiting, ::send, onChange = edit { server = it })
+                if (isUnencryptedAddress(server)) SendHttpNotice()
                 SourceField(username, MAX_SOURCE_LOGIN, DR.string.remote_source_username, "remote_source_user", KeyboardType.Ascii, !waiting, ::send, onChange = edit { username = it })
                 SourceField(password, MAX_SOURCE_LOGIN, DR.string.remote_source_password, "remote_source_pass", KeyboardType.Password, !waiting, ::send, last = true, secret = true, onChange = edit { password = it })
             } else {
                 // Links often carry a login, so they are hidden like on the TV's own playlist form.
                 SourceField(link, MAX_SOURCE_LINK, DR.string.remote_source_link, "remote_source_link", KeyboardType.Password, !waiting, ::send, last = true, secret = true, onChange = edit { link = it })
+                if (isUnencryptedAddress(link)) SendHttpNotice()
             }
             val status = when {
                 waiting -> DR.string.remote_source_waiting
@@ -561,6 +569,13 @@ private fun SendSourceForm(controller: RemoteController, connected: Boolean, onC
             }
         }
     }
+}
+
+/** The send form still sends an http:// address; this says it is not encrypted. */
+@Composable
+private fun SendHttpNotice() {
+    Text(stringResource(DR.string.http_notice_typing), color = cinemaPalette().error, style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.testTag("http_notice").semantics { liveRegion = LiveRegionMode.Polite })
 }
 
 /** One line of the send form; addresses and logins stay left-to-right in Arabic. */

@@ -140,6 +140,7 @@ fun TvWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: (
                                 val active = state.sources.firstOrNull { it.id == state.activeSourceId }
                                 Text(state.collectionTitle ?: state.sourceName ?: active?.let { tvSourceName(it) } ?: stringResource(R.string.tv_library), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(stringResource(if (state.hasSavedSource) R.string.tv_loaded_saved else R.string.tv_loaded, state.entryCount), color = p.muted, style = MaterialTheme.typography.bodySmall)
+                                if (state.sourceUnencrypted) TvHttpNotice(com.fireamun.iptv.core.designsystem.R.string.http_notice_source, "http_source_notice")
                             }
                             if (state.hasSavedSource) {
                                 state.savedAtMillis?.let { Text(stringResource(R.string.tv_saved_at, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))), color = p.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("saved_source")) }
@@ -232,6 +233,7 @@ fun TvWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: (
                                         }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = p.text, textDirection = TextDirection.Ltr), cursorBrush = SolidColor(p.focus),
                                     visualTransformation = if (urlVisible) VisualTransformation.None else PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Go), keyboardActions = KeyboardActions(onGo = { if (url.isNotBlank() && !state.importing) submit() }),
                                     decorationBox = { inner -> Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(p.background, RoundedCornerShape(10.dp)).border(if (inputFocused) 2.dp else 1.dp, if (inputFocused) p.focus else p.outline, RoundedCornerShape(10.dp)).padding(16.dp), contentAlignment = Alignment.CenterStart) { inner() } })
+                                if (isUnencryptedAddress(url)) TvHttpNotice()
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                                 CinemaButton(onClick = ::dismissUrl, modifier = Modifier.testTag("url_cancel")) { Text(stringResource(R.string.tv_cancel)) }

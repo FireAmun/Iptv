@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="http_notice_typing">يبدأ هذا العنوان بـ ⁨http://⁩، لذا فهو غير مشفّر. قد يرى من على شبكتك، أو في الطريق إلى مزوّدك، بيانات دخولك إلى المزوّد وما تشاهده. استخدم ⁨https://⁩ إن كان مزوّدك يوفّره.</string>
+    <string name="http_notice_source">غير مشفّر (⁨http://⁩): يمكن رؤية بيانات دخولك إلى المزوّد وما تشاهده على الشبكة.</string>
+</resources>
