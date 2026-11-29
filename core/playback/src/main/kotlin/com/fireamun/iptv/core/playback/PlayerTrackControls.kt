@@ -20,6 +20,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -96,6 +97,13 @@ private fun PlayerTrackControlsContent(
     val audioFocus = remember { FocusRequester() }
     val textFocus = remember { FocusRequester() }
     val videoFocus = remember { FocusRequester() }
+    val pictureFocus = remember { FocusRequester() }
+    val context = LocalContext.current
+    val preferences = PlayerPreferences.get(context)
+    val defaults = remember { TrackSelectionParameters.getDefaults(context) }
+    val choices by preferences.choices.collectAsState()
+    var choosingPicture by remember { mutableStateOf(false) }
+    var restorePicture by remember { mutableStateOf(false) }
     fun origin(type: Int) = when (type) {
         C.TRACK_TYPE_AUDIO -> audioFocus
         C.TRACK_TYPE_TEXT -> textFocus
@@ -125,6 +133,13 @@ private fun PlayerTrackControlsContent(
         refresh()
         onDispose { attached = false; player?.removeListener(listener) }
     }
+    LaunchedEffect(restorePicture, parentWindow.isWindowFocused) {
+        if (television && restorePicture && parentWindow.isWindowFocused) {
+            withFrameNanos { }
+            pictureFocus.requestFocus()
+            restorePicture = false
+        }
+    }
     LaunchedEffect(restoreType, parentWindow.isWindowFocused) {
         val type = restoreType
         if (television && type != null && parentWindow.isWindowFocused && isCurrent()) {
@@ -142,6 +157,9 @@ private fun PlayerTrackControlsContent(
         }
         TrackButton(stringResource(R.string.player_quality), Modifier.focusRequester(videoFocus).testTag("player_quality"), snapshot?.canSelect == true) {
             requestedType = C.TRACK_TYPE_VIDEO
+        }
+        TrackButton(stringResource(R.string.player_picture), Modifier.focusRequester(pictureFocus).testTag("player_picture"), true) {
+            choosingPicture = true
         }
         if (!television && onMinimize != null) {
             TrackButton(stringResource(R.string.player_minimize), Modifier.testTag("player_pip"), true, onMinimize)
@@ -162,12 +180,69 @@ private fun PlayerTrackControlsContent(
                     val builder = player.trackSelectionParameters.buildUpon()
                         .clearOverridesOfType(type).setTrackTypeDisabled(type, disabled)
                     if (choice != null) builder.setOverrideForType(TrackSelectionOverride(choice.group, choice.index))
+                    // Auto also swaps a remembered language this video started with for the player's own default.
+                    else if (!disabled && type == C.TRACK_TYPE_AUDIO) builder.setPreferredAudioLanguages(*defaults.preferredAudioLanguages.toTypedArray())
+                    else if (!disabled && type == C.TRACK_TYPE_TEXT) builder.setPreferredTextLanguages(*defaults.preferredTextLanguages.toTypedArray())
                     player.trackSelectionParameters = builder.build()
+                    // The language is kept for the next videos; the exact track only for this one.
+                    when (type) {
+                        C.TRACK_TYPE_AUDIO -> preferences.audioChosen(choice?.format?.language, automatic = choice == null)
+                        C.TRACK_TYPE_TEXT -> preferences.subtitlesChosen(choice?.format?.language, automatic = choice == null && !disabled, off = disabled)
+                    }
                 }
             }
             dismiss()
         }
     }
+    if (choosingPicture) {
+        PictureDialog(choices.picture, television, onDismiss = { choosingPicture = false; restorePicture = true }) {
+            preferences.setPicture(it)
+            choosingPicture = false
+            restorePicture = true
+        }
+    }
+}
+
+@Composable
+private fun PictureDialog(current: PictureMode, television: Boolean, onDismiss: () -> Unit, onSelect: (PictureMode) -> Unit) {
+    val p = cinemaPalette()
+    val initialFocus = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss) {
+        val window = LocalWindowInfo.current
+        var initialFocusAssigned by remember { mutableStateOf(false) }
+        Surface(Modifier.widthIn(max = 560.dp).heightIn(max = 480.dp).testTag("player_picture_dialog"),
+            shape = RoundedCornerShape(20.dp), color = p.panel, contentColor = p.text, border = BorderStroke(1.dp, p.outline)) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.player_picture), style = MaterialTheme.typography.titleLarge, fontFamily = cinemaFont(), fontWeight = FontWeight.Bold)
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PictureMode.entries.forEach { mode ->
+                        TrackRow(stringResource(pictureLabel(mode)), mode == current,
+                            Modifier.testTag("picture_${mode.name.lowercase()}").then(if (mode == current) Modifier.focusRequester(initialFocus) else Modifier),
+                            detail = stringResource(pictureDetail(mode))) { onSelect(mode) }
+                    }
+                }
+                TrackButton(stringResource(R.string.player_track_close), Modifier.align(Alignment.End), true, onDismiss)
+            }
+        }
+        LaunchedEffect(window.isWindowFocused) {
+            if (television && window.isWindowFocused && !initialFocusAssigned) {
+                withFrameNanos { }
+                initialFocus.requestFocus()
+                initialFocusAssigned = true
+            }
+        }
+    }
+}
+
+internal fun pictureLabel(mode: PictureMode) = when (mode) {
+    PictureMode.FIT -> R.string.picture_fit
+    PictureMode.FILL -> R.string.picture_fill
+    PictureMode.STRETCH -> R.string.picture_stretch
+}
+internal fun pictureDetail(mode: PictureMode) = when (mode) {
+    PictureMode.FIT -> R.string.picture_fit_detail
+    PictureMode.FILL -> R.string.picture_fill_detail
+    PictureMode.STRETCH -> R.string.picture_stretch_detail
 }
 
 @Composable
@@ -229,6 +304,9 @@ private fun TrackDialog(
                 } else if (type == C.TRACK_TYPE_VIDEO && options.size == 1) {
                     Text(stringResource(R.string.player_single_quality), Modifier.testTag("track_single_quality"), color = p.muted, fontFamily = cinemaFont())
                 }
+                if (options.isNotEmpty() && type != C.TRACK_TYPE_VIDEO) {
+                    Text(stringResource(R.string.player_language_remembered), color = p.muted, fontFamily = cinemaFont(), style = MaterialTheme.typography.bodySmall)
+                }
                 Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     TrackRow(stringResource(R.string.player_track_auto), auto,
@@ -265,7 +343,7 @@ private fun TrackDialog(
 }
 
 @Composable
-private fun TrackRow(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+internal fun TrackRow(label: String, selected: Boolean, modifier: Modifier, detail: String? = null, onClick: () -> Unit) {
     val p = cinemaPalette()
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(12.dp)
@@ -275,7 +353,10 @@ private fun TrackRow(label: String, selected: Boolean, modifier: Modifier, onCli
         .selectable(selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RadioButton(selected, onClick = null, colors = RadioButtonDefaults.colors(selectedColor = p.focus, unselectedColor = p.muted))
-        Text(label, Modifier.weight(1f), fontFamily = cinemaFont(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f)) {
+            Text(label, fontFamily = cinemaFont(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (detail != null) Text(detail, color = p.muted, fontFamily = cinemaFont(), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 

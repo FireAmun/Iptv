@@ -267,6 +267,11 @@ abstract class LibraryActivity : AppCompatActivity() {
             // Opening the app or switching playlists checks whether the guide is due.
             LaunchedEffect(guideSource) { guide.select(guideSource) }
             val guideSettings: @Composable () -> Unit = { GuideSettings(guide, guideSource) }
+            // Only a server login can report its subscription. Answers stay in memory per playlist until the app closes.
+            val server = remember(state.activeSourceId, state.catalogueGeneration, state.entryCount) { library.activeServer() }
+            val accountSource = state.activeSourceId.takeIf { state.entryCount > 0 }
+            val accountSettings: @Composable () -> Unit = { if (server != null && accountSource != null) AccountStatusView(library.accounts, accountSource, server) }
+            val playerSettings: @Composable () -> Unit = { com.fireamun.iptv.core.playback.PlayerSettings() }
             val remoteSettings: @Composable () -> Unit = { if (television) TvRemoteSettings(remoteHost) else PhoneRemoteSettings(remoteController) }
             SideEffect { liveOrder = { catalogue.itemSnapshotList.items.filter { it.kind == ContentKind.LIVE || it.kind == ContentKind.UNKNOWN }.map { it.id } } }
             val guideClock = rememberGuideClock()
@@ -332,9 +337,9 @@ abstract class LibraryActivity : AppCompatActivity() {
                         library::selectTab, library::search, library::selectCategory, library::selectChannel, library::toggleFavourite, library::backToCatalog, library::closeSearch,
                         watch, library::playRecent) {
                         if (television) TvWelcome(state, { toggleAppLanguage() }, { chooseFile() }, library::importUrl, library::selectChannel, library::cancelImport, library::approveHttp, library::dismissHttp, { Appearance.toggle(this) }, library::importXtream, library::backToCatalog, { library.refreshSource { chooseFile(refreshing = true) } }, library::removeSavedSource, library::selectSource, library::renameSource, library::removeSource,
-                            analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings)
+                            analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings, accountSettings, playerSettings)
                         else MobileWelcome(state, { toggleAppLanguage() }, { chooseFile() }, library::importUrl, library::selectChannel, library::cancelImport, library::approveHttp, library::dismissHttp, { Appearance.toggle(this) }, library::importXtream, library::backToCatalog, { library.refreshSource { chooseFile(refreshing = true) } }, library::removeSavedSource, library::selectSource, library::renameSource, library::removeSource,
-                            analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings)
+                            analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings, accountSettings, playerSettings)
                     }
                 } }
                 if (pinPrompt) PinDialog(PinMode.ENTER, parental, television, onDone = library::pinAccepted, onDismiss = library::dismissPinPrompt,

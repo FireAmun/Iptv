@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="account_title">الاشتراك</string>
+    <string name="account_checking">جارٍ التحقق مع مزوّدك…</string>
+    <string name="account_checking_short">جارٍ التحقق…</string>
+    <string name="account_check">تحقّق من الاشتراك</string>
+    <string name="account_not_checked">اضغط تحقّق لسؤال مزوّدك. لا يسأل التطبيق إلا عندما تفعل ذلك.</string>
+    <string name="account_check_again">تحقّق مرة أخرى</string>
+    <string name="account_failed">تعذّر الوصول إلى مزوّدك للتحقق من الاشتراك.</string>
+    <string name="account_refused">رفض مزوّدك بيانات الدخول هذه.</string>
+    <string name="account_active">فعّال</string>
+    <string name="account_active_trial">فعّال (تجريبي)</string>
+    <string name="account_expired">منتهٍ</string>
+    <string name="account_disabled">أوقفه مزوّدك</string>
+    <string name="account_no_expiry">لا يوجد تاريخ انتهاء</string>
+    <string name="account_expires_on">ينتهي في %1$s · %2$s</string>
+    <string name="account_ended_on">انتهى في %1$s</string>
+    <plurals name="account_days_left">
+        <item quantity="zero">لم يتبقَّ أي يوم</item>
+        <item quantity="one">يتبقّى يوم واحد</item>
+        <item quantity="two">يتبقّى يومان</item>
+        <item quantity="few">يتبقّى %d أيام</item>
+        <item quantity="many">يتبقّى %d يومًا</item>
+        <item quantity="other">يتبقّى %d يوم</item>
+    </plurals>
+    <string name="account_connections_of">الاتصالات المستخدمة: %1$d من %2$d</string>
+    <string name="account_connections">الاتصالات المستخدمة: %1$d</string>
+</resources>

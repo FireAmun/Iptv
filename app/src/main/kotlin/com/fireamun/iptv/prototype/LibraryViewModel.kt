@@ -57,7 +57,12 @@ class LibraryViewModel(
     private val parental: ParentalControls? = null,
     /** Called after an import or refresh is saved, with the playlist header's guide link (if any). */
     private val onImported: (String, MediaAddress?) -> Unit = { _, _ -> },
+    loadAccount: suspend (XtreamConnection) -> ProviderAccount = XtreamLoader()::account,
 ) : ViewModel() {
+    /** Subscription details for a server login, asked for only when the user taps Check in Settings. */
+    internal val accounts = AccountChecker(viewModelScope, loadAccount)
+    /** The open playlist's server login, or null for a file or link playlist. */
+    internal fun activeServer(): XtreamConnection? = activeSource?.xtream
     private val mutableState = MutableStateFlow(LibraryState(importing = persistence != null, restoring = persistence != null))
     val state = mutableState.asStateFlow()
     private val mutablePlayback = MutableStateFlow<PlaybackRequest?>(null)

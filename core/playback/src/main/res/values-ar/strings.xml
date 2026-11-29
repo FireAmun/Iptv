@@ -12,4 +12,17 @@
     <string name="player_single_quality">تتوفر جودة واحدة فقط لهذا البث.</string>
     <string name="player_video_bitrate">%1$s · %2$s ميغابت/ث</string>
     <string name="player_minimize">تصغير</string>
+    <string name="player_picture">الصورة</string>
+    <string name="picture_fit">ملاءمة</string>
+    <string name="picture_fit_detail">الصورة كاملة، مع أشرطة سوداء إذا اختلف الشكل</string>
+    <string name="picture_fill">ملء</string>
+    <string name="picture_fill_detail">تملأ الشاشة وتقصّ الأطراف</string>
+    <string name="picture_stretch">تمديد</string>
+    <string name="picture_stretch_detail">تملأ الشاشة وقد تبدو ممدّدة</string>
+    <string name="player_language_remembered">تُستخدم اللغة التي تختارها في الفيديوهات الأخرى أيضًا.</string>
+    <string name="player_settings_description">تنطبق هذه الخيارات على كل الفيديوهات في هذا الجهاز. اختر الترجمة أو الصوت في المشغّل وستُحفظ اللغة.</string>
+    <string name="player_settings_audio">لغة الصوت: %1$s</string>
+    <string name="player_settings_subtitles">الترجمة: %1$s</string>
+    <string name="player_settings_automatic">تلقائي</string>
+    <string name="player_settings_forget">نسيان اختيارات اللغة</string>
 </resources>

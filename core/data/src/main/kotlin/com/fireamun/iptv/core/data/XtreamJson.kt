@@ -1,9 +1,11 @@
 package com.fireamun.iptv.core.data
 
 import com.fireamun.iptv.core.model.Channel
+import com.fireamun.iptv.core.model.AccountState
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.MediaAddress
+import com.fireamun.iptv.core.model.ProviderAccount
 import com.google.gson.Strictness
 import com.google.gson.stream.JsonReader
 import com.google.gson.stream.JsonToken
@@ -49,6 +51,34 @@ internal class XtreamJson(private val limits: ParserLimits, private val nanoTime
             if (seconds > 0 && seconds <= System.currentTimeMillis() / 1000) throw ImportFailure(ImportError.ACCOUNT_EXPIRED)
         }
         Auth(if ("m3u8" in formats) "m3u8" else "ts")
+    }
+
+    /** The subscription as the provider reports it; unlike [auth], an expired or disabled account is a result, not an error. */
+    fun account(input: InputStream, check: () -> Unit): ProviderAccount = read(input, check) { reader, checkpoint ->
+        val values = mutableMapOf<String, String?>()
+        var found = false
+        reader.beginObject()
+        while (reader.hasNext()) {
+            checkpoint()
+            if (reader.nextName() == "user_info" && reader.peek() == JsonToken.BEGIN_OBJECT) {
+                found = true; reader.beginObject()
+                while (reader.hasNext()) {
+                    checkpoint()
+                    val name = reader.nextName()
+                    if (name in setOf("auth", "status", "exp_date", "is_trial", "active_cons", "max_connections")) values[name] = scalar(reader) else reader.skipValue()
+                }; reader.endObject()
+            } else reader.skipValue()
+        }; reader.endObject()
+        if (!found || values["auth"] !in setOf("1", "true")) throw ImportFailure(ImportError.AUTH_FAILED)
+        fun count(name: String) = values[name]?.trim()?.toIntOrNull()?.takeIf { it in 0..10_000 }
+        val expiry = values["exp_date"]?.trim()?.toLongOrNull()?.takeIf { it in 1..253_402_300_799 }?.times(1000)
+        val status = values["status"]?.trim()?.lowercase(Locale.ROOT)
+        val state = when {
+            status == "expired" || (expiry != null && expiry <= System.currentTimeMillis()) -> AccountState.EXPIRED
+            status.isNullOrEmpty() || status == "active" -> AccountState.ACTIVE
+            else -> AccountState.DISABLED
+        }
+        ProviderAccount(state, values["is_trial"]?.trim() in setOf("1", "true"), expiry, count("active_cons"), count("max_connections"))
     }
 
     fun categories(input: InputStream, check: () -> Unit): Map<String, String> = read(input, check) { reader, checkpoint ->

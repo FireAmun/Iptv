@@ -12,4 +12,17 @@
     <string name="player_single_quality">Only one quality is available for this stream.</string>
     <string name="player_video_bitrate">%1$s · %2$s Mb/s</string>
     <string name="player_minimize">Minimize</string>
+    <string name="player_picture">Picture</string>
+    <string name="picture_fit">Fit</string>
+    <string name="picture_fit_detail">Whole picture, black bars if the shapes differ</string>
+    <string name="picture_fill">Fill</string>
+    <string name="picture_fill_detail">Fills the screen and crops the edges</string>
+    <string name="picture_stretch">Stretch</string>
+    <string name="picture_stretch_detail">Fills the screen and may look stretched</string>
+    <string name="player_language_remembered">Your language choice is used for other videos too.</string>
+    <string name="player_settings_description">These choices apply to every video on this device. Pick subtitles or audio in the player and the language is remembered.</string>
+    <string name="player_settings_audio">Audio language: %1$s</string>
+    <string name="player_settings_subtitles">Subtitles: %1$s</string>
+    <string name="player_settings_automatic">Automatic</string>
+    <string name="player_settings_forget">Forget language choices</string>
 </resources>

@@ -80,3 +80,14 @@ data class LibraryState(
     val selectedTitle: String? = null,
 )
 enum class PlaybackStatus { PREPARING, BUFFERING, PLAYING, PAUSED, ENDED, FAILED }
+
+/** What a server login's provider reports about the subscription. Shown in Settings; never stored or sent anywhere else. */
+data class ProviderAccount(
+    val state: AccountState,
+    val trial: Boolean = false,
+    /** Epoch milliseconds, or null when the provider gives no expiry date. */
+    val expiresAtMs: Long? = null,
+    val activeConnections: Int? = null,
+    val maxConnections: Int? = null,
+)
+enum class AccountState { ACTIVE, EXPIRED, DISABLED }
