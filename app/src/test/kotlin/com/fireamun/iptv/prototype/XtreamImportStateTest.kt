@@ -26,6 +26,7 @@ class XtreamImportStateTest {
         advanceUntilIdle()
         assertFalse(model.state.value.needsHttpApproval)
         assertEquals(1, calls); assertEquals("My playlist", model.state.value.sourceName)
+        assertTrue("An http server login is marked not encrypted", model.state.value.sourceUnencrypted)
         assertFalse(model.state.value.toString().contains("private-password"))
         assertFalse(model.state.value.toString().contains("example.invalid"))
     }

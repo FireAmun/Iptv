@@ -49,6 +49,20 @@ class LibraryViewModelTest {
         assertEquals(0, model.state.value.selectedId)
         assertEquals(1, model.state.value.channels.size)
     }
+    @Test fun onlyAnHttpPlaylistIsMarkedNotEncrypted() = runTest {
+        val model = LibraryViewModel(loadUrl = { M3uParser().parse(playlist("Item").byteInputStream()) }, ioDispatcher = StandardTestDispatcher(testScheduler))
+        model.importUrl("HTTP://example.invalid/list.m3u")
+        advanceUntilIdle()
+        assertTrue("A link without encryption is marked", model.state.value.sourceUnencrypted)
+        model.importUrl("https://example.invalid/list.m3u")
+        advanceUntilIdle()
+        assertFalse(model.state.value.sourceUnencrypted)
+        model.importUrl("http://example.invalid/again.m3u")
+        advanceUntilIdle()
+        model.importFile { playlist("File item", "http").byteInputStream() }
+        advanceUntilIdle()
+        assertFalse("A file on the device is not a network address", model.state.value.sourceUnencrypted)
+    }
     @Test fun unsupportedSourcesAndReadErrorsHaveSafeCodes() = runTest {
         val model = LibraryViewModel(ioDispatcher = StandardTestDispatcher(testScheduler))
         model.importUrl("file:///private-token")

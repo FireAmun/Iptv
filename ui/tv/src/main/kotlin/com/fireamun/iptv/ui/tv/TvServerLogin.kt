@@ -30,6 +30,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.input.ImeAction
@@ -42,6 +45,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.tv.material3.*
 import com.fireamun.iptv.core.designsystem.bringIntoViewAfterFrame
 import com.fireamun.iptv.core.designsystem.cinemaPalette
+import com.fireamun.iptv.core.designsystem.isUnencryptedAddress
 import com.fireamun.iptv.core.designsystem.remoteTyping
 
 @Composable
@@ -81,6 +85,7 @@ internal fun TvServerLogin(onSubmit: (String, String, String, String) -> Unit, o
                         Text(stringResource(R.string.tv_login_description), color = p.muted, style = MaterialTheme.typography.bodySmall)
                         LoginField(name, { if (it.length <= 128) name = it }, R.string.tv_playlist_name, "playlist_name", modifier = Modifier.focusRequester(first))
                         LoginField(server, { if (it.length <= 2048) server = it }, R.string.tv_server_url, "server_url", KeyboardType.Uri)
+                        if (isUnencryptedAddress(server)) TvHttpNotice()
                         LoginField(username, { if (it.length <= 512) username = it }, R.string.tv_username, "server_username", KeyboardType.Ascii)
                         LoginField(password, { if (it.length <= 512) password = it }, R.string.tv_password, "server_password", KeyboardType.Password, true, onGo = ::submit)
                     }
@@ -121,4 +126,11 @@ private fun LoginField(value: String, onChange: (String) -> Unit, label: Int, ta
             keyboardActions = KeyboardActions(onGo = { onGo() }),
             decorationBox = { inner -> Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).background(p.background, RoundedCornerShape(10.dp)).border(if (focused) 2.dp else 1.dp, if (focused) p.focus else p.outline, RoundedCornerShape(10.dp)).padding(14.dp), contentAlignment = androidx.compose.ui.Alignment.CenterStart) { inner() } })
     }
+}
+
+/** Says a playlist link or server uses http:// and is not encrypted; the address is still accepted. */
+@Composable
+internal fun TvHttpNotice(message: Int = com.fireamun.iptv.core.designsystem.R.string.http_notice_typing, tag: String = "http_notice") {
+    Text(stringResource(message), Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
+        color = cinemaPalette().error, style = MaterialTheme.typography.bodySmall)
 }

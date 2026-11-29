@@ -34,7 +34,9 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
@@ -162,4 +164,11 @@ internal fun MobileFormActions(
             Text(stringResource(R.string.mobile_cancel), color = p.muted)
         }
     }
+}
+
+/** Says a playlist link or server uses http:// and is not encrypted; the address is still accepted. */
+@Composable
+internal fun MobileHttpNotice(message: Int = com.fireamun.iptv.core.designsystem.R.string.http_notice_typing, tag: String = "http_notice") {
+    Text(stringResource(message), Modifier.testTag(tag).semantics { liveRegion = LiveRegionMode.Polite },
+        color = cinemaPalette().error, style = MaterialTheme.typography.bodySmall)
 }

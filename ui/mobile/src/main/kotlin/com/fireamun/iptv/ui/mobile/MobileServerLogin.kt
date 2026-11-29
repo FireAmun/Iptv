@@ -12,6 +12,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import com.fireamun.iptv.core.designsystem.cinemaPalette
+import com.fireamun.iptv.core.designsystem.isUnencryptedAddress
 
 /** Credential text lives only in this form; never save it in instance state. */
 @Composable
@@ -38,6 +39,7 @@ internal fun MobileServerLogin(onSubmit: (String, String, String, String) -> Uni
         Text(stringResource(R.string.mobile_login_description), style = MaterialTheme.typography.bodyMedium, color = p.muted)
         LoginField(name, { if (it.length <= 128) name = it }, R.string.mobile_playlist_name, "playlist_name")
         LoginField(server, { if (it.length <= 2048) server = it }, R.string.mobile_server_url, "server_url", KeyboardType.Uri)
+        if (isUnencryptedAddress(server)) MobileHttpNotice()
         LoginField(username, { if (it.length <= 512) username = it }, R.string.mobile_username, "server_username", KeyboardType.Ascii)
         LoginField(password, { if (it.length <= 512) password = it }, R.string.mobile_password, "server_password", KeyboardType.Password, true, ::submit)
     }

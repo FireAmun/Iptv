@@ -140,6 +140,7 @@ fun MobileWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFil
                                                     Text(active?.let { mobileSourceName(it) } ?: state.sourceName ?: state.collectionTitle ?: stringResource(R.string.mobile_library),
                                                         fontWeight = FontWeight.Bold, style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                                     Text(stringResource(if (state.hasSavedSource) R.string.mobile_loaded_saved else R.string.mobile_loaded, state.entryCount), style = MaterialTheme.typography.bodyMedium, color = p.muted)
+                                                    if (state.sourceUnencrypted) MobileHttpNotice(com.fireamun.iptv.core.designsystem.R.string.http_notice_source, "http_source_notice")
                                                     state.savedAtMillis?.let {
                                                         Text(stringResource(R.string.mobile_saved_at, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))),
                                                             color = p.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("saved_source"))
@@ -246,6 +247,7 @@ fun MobileWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFil
                             Text(stringResource(if (urlVisible) R.string.mobile_hide else R.string.mobile_show), color = p.focus)
                         }
                     })
+                if (isUnencryptedAddress(url)) MobileHttpNotice()
             }
         }
     }

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shown under a link or server address field while it starts with http:// (the app still accepts it). -->
+    <string name="http_notice_typing">This address starts with http://, so it is not encrypted. People on your network, or along the way to your provider, could see your provider login and what you watch. Use https:// if your provider offers it.</string>
+    <!-- Shown on a saved playlist, and on the TV when a phone sends one, that uses http://. -->
+    <string name="http_notice_source">Not encrypted (http://): your provider login and what you watch can be seen on the network.</string>
+</resources>

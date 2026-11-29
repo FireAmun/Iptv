@@ -291,6 +291,7 @@ class LibraryViewModel(
         closePlayback()
         mutableState.value = LibraryState(channels = entries.map { it.channel }, sourceName = sources.firstOrNull { it.id == id }?.name ?: source.name,
             savedAtMillis = savedAt, hasSavedSource = savedAt != null, sources = sources, activeSourceId = id,
+            sourceUnencrypted = source.url?.isCleartext == true || source.xtream?.address?.isCleartext == true,
             importing = before.importing, saving = before.saving, restoring = before.restoring, switchingSource = before.switchingSource,
             tab = if (before.entryCount == 0) LibraryTab.LIVE else before.tab)
         updateBrowse()
