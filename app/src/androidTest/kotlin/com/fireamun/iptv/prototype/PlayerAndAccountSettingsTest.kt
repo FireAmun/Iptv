@@ -74,6 +74,7 @@ class PlayerAndAccountSettingsTest {
                 compose.onNodeWithTag("account_expiry").assertTextContains("days left", substring = true)
                 compose.onNodeWithTag("account_connections").assertTextEquals("Connections in use: 1 of 2")
                 compose.onNodeWithTag("account_check").assertTextEquals("Check again")
+                if (tv) awaitFocus("account_check")
                 assertEquals(1, server.requestCount)
                 assertNull("Only the account is asked for", server.takeRequest(5, TimeUnit.SECONDS)!!.url.queryParameter("action"))
                 captureSyntheticPreview(instrumentation, if (tv) "tv-subscription-dark-en" else "phone-subscription-dark-en")
@@ -89,7 +90,7 @@ class PlayerAndAccountSettingsTest {
                 captureSyntheticPreview(instrumentation, if (tv) "tv-player-settings-dark-en" else "phone-player-settings-dark-en")
                 click("settings_forget_languages", tv)
                 compose.waitUntil(5000) { !preferences.choices.value.remembersLanguages }
-                compose.waitUntil(5000) { compose.onAllNodesWithTag("settings_forget_languages").fetchSemanticsNodes().isEmpty() }
+                if (tv) awaitFocus("settings_forget_languages")
                 compose.onNodeWithTag("settings_audio_language").assertTextEquals("Audio language: Automatic")
                 compose.onNodeWithTag("settings_subtitle_language").assertTextEquals("Subtitles: Automatic")
                 assertEquals("Picture size stays when languages are forgotten", PictureMode.FILL, preferences.choices.value.picture)

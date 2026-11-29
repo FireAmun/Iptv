@@ -70,26 +70,28 @@ class PlayerPreferences private constructor(context: Context) {
         stored.getBoolean(SUBTITLES_OFF, false),
     )
 
-    private fun save(next: PlayerChoices) = synchronized(this) {
+    private fun save(change: (PlayerChoices) -> PlayerChoices) = synchronized(this) {
+        val next = change(mutable.value)
         stored.edit().putString(PICTURE, next.picture.name).putString(AUDIO, next.audioLanguage)
             .putString(SUBTITLES, next.subtitleLanguage).putBoolean(SUBTITLES_OFF, next.subtitlesOff).apply()
         mutable.value = next
     }
 
-    fun setPicture(mode: PictureMode) = save(choices.value.copy(picture = mode))
+    fun setPicture(mode: PictureMode) = save { it.copy(picture = mode) }
     /** A picked audio track's language, or null for Auto. A track without a language changes nothing. */
     fun audioChosen(language: String?, automatic: Boolean) {
-        if (automatic) save(choices.value.copy(audioLanguage = null))
-        else trackLanguage(language)?.let { save(choices.value.copy(audioLanguage = it)) }
+        if (automatic) save { it.copy(audioLanguage = null) }
+        else trackLanguage(language)?.let { tag -> save { it.copy(audioLanguage = tag) } }
     }
+    /** Off is kept until subtitles are turned on again; a track without a language turns them on but keeps no language. */
     fun subtitlesChosen(language: String?, automatic: Boolean, off: Boolean) = when {
-        off -> save(choices.value.copy(subtitleLanguage = null, subtitlesOff = true))
-        automatic -> save(choices.value.copy(subtitleLanguage = null, subtitlesOff = false))
-        else -> trackLanguage(language)?.let { save(choices.value.copy(subtitleLanguage = it, subtitlesOff = false)) } ?: Unit
+        off -> save { it.copy(subtitleLanguage = null, subtitlesOff = true) }
+        automatic -> save { it.copy(subtitleLanguage = null, subtitlesOff = false) }
+        else -> save { it.copy(subtitleLanguage = trackLanguage(language) ?: it.subtitleLanguage, subtitlesOff = false) }
     }
-    fun forgetLanguages() = save(choices.value.copy(audioLanguage = null, subtitleLanguage = null, subtitlesOff = false))
+    fun forgetLanguages() = save { it.copy(audioLanguage = null, subtitleLanguage = null, subtitlesOff = false) }
     /** Back to the defaults; used when app data is reset and by tests. */
-    fun reset() = save(PlayerChoices())
+    fun reset() = save { PlayerChoices() }
 
     companion object {
         private const val PICTURE = "picture"

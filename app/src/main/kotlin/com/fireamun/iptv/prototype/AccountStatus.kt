@@ -110,8 +110,9 @@ internal fun AccountStatusView(checker: AccountChecker, sourceId: String, server
             }
             else -> Text(stringResource(DR.string.account_not_checked), color = p.muted, modifier = live.testTag("account_line"))
         }
-        TextButton(onClick = { checker.check(sourceId, server) }, enabled = !ui.checking,
-            modifier = Modifier.heightIn(min = 48.dp).focusProperties { canFocus = !ui.checking }.testTag("account_check")) {
+        // Stays enabled while checking (a press is ignored) so a TV remote keeps its focus here.
+        TextButton(onClick = { if (!checker.state.value.checking) checker.check(sourceId, server) },
+            modifier = Modifier.heightIn(min = 48.dp).focusProperties { canFocus = true }.testTag("account_check")) {
             val label = when { ui.checking -> DR.string.account_checking_short; ui.checkedAtMs == null -> DR.string.account_check; else -> DR.string.account_check_again }
             Text(stringResource(label), color = if (ui.checking) p.muted else p.text)
         }

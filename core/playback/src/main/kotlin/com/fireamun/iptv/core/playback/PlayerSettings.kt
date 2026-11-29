@@ -39,9 +39,10 @@ fun PlayerSettings() {
         Text(stringResource(R.string.player_settings_subtitles,
             if (choices.subtitlesOff) stringResource(R.string.player_track_off) else languageName(choices.subtitleLanguage)),
             modifier = Modifier.testTag("settings_subtitle_language"))
-        if (choices.remembersLanguages) OutlinedButton(onClick = preferences::forgetLanguages,
+        // Always shown and enabled (forgetting nothing is harmless) so a TV remote keeps its focus after pressing it.
+        OutlinedButton(onClick = preferences::forgetLanguages,
             modifier = Modifier.heightIn(min = 48.dp).focusProperties { canFocus = true }.testTag("settings_forget_languages")) {
-            Text(stringResource(R.string.player_settings_forget), color = p.text)
+            Text(stringResource(R.string.player_settings_forget), color = if (choices.remembersLanguages) p.text else p.muted)
         }
     }
 }
