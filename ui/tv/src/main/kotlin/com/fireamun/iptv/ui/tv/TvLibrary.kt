@@ -78,7 +78,8 @@ internal fun CinemaButton(onClick: () -> Unit, modifier: Modifier = Modifier, en
 @Composable
 fun TvWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: () -> Unit, onImportUrl: (String) -> Unit, onSelectChannel: (Int) -> Unit, onCancelImport: () -> Unit, onApproveHttp: () -> Unit, onDismissHttp: () -> Unit, onChangeAppearance: () -> Unit, onServerLogin: (String, String, String, String) -> Unit, onLibraryBack: () -> Unit, onRefreshSource: () -> Unit, onRemoveSource: () -> Unit, onSelectSource: (String) -> Unit, onRenameSource: (String, String) -> Unit, onRemoveSourceById: (String) -> Unit,
     analyticsEnabled: Boolean = false, onAnalyticsChange: (Boolean) -> Unit = {}, appVersion: String = "",
-    parental: @Composable () -> Unit = {}, guide: @Composable () -> Unit = {}, remote: @Composable () -> Unit = {}) {
+    parental: @Composable () -> Unit = {}, guide: @Composable () -> Unit = {}, remote: @Composable () -> Unit = {},
+    account: @Composable () -> Unit = {}, player: @Composable () -> Unit = {}) {
     var url by remember { mutableStateOf("") }
     var enteringUrl by remember { mutableStateOf(false) }
     var enteringLogin by remember { mutableStateOf(false) }
@@ -141,6 +142,7 @@ fun TvWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: (
                                 Text(state.collectionTitle ?: state.sourceName ?: active?.let { tvSourceName(it) } ?: stringResource(R.string.tv_library), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                 Text(stringResource(if (state.hasSavedSource) R.string.tv_loaded_saved else R.string.tv_loaded, state.entryCount), color = p.muted, style = MaterialTheme.typography.bodySmall)
                                 if (state.sourceUnencrypted) TvHttpNotice(com.fireamun.iptv.core.designsystem.R.string.http_notice_source, "http_source_notice")
+                                account()
                             }
                             if (state.hasSavedSource) {
                                 state.savedAtMillis?.let { Text(stringResource(R.string.tv_saved_at, java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(java.util.Date(it))), color = p.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("saved_source")) }
@@ -159,6 +161,7 @@ fun TvWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: (
                         SourceActions(state.importing || state.storageBlocked, { enteringLogin = true }, { enteringUrl = true }, { url = ""; keyboard?.hide(); onImportFile() })
                     }
                 }
+                item(key = "player") { player() }
                 item(key = "guide") { guide() }
                 item(key = "remote") { remote() }
                 item(key = "parental") { parental() }

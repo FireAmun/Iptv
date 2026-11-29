@@ -49,6 +49,9 @@ fun PlaybackSurface(
         val latestBounds by rememberUpdatedState(onVideoBounds)
         var activePlayer by remember { mutableStateOf<Player?>(null) }
         var playerView by remember { mutableStateOf<PlayerView?>(null) }
+        val choices by PlayerPreferences.get(context).choices.collectAsState()
+        // Picture-in-picture always shows the whole picture; its window already matches the video's shape.
+        val resizeMode = if (inPictureInPicture) PictureMode.FIT.resizeMode() else choices.picture.resizeMode()
         val session = remember {
             LifecyclePlayerSession(context.applicationContext, request,
                 { latestStart() }, { id, value -> latestCheckpoint(id, value) },
@@ -73,13 +76,14 @@ fun PlaybackSurface(
                     setBufferedColor(Cinema.Sand.toArgb())
                 }
                 keepScreenOn = true
+                this.resizeMode = resizeMode
                 useController = !inPictureInPicture
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                 setErrorMessageProvider { android.util.Pair.create(0, viewContext.getString(R.string.playback_error)) }
                 session.setControlsVisible(!inPictureInPicture)
                 session.attach(this)
             }
-        }, update = { session.setControlsVisible(!inPictureInPicture); session.attach(it) }, onRelease = { session.close() })
+        }, update = { it.resizeMode = resizeMode; session.setControlsVisible(!inPictureInPicture); session.attach(it) }, onRelease = { session.close() })
         if (!inPictureInPicture) PlayerTrackControls(activePlayer, television,
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 8.dp, vertical = 4.dp), onMinimize = onMinimize)

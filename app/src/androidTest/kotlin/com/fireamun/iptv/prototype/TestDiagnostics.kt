@@ -52,6 +52,8 @@ class TestDiagnostics : TestRule {
                 app.remoteHost.revokeAll()
                 app.remoteHost.setEnabled(true)
                 app.remoteHost.addressOverride = null
+                // Picture size and remembered languages must not carry into the next test.
+                com.fireamun.iptv.core.playback.PlayerPreferences.get(app).reset()
                 phase(Phase.AFTER_LIBRARY_RESET)
             }
             try { resetLibrary(); base.evaluate() }

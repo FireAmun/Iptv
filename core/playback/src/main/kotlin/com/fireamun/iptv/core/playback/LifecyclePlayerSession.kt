@@ -107,7 +107,8 @@ internal class LifecyclePlayerSession(
         val renderers = DefaultRenderersFactory(context).setMediaCodecSelector(playbackCodecSelector())
         val active = ExoPlayer.Builder(context, renderers).setMediaSourceFactory(sources)
             .setSeekBackIncrementMs(30_000).setSeekForwardIncrementMs(30_000).build()
-        trackParameters?.let { active.trackSelectionParameters = it }
+        // The same video coming back keeps its own choices; a new one starts from the remembered languages.
+        active.trackSelectionParameters = trackParameters ?: PlayerPreferences.get(context).choices.value.applyTo(active.trackSelectionParameters)
         player = active
         onPlayerChanged(active)
         onCommands(PlaybackCommands(

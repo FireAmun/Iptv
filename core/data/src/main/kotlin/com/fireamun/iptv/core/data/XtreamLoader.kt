@@ -2,6 +2,7 @@ package com.fireamun.iptv.core.data
 
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
+import com.fireamun.iptv.core.model.ProviderAccount
 import com.google.gson.stream.MalformedJsonException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -35,6 +36,11 @@ class XtreamLoader(private val limits: ParserLimits = ParserLimits(), client: Ok
         }
         if (entries.isEmpty()) throw ImportFailure(ImportError.NO_CONTENT)
         entries.toList()
+    } ?: throw ImportFailure(ImportError.TIME_LIMIT)
+
+    /** One short request for the subscription details; nothing else is downloaded. */
+    suspend fun account(source: XtreamConnection): ProviderAccount = withTimeoutOrNull(30_000) {
+        request(source.apiUrl(), parse = parser::account)
     } ?: throw ImportFailure(ImportError.TIME_LIMIT)
 
     suspend fun episodes(source: XtreamConnection, seriesId: Long): List<PlaylistEntry> = withTimeoutOrNull(300_000) {

@@ -18,4 +18,12 @@ Keep the existing player owner, resume/checkpoint behavior, library and ViewMode
 - [ ] Obtain independent review; open one PR. Retain all 91 baseline cases and require complete phone/API28 and TV/API36 native results plus persistence probes.
 - [ ] Merge only the reviewed exact green head, sync main, remove the merged branch and verify the main run separately.
 
+## Remembered languages and picture size (29 November 2026)
+
+- Picking an audio or subtitle track also remembers its language; the next video starts with that language preferred (Media3 preferred languages, not a fixed track). Choosing Off keeps subtitles off for later videos; Auto forgets the language, for the current video too. A track with no language, or `und`/`mul`/`zxx`/`mis`, changes nothing.
+- A new **Picture** button in the player chooses Fit (whole picture, black bars), Fill (crops the edges) or Stretch (may distort). The choice applies to every video; picture-in-picture always uses Fit.
+- Settings has a Player section on phone and TV: the same three picture sizes, the remembered audio and subtitle languages, and Forget language choices.
+- These choices live in the app's private settings on the device and are never sent anywhere. Tests reset them before and after each device test.
+- Verification: `PlayerChoicesTest` (JVM) checks which language tags are kept; `AudioSubtitlesTest` checks that picks, Off and Auto are remembered and that a new video starts on a remembered language and picture size; `PlayerAndAccountSettingsTest` checks the Settings section on phone and TV.
+
 Architecture and product context: [architecture](../superpowers/specs/2026-10-24-iptv-architecture-design.md), [brief](../../codex/docs/iptv-product-brief.md). Delivery evidence lives in [progress](../../progress.md).

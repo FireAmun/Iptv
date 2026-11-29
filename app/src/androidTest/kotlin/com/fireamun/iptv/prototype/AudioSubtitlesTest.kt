@@ -19,7 +19,10 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackGroup
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
+import com.fireamun.iptv.core.playback.PictureMode
+import com.fireamun.iptv.core.playback.PlayerPreferences
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -72,6 +75,8 @@ class AudioSubtitlesTest {
     @Test fun tvSelectsSuppliedQualityAndAutoPreservesPlayback() = quality(TvActivity::class.java, true)
     @Test fun phoneSingleQualityIsHonestInArabicLightMode() = singleQuality(MobileActivity::class.java, false)
     @Test fun tvSingleQualityIsHonestInArabicLightMode() = singleQuality(TvActivity::class.java, true)
+    @Test fun phoneStartsWithRememberedLanguageAndPicture() = remembered(MobileActivity::class.java, false)
+    @Test fun tvStartsWithRememberedLanguageAndPicture() = remembered(TvActivity::class.java, true)
 
     private data class Choice(val group: TrackGroup, val index: Int, val format: Format)
 
@@ -182,6 +187,7 @@ class AudioSubtitlesTest {
         val second = choose(scenario, "player_audio", C.TRACK_TYPE_AUDIO, 1, tv)
         assertEquals("ar", second.format.language)
         awaitPlayer(scenario) { selected(it, second) && (it as ExoPlayer).audioFormat?.language == "ar" }
+        assertEquals("The picked language is kept for the next video", "ar", preferences.choices.value.audioLanguage)
         val beforeOutput = read(scenario) {
             assertFalse("Selection must preserve paused intent", it.playWhenReady)
             val output = (it as ExoPlayer).audioDecoderCounters?.renderedOutputBufferCount ?: 0
@@ -199,6 +205,7 @@ class AudioSubtitlesTest {
         compose.onNodeWithTag("track_option_1").assertIsSelected()
         activate("track_auto", tv)
         awaitPlayer(scenario) { !hasOverride(it, C.TRACK_TYPE_AUDIO) && !it.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_AUDIO) }
+        assertNull("Auto forgets the language", preferences.choices.value.audioLanguage)
         open("player_audio", tv)
         compose.onNodeWithTag("track_auto").assertIsSelected()
         cancel("player_audio", tv)
@@ -219,6 +226,7 @@ class AudioSubtitlesTest {
         }
         val text = choose(scenario, "player_subtitles", C.TRACK_TYPE_TEXT, 0, tv)
         awaitPlayer(scenario) { selected(it, text) && it.currentCues.cues.any { cue -> cue.text.toString() == "Synthetic English subtitle" } }
+        assertEquals(text.format.language, preferences.choices.value.subtitleLanguage)
         compose.waitUntil(5_000) { subtitlePixels(scenario) > 0 }
         captureSyntheticPreview(instrumentation, "tracks-${if (tv) "tv" else "phone"}-rendered-owned-caption")
         open("player_subtitles", tv)
@@ -226,10 +234,12 @@ class AudioSubtitlesTest {
         activate("track_off", tv)
         awaitPlayer(scenario) { it.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) && it.currentCues.cues.isEmpty() && selected(it, audio) }
         compose.waitUntil(5_000) { subtitlePixels(scenario) == 0 }
+        assertTrue("Off is kept for the next video", preferences.choices.value.subtitlesOff)
         open("player_subtitles", tv)
         compose.onNodeWithTag("track_off").assertIsSelected()
         activate("track_auto", tv)
         awaitPlayer(scenario) { !hasOverride(it, C.TRACK_TYPE_TEXT) && !it.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) && selected(it, audio) }
+        assertFalse(preferences.choices.value.subtitlesOff); assertNull(preferences.choices.value.subtitleLanguage)
         open("player_subtitles", tv)
         compose.onNodeWithTag("track_auto").assertIsSelected()
         cancel("player_subtitles", tv)
@@ -297,6 +307,45 @@ class AudioSubtitlesTest {
         open("player_audio", tv)
         compose.onNodeWithTag("track_option_1").assertIsSelected()
         cancel("player_audio", tv)
+    }
+
+    private val preferences get() = PlayerPreferences.get(instrumentation.targetContext)
+
+    /** A new video starts on the language picked in an earlier one, and the picture size applies to every video. */
+    private fun remembered(activity: Class<out Activity>, tv: Boolean) {
+        preferences.audioChosen("ar", automatic = false)
+        preferences.setPicture(PictureMode.FILL)
+        playback(activity, tv) { scenario ->
+            awaitPlayer(scenario) { (it as ExoPlayer).audioFormat?.language == "ar" && !hasOverride(it, C.TRACK_TYPE_AUDIO) }
+            read(scenario) { assertEquals(listOf("ar"), it.trackSelectionParameters.preferredAudioLanguages) }
+            scenario.onActivity { assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM, playerView(it).resizeMode) }
+            activate("player_picture", tv)
+            awaitTag("player_picture_dialog")
+            compose.onNodeWithTag("picture_fill").assertIsSelected()
+            val stretch = compose.onNodeWithTag("picture_stretch")
+            if (tv) {
+                awaitNativeWindow(dialog = true, tag = "picture_stretch")
+                stretch.performSemanticsAction(SemanticsActions.RequestFocus)
+                awaitFocused("picture_stretch", dialog = true)
+                stretch.performKeyInput { pressKey(Key.DirectionCenter) }
+            } else stretch.assertIsDisplayed().performClick()
+            awaitGone("player_picture_dialog")
+            if (tv) awaitFocused("player_picture", dialog = false)
+            compose.waitUntil(5_000) {
+                var mode = -1
+                scenario.onActivity { mode = playerView(it).resizeMode }
+                mode == AspectRatioFrameLayout.RESIZE_MODE_FILL
+            }
+            assertEquals(PictureMode.STRETCH, preferences.choices.value.picture)
+            captureSyntheticPreview(instrumentation, "tracks-${if (tv) "tv" else "phone"}-picture-stretch")
+            // Picking Auto also drops the remembered language for this video.
+            open("player_audio", tv)
+            compose.onNodeWithTag("track_auto").assertIsSelected()
+            activate("track_auto", tv)
+            val defaults = androidx.media3.common.TrackSelectionParameters.getDefaults(instrumentation.targetContext).preferredAudioLanguages
+            awaitPlayer(scenario) { it.trackSelectionParameters.preferredAudioLanguages == defaults }
+            assertNull(preferences.choices.value.audioLanguage)
+        }
     }
 
     private fun playback(activity: Class<out Activity>, tv: Boolean, single: Boolean = false, arabic: Boolean = false, quality: Boolean = false, block: (ActivityScenario<Activity>) -> Unit) {

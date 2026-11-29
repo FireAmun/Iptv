@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The Settings section for picture size and remembered languages. -->
+    <string name="player_settings_title">Player</string>
+</resources>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Subscription details a server login's provider reports, shown under that playlist in Settings. -->
+    <string name="account_title">Subscription</string>
+    <string name="account_checking">Checking with your provider…</string>
+    <string name="account_checking_short">Checking…</string>
+    <string name="account_check">Check subscription</string>
+    <string name="account_not_checked">Tap Check to ask your provider. The app only asks when you do.</string>
+    <string name="account_check_again">Check again</string>
+    <string name="account_failed">Couldn\'t reach your provider to check the subscription.</string>
+    <string name="account_refused">Your provider refused this login.</string>
+    <string name="account_active">Active</string>
+    <string name="account_active_trial">Active (trial)</string>
+    <string name="account_expired">Expired</string>
+    <string name="account_disabled">Disabled by your provider</string>
+    <string name="account_no_expiry">No expiry date</string>
+    <string name="account_expires_on">Expires %1$s · %2$s</string>
+    <string name="account_ended_on">Ended %1$s</string>
+    <plurals name="account_days_left">
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
+    </plurals>
+    <string name="account_connections_of">Connections in use: %1$d of %2$d</string>
+    <string name="account_connections">Connections in use: %1$d</string>
+</resources>
