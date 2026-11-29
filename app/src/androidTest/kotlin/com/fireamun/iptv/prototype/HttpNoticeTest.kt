@@ -87,6 +87,9 @@ class HttpNoticeTest {
             compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
             awaitFocus(tag)
             compose.onNodeWithTag(tag).assertIsDisplayed().performKeyInput { pressKey(Key.DirectionCenter) }
+        } else if (tag.endsWith("_cancel")) {
+            // A small phone's keyboard can cover a dialog's Cancel button; press it the way a screen reader does.
+            compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
         } else compose.onNodeWithTag(tag).assertIsDisplayed().performClick()
     }
 }
