@@ -30,6 +30,7 @@ class IptvApplication : Application() {
     val remoteController by lazy { RemoteController(this, remoteScope, sync = remoteSync) }
     override fun onCreate() {
         super.onCreate()
+        FirstLaunchLanguage.keep(this)
         initializePostHog()
         Appearance.apply(this)
     }
