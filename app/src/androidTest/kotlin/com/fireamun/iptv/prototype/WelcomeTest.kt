@@ -2,6 +2,7 @@ package com.fireamun.iptv.prototype
 
 import android.app.Activity
 import android.content.Intent
+import android.os.SystemClock
 import android.view.View
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
@@ -10,6 +11,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+import androidx.test.runner.lifecycle.Stage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +47,7 @@ class WelcomeTest {
                 switch.assert(switchShows("English"))
                 compose.onNodeWithTag("app_brand").assertTextEquals("Amar Iptv")
                 assertEquals("Amar Iptv", instrumentation.targetContext.applicationInfo.loadLabel(instrumentation.targetContext.packageManager).toString())
+                val english = resumedActivity()
                 if (tv) {
                     compose.waitUntil(timeoutMillis = 5000) {
                         compose.onAllNodesWithTag("language_switch").fetchSemanticsNodes().any { it.config.getOrElse(SemanticsProperties.Focused) { false } }
@@ -59,6 +63,7 @@ class WelcomeTest {
                     switch.assert(switchShows("English"))
                     compose.onNodeWithTag("language_ar", useUnmergedTree = true).performClick()
                 }
+                awaitRelaunch(english)
                 if (!tv) reveal(hasText(arabicTitle))
                 compose.waitUntil(timeoutMillis = 10_000) {
                     compose.onAllNodesWithText(arabicTitle).fetchSemanticsNodes().isNotEmpty()
@@ -74,6 +79,7 @@ class WelcomeTest {
                 if (!tv) reveal(hasTestTag("language_switch"))
                 compose.onNodeWithTag("language_switch").assert(switchShows("العربية"))
                 if (tv) compose.onNodeWithTag("language_switch").assertIsFocused()
+                val arabic = resumedActivity()
                 if (tv) {
                     compose.onNodeWithTag("language_switch").performKeyInput {
                         keyDown(Key.DirectionCenter)
@@ -82,6 +88,7 @@ class WelcomeTest {
                 } else {
                     compose.onNodeWithTag("language_switch").press()
                 }
+                awaitRelaunch(arabic)
                 if (!tv) reveal(hasTestTag("language_switch"))
                 compose.waitUntil(timeoutMillis = 10_000) {
                     compose.onAllNodes(hasTestTag("language_switch") and switchShows("English")).fetchSemanticsNodes().isNotEmpty()
@@ -97,6 +104,28 @@ class WelcomeTest {
             }
         }
         diagnostics.phase(TestDiagnostics.Phase.AFTER_SCENARIO_CLOSE)
+    }
+
+    private fun resumedActivity(): Activity {
+        var activity: Activity? = null
+        instrumentation.runOnMainSync { activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).singleOrNull() }
+        return checkNotNull(activity) { "No single resumed activity" }
+    }
+
+    /**
+     * A language change relaunches the activity. A Compose wait that starts before the old window goes away can post
+     * its frame callback on a view that is then detached and never runs it, so wait for the new activity first,
+     * without Compose.
+     */
+    private fun awaitRelaunch(previous: Activity) {
+        val deadline = SystemClock.uptimeMillis() + 10_000
+        while (SystemClock.uptimeMillis() < deadline) {
+            var resumed: Activity? = null
+            instrumentation.runOnMainSync { resumed = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).singleOrNull() }
+            if (resumed != null && resumed !== previous) return
+            Thread.sleep(50)
+        }
+        throw AssertionError("The activity was not relaunched after the language change")
     }
 
     private fun reveal(matcher: SemanticsMatcher) {
