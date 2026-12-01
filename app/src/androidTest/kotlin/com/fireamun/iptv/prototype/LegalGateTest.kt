@@ -118,8 +118,11 @@ class LegalGateTest {
         compose.onAllNodesWithTag(tag).fetchSemanticsNodes().any { it.config.getOrElse(SemanticsProperties.Focused) { false } }
 
     private fun activate(tag: String) {
-        compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
-        compose.waitUntil(5000) { focused(tag) }
+        // When a document closes, the gate window regains focus and moves it to its first button a frame later;
+        // ask again until focus stays here.
+        compose.waitUntil(5000) {
+            focused(tag).also { if (!it) compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus) }
+        }
         compose.onNodeWithTag(tag).performKeyInput { pressKey(Key.DirectionCenter) }
     }
 }
