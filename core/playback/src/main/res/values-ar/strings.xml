@@ -25,4 +25,24 @@
     <string name="player_settings_subtitles">الترجمة: %1$s</string>
     <string name="player_settings_automatic">تلقائي</string>
     <string name="player_settings_forget">نسيان اختيارات اللغة</string>
+    <string name="subtitle_style_title">شكل الترجمة</string>
+    <string name="subtitle_style_device">مثل إعدادات جهازي</string>
+    <string name="subtitle_style_custom">شكل من اختياري</string>
+    <string name="subtitle_style_device_detail">يستخدم إعدادات الترجمة في إعدادات تسهيل الاستخدام في Android.</string>
+    <string name="subtitle_size">الحجم</string>
+    <string name="subtitle_size_small">صغير</string>
+    <string name="subtitle_size_normal">عادي</string>
+    <string name="subtitle_size_large">كبير</string>
+    <string name="subtitle_size_extra_large">كبير جدًا</string>
+    <string name="subtitle_colour">لون النص</string>
+    <string name="subtitle_colour_white">أبيض</string>
+    <string name="subtitle_colour_yellow">أصفر</string>
+    <string name="subtitle_background">الخلفية</string>
+    <string name="subtitle_background_none">بدون</string>
+    <string name="subtitle_background_outline">إطار حول الحروف</string>
+    <string name="subtitle_background_box">مربع داكن</string>
+    <string name="subtitle_position">الموضع</string>
+    <string name="subtitle_position_normal">عادي</string>
+    <string name="subtitle_position_raised">أعلى قليلًا</string>
+    <string name="subtitle_preview">ستظهر الترجمة هكذا</string>
 </resources>

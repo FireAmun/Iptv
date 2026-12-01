@@ -22,6 +22,10 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.fireamun.iptv.core.playback.PictureMode
+import com.fireamun.iptv.core.playback.SubtitleBackground
+import com.fireamun.iptv.core.playback.SubtitleColour
+import com.fireamun.iptv.core.playback.SubtitleSize
+import com.fireamun.iptv.core.playback.SubtitleStyle
 import com.fireamun.iptv.core.playback.PlayerPreferences
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -229,6 +233,13 @@ class AudioSubtitlesTest {
         assertEquals(text.format.language, preferences.choices.value.subtitleLanguage)
         compose.waitUntil(5_000) { subtitlePixels(scenario) > 0 }
         captureSyntheticPreview(instrumentation, "tracks-${if (tv) "tv" else "phone"}-rendered-owned-caption")
+        // A style chosen in Settings reaches the playing subtitle at once: yellow text on a dark box.
+        assertEquals(0, subtitlePixels(scenario, ::yellow))
+        preferences.setSubtitleStyle { it.copy(followDevice = false, colour = SubtitleColour.YELLOW, background = SubtitleBackground.BOX, size = SubtitleSize.LARGE) }
+        compose.waitUntil(5_000) { subtitlePixels(scenario, ::yellow) > 0 && subtitlePixels(scenario, ::darkBox) > 0 }
+        captureSyntheticPreview(instrumentation, "tracks-${if (tv) "tv" else "phone"}-subtitle-style-yellow-box")
+        preferences.setSubtitleStyle { SubtitleStyle() }
+        compose.waitUntil(5_000) { subtitlePixels(scenario, ::yellow) == 0 }
         open("player_subtitles", tv)
         compose.onNodeWithTag("track_option_0").assertIsSelected()
         activate("track_off", tv)
@@ -559,7 +570,9 @@ class AudioSubtitlesTest {
     }
 
     /** Draw only the actual live subtitle child, avoiding video-frame or controller pixels. */
-    private fun subtitlePixels(scenario: ActivityScenario<Activity>): Int {
+    private fun yellow(pixel: Int) = (pixel ushr 24) > 200 && (pixel shr 16 and 0xFF) > 200 && (pixel shr 8 and 0xFF) > 170 && (pixel and 0xFF) < 130
+    private fun darkBox(pixel: Int) = (pixel ushr 24) > 150 && (pixel shr 16 and 0xFF) < 40 && (pixel shr 8 and 0xFF) < 40 && (pixel and 0xFF) < 40
+    private fun subtitlePixels(scenario: ActivityScenario<Activity>, counted: (Int) -> Boolean = { it ushr 24 != 0 }): Int {
         var count = 0
         scenario.onActivity {
             val view = playerView(it).subtitleView ?: error("Native SubtitleView missing")
@@ -569,7 +582,7 @@ class AudioSubtitlesTest {
                 view.draw(Canvas(bitmap))
                 val pixels = IntArray(view.width * view.height)
                 bitmap.getPixels(pixels, 0, view.width, 0, 0, view.width, view.height)
-                count = pixels.count { pixel -> pixel ushr 24 != 0 }
+                count = pixels.count(counted)
             } finally { bitmap.recycle() }
         }
         return count

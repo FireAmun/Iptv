@@ -16,7 +16,7 @@ import com.fireamun.iptv.core.designsystem.cinemaPalette
 import java.util.Locale
 import com.fireamun.iptv.core.designsystem.R as DR
 
-/** The Player section of Settings: picture size for every video, and the languages the player remembers. */
+/** The Player section of Settings: picture size for every video, the languages the player remembers and the subtitle style. */
 @Composable
 fun PlayerSettings() {
     val p = cinemaPalette()
@@ -44,5 +44,6 @@ fun PlayerSettings() {
             modifier = Modifier.heightIn(min = 48.dp).focusProperties { canFocus = true }.testTag("settings_forget_languages")) {
             Text(stringResource(R.string.player_settings_forget), color = if (choices.remembersLanguages) p.text else p.muted)
         }
+        SubtitleStyleSettings(choices.subtitleStyle, preferences::setSubtitleStyle)
     }
 }

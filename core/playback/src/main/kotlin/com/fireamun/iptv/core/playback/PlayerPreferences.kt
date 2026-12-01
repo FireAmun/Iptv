@@ -36,6 +36,7 @@ data class PlayerChoices(
     val audioLanguage: String? = null,
     val subtitleLanguage: String? = null,
     val subtitlesOff: Boolean = false,
+    val subtitleStyle: SubtitleStyle = SubtitleStyle(),
 ) {
     /**
      * Starts a new player with the remembered languages. Without one, the player's own defaults
@@ -68,16 +69,29 @@ class PlayerPreferences private constructor(context: Context) {
         trackLanguage(stored.getString(AUDIO, null)),
         trackLanguage(stored.getString(SUBTITLES, null)),
         stored.getBoolean(SUBTITLES_OFF, false),
+        SubtitleStyle(
+            stored.getBoolean(STYLE_DEVICE, true),
+            enumOr(stored.getString(STYLE_SIZE, null), SubtitleSize.NORMAL),
+            enumOr(stored.getString(STYLE_COLOUR, null), SubtitleColour.WHITE),
+            enumOr(stored.getString(STYLE_BACKGROUND, null), SubtitleBackground.OUTLINE),
+            enumOr(stored.getString(STYLE_POSITION, null), SubtitlePosition.NORMAL),
+        ),
     )
+
+    private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T = enumValues<T>().firstOrNull { it.name == name } ?: fallback
 
     private fun save(change: (PlayerChoices) -> PlayerChoices) = synchronized(this) {
         val next = change(mutable.value)
         stored.edit().putString(PICTURE, next.picture.name).putString(AUDIO, next.audioLanguage)
-            .putString(SUBTITLES, next.subtitleLanguage).putBoolean(SUBTITLES_OFF, next.subtitlesOff).apply()
+            .putString(SUBTITLES, next.subtitleLanguage).putBoolean(SUBTITLES_OFF, next.subtitlesOff)
+            .putBoolean(STYLE_DEVICE, next.subtitleStyle.followDevice).putString(STYLE_SIZE, next.subtitleStyle.size.name)
+            .putString(STYLE_COLOUR, next.subtitleStyle.colour.name).putString(STYLE_BACKGROUND, next.subtitleStyle.background.name)
+            .putString(STYLE_POSITION, next.subtitleStyle.position.name).apply()
         mutable.value = next
     }
 
     fun setPicture(mode: PictureMode) = save { it.copy(picture = mode) }
+    fun setSubtitleStyle(change: (SubtitleStyle) -> SubtitleStyle) = save { it.copy(subtitleStyle = change(it.subtitleStyle)) }
     /** A picked audio track's language, or null for Auto. A track without a language changes nothing. */
     fun audioChosen(language: String?, automatic: Boolean) {
         if (automatic) save { it.copy(audioLanguage = null) }
@@ -98,6 +112,11 @@ class PlayerPreferences private constructor(context: Context) {
         private const val AUDIO = "audio_language"
         private const val SUBTITLES = "subtitle_language"
         private const val SUBTITLES_OFF = "subtitles_off"
+        private const val STYLE_DEVICE = "subtitle_style_device"
+        private const val STYLE_SIZE = "subtitle_style_size"
+        private const val STYLE_COLOUR = "subtitle_style_colour"
+        private const val STYLE_BACKGROUND = "subtitle_style_background"
+        private const val STYLE_POSITION = "subtitle_style_position"
         @Volatile private var instance: PlayerPreferences? = null
         fun get(context: Context): PlayerPreferences = instance ?: synchronized(this) {
             instance ?: PlayerPreferences(context.applicationContext).also { instance = it }
