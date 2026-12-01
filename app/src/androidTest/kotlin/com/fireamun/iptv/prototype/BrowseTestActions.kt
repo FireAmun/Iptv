@@ -20,3 +20,14 @@ internal fun ComposeTestRule.openDestination(tag: String, tv: Boolean) {
         if (tv && tag == "nav_settings") waitUntil(5000) { onAllNodesWithTag("language_switch").fetchSemanticsNodes().any { it.config.getOrElse(SemanticsProperties.Focused) { false } } }
     }
 }
+
+/**
+ * A phone tap on a control. A two-sided switch is flipped as a whole, as a screen reader does: a tap there picks the
+ * side under the finger, and the middle of the control can fall on either side.
+ */
+internal fun SemanticsNodeInteraction.press(): SemanticsNodeInteraction =
+    if (SemanticsMatcher.expectValue(SemanticsProperties.Role, androidx.compose.ui.semantics.Role.Switch).matches(fetchSemanticsNode())) performSemanticsAction(SemanticsActions.OnClick)
+    else performClick()
+
+/** The side a two-sided switch shows as chosen. */
+internal fun switchShows(name: String) = SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, name)

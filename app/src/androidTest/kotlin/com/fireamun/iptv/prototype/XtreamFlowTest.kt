@@ -287,7 +287,7 @@ class XtreamFlowTest {
             compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
             awaitFocus(tag)
             compose.onNodeWithTag(tag).performKeyInput { pressKey(Key.DirectionCenter) }
-        } else compose.onNodeWithTag(tag).performClick()
+        } else compose.onNodeWithTag(tag).press()
     }
     private fun awaitFocus(tag: String) {
         compose.waitUntil(5000) {

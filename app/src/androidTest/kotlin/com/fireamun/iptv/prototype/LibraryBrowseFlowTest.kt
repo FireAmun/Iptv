@@ -140,6 +140,6 @@ class LibraryBrowseFlowTest {
         if (tv) {
             compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus); awaitFocus(tag)
             compose.onNodeWithTag(tag).performKeyInput { pressKey(Key.DirectionCenter) }
-        } else compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().performClick()
+        } else compose.onNodeWithTag(tag).performScrollTo().assertIsDisplayed().press()
     }
 }

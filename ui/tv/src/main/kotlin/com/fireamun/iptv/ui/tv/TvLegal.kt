@@ -90,10 +90,7 @@ fun TvLegalGate(onAccept: (analytics: Boolean) -> Unit, onDecline: () -> Unit, o
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                         CinemaButton(onClick = onDecline, modifier = Modifier.testTag("legal_decline")) { Text(stringResource(DR.string.legal_gate_decline)) }
-                        CinemaButton(onClick = onChangeLanguage, modifier = Modifier.testTag("legal_language")) {
-                            CinemaIcon(CinemaSymbol.LANGUAGE, tint = LocalContentColor.current); Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.tv_language))
-                        }
+                        AmarLanguageSwitch(onChangeLanguage, tag = "legal_language", remote = true)
                     }
                     Text(stringResource(DR.string.legal_gate_decline_hint), style = MaterialTheme.typography.bodySmall, color = p.muted)
                 }

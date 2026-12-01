@@ -106,17 +106,11 @@ fun TvWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: (
                         Text(stringResource(R.string.tv_settings_title), Modifier.weight(1f), fontWeight = FontWeight.Bold, fontSize = 28.sp)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(stringResource(R.string.tv_appearance_section), style = MaterialTheme.typography.labelSmall, color = p.muted)
-                            CinemaButton(onClick = onChangeAppearance, modifier = Modifier.testTag("appearance_switch")) {
-                                CinemaIcon(CinemaSymbol.APPEARANCE, tint = LocalContentColor.current); Spacer(Modifier.width(8.dp))
-                                Text(stringResource(if (isSystemInDarkTheme()) R.string.tv_light else R.string.tv_dark))
-                            }
+                            AmarAppearanceSwitch(onChangeAppearance, remote = true)
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(stringResource(R.string.tv_language_section), style = MaterialTheme.typography.labelSmall, color = p.muted)
-                            CinemaButton(onClick = onChangeLanguage, modifier = Modifier.focusRequester(languageFocus).testTag("language_switch")) {
-                                CinemaIcon(CinemaSymbol.LANGUAGE, tint = LocalContentColor.current); Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.tv_language))
-                            }
+                            AmarLanguageSwitch(onChangeLanguage, Modifier.focusRequester(languageFocus), remote = true)
                         }
                     }
                 }

@@ -275,6 +275,6 @@ class UrlVisibilityTest {
             compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
             awaitFocus(tag)
             compose.onNodeWithTag(tag).assertIsDisplayed().performKeyInput { pressKey(Key.DirectionCenter) }
-        } else compose.onNodeWithTag(tag).assertIsDisplayed().performClick()
+        } else compose.onNodeWithTag(tag).assertIsDisplayed().press()
     }
 }

@@ -47,10 +47,7 @@ fun MobileLegalGate(onAccept: (analytics: Boolean) -> Unit, onDecline: () -> Uni
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         AmarWordmark(p.focus)
                         Spacer(Modifier.weight(1f))
-                        TextButton(onClick = onChangeLanguage, modifier = Modifier.heightIn(min = 48.dp).testTag("legal_language")) {
-                            CinemaIcon(CinemaSymbol.LANGUAGE, Modifier.size(18.dp), p.muted); Spacer(Modifier.width(6.dp))
-                            Text(stringResource(R.string.mobile_language), color = p.text)
-                        }
+                        AmarLanguageSwitch(onChangeLanguage, tag = "legal_language")
                     }
                     Text(stringResource(DR.string.legal_gate_title), fontSize = 28.sp, lineHeight = 36.sp, fontWeight = FontWeight.Bold,
                         modifier = Modifier.semantics { heading() })

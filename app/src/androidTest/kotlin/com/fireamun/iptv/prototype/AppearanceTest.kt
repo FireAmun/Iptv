@@ -51,7 +51,7 @@ class AppearanceTest {
                 compose.onNodeWithTag("appearance_switch").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             } else {
                 compose.onNodeWithTag("library_list").performScrollToNode(hasTestTag("appearance_switch"))
-                compose.onNodeWithTag("appearance_switch").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("appearance_switch").assertIsDisplayed().press()
             }
             awaitMode(scenario, !original)
             assertSaved(!original)
@@ -79,7 +79,7 @@ class AppearanceTest {
                 compose.onNodeWithTag("appearance_switch").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
             } else {
                 compose.onNodeWithTag("library_list").performScrollToNode(hasTestTag("appearance_switch"))
-                compose.onNodeWithTag("appearance_switch").assertIsDisplayed().performClick()
+                compose.onNodeWithTag("appearance_switch").assertIsDisplayed().press()
             }
             awaitMode(scenario, original)
             assertSaved(original)
