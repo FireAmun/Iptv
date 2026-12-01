@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.dp
 enum class CinemaSymbol {
     SEARCH, LIVE, MOVIES, SERIES, FAVOURITE, FAVOURITE_FILLED, SETTINGS, CATEGORIES,
     CHECK, CLOSE, BACK, ADD, REFRESH, FILE, LINK, SERVER, LANGUAGE, APPEARANCE, GUIDE,
-    REMOTE, CHEVRON_UP, PLAY_PAUSE,
+    REMOTE, CHEVRON_UP, PLAY_PAUSE, SUN, MOON,
 }
 
 /** Decorative vector; the containing action supplies its localized accessible label. */
@@ -71,6 +71,22 @@ fun CinemaIcon(symbol: CinemaSymbol, modifier: Modifier = Modifier, tint: Color 
                                 line(12f + x * 8.5f, 12f + y * 8.5f, 12f + x * 10.5f, 12f + y * 10.5f)
                             }
                         }
+                        CinemaSymbol.SUN -> {
+                            drawCircle(tint, 4.5f, Offset(12f, 12f), style = stroke)
+                            for (i in 0..7) {
+                                val angle = i * kotlin.math.PI / 4
+                                val x = kotlin.math.cos(angle).toFloat(); val y = kotlin.math.sin(angle).toFloat()
+                                line(12f + x * 7.5f, 12f + y * 7.5f, 12f + x * 10f, 12f + y * 10f)
+                            }
+                        }
+                        CinemaSymbol.MOON -> drawPath(Path().apply {
+                            moveTo(15.5f, 3.5f)
+                            cubicTo(9f, 3.5f, 5f, 8f, 5f, 13f)
+                            cubicTo(5f, 18f, 9f, 21f, 13.5f, 21f)
+                            cubicTo(16.5f, 21f, 19f, 19.5f, 20.5f, 17f)
+                            cubicTo(14.5f, 17.5f, 10.5f, 13f, 10.5f, 9f)
+                            cubicTo(10.5f, 6.8f, 12.5f, 4.5f, 15.5f, 3.5f); close()
+                        }, tint, style = stroke)
                         CinemaSymbol.CATEGORIES -> { for (x in listOf(3f, 14f)) for (y in listOf(3f, 14f)) box(x, y, 7f, 7f, 1f) }
                         CinemaSymbol.CHECK -> path(4f, 12f, 9f, 17f, 20f, 6f)
                         CinemaSymbol.GUIDE -> { box(3f, 4f, 18f, 16f); line(3f, 9f, 21f, 9f); line(7f, 13f, 17f, 13f); line(7f, 16.5f, 13f, 16.5f) }

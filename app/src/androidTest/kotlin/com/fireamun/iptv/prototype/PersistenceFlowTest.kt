@@ -139,7 +139,7 @@ class PersistenceFlowTest {
             node.performKeyInput { pressKey(Key.DirectionCenter) }
         } else {
             if (tag.endsWith("_source") || tag.endsWith("_switch")) node.performScrollTo()
-            node.assertIsDisplayed().performClick()
+            node.assertIsDisplayed().press()
         }
     }
     // After a dialog closes, TvWelcome scrolls back to the header before focusing it; until then a lazy item can be

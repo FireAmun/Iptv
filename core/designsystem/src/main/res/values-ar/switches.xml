@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="switch_language">اللغة</string>
+    <string name="switch_appearance">المظهر</string>
+    <string name="switch_light">الوضع الفاتح</string>
+    <string name="switch_dark">الوضع الداكن</string>
+</resources>

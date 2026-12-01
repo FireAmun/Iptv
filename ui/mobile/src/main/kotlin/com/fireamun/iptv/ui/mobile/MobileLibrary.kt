@@ -197,9 +197,7 @@ fun MobileWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFil
                                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 CinemaIcon(CinemaSymbol.APPEARANCE, tint = p.muted)
                                                 Text(stringResource(R.string.mobile_appearance_title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                                                TextButton(onClick = onChangeAppearance, modifier = Modifier.heightIn(min = 48.dp).testTag("appearance_switch")) {
-                                                    Text(stringResource(if (isSystemInDarkTheme()) R.string.mobile_light else R.string.mobile_dark), color = p.text)
-                                                }
+                                                AmarAppearanceSwitch(onChangeAppearance)
                                             }
                                         }
                                     }
@@ -208,9 +206,7 @@ fun MobileWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFil
                                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                                 CinemaIcon(CinemaSymbol.LANGUAGE, tint = p.muted)
                                                 Text(stringResource(R.string.mobile_language_title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                                                TextButton(onClick = onChangeLanguage, modifier = Modifier.heightIn(min = 48.dp).testTag("language_switch")) {
-                                                    Text(stringResource(R.string.mobile_language), color = p.text)
-                                                }
+                                                AmarLanguageSwitch(onChangeLanguage)
                                             }
                                         }
                                     }

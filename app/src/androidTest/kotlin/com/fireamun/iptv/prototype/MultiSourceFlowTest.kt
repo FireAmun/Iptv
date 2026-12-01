@@ -106,7 +106,7 @@ class MultiSourceFlowTest {
         if (tv) {
             node.performSemanticsAction(SemanticsActions.RequestFocus); awaitFocus(tag)
             node.performKeyInput { pressKey(Key.DirectionCenter) }
-        } else node.assertIsDisplayed().performClick()
+        } else node.assertIsDisplayed().press()
     }
     // TV Settings dialogs return focus after scrolling back to the header; a lazy item can be composed but not placed
     // meanwhile, so a missing node means "not focused yet".

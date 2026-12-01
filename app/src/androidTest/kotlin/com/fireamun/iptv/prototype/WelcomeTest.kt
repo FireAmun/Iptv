@@ -37,9 +37,11 @@ class WelcomeTest {
             try {
                 if (!tv) reveal(hasTestTag("language_switch"))
                 compose.waitUntil(timeoutMillis = 10_000) {
-                    compose.onAllNodesWithText("العربية").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodesWithTag("language_switch").fetchSemanticsNodes().isNotEmpty()
                 }
                 val switch = compose.onNodeWithTag("language_switch")
+                // The switch shows the language the app is in, not the one a press leads to.
+                switch.assert(switchShows("English"))
                 compose.onNodeWithTag("app_brand").assertTextEquals("Amar Iptv")
                 assertEquals("Amar Iptv", instrumentation.targetContext.applicationInfo.loadLabel(instrumentation.targetContext.packageManager).toString())
                 if (tv) {
@@ -51,7 +53,11 @@ class WelcomeTest {
                         keyUp(Key.DirectionCenter)
                     }
                 } else {
-                    switch.performClick()
+                    // A finger on the side already chosen changes nothing; the other side switches.
+                    compose.onNodeWithTag("language_en", useUnmergedTree = true).performClick()
+                    compose.waitForIdle()
+                    switch.assert(switchShows("English"))
+                    compose.onNodeWithTag("language_ar", useUnmergedTree = true).performClick()
                 }
                 if (!tv) reveal(hasText(arabicTitle))
                 compose.waitUntil(timeoutMillis = 10_000) {
@@ -66,7 +72,7 @@ class WelcomeTest {
                 compose.onNodeWithTag("app_brand").assertTextEquals("Amar Iptv")
                 compose.onNodeWithText(arabicTitle).assertIsDisplayed()
                 if (!tv) reveal(hasTestTag("language_switch"))
-                compose.onNodeWithTag("language_switch").assertTextEquals("English")
+                compose.onNodeWithTag("language_switch").assert(switchShows("العربية"))
                 if (tv) compose.onNodeWithTag("language_switch").assertIsFocused()
                 if (tv) {
                     compose.onNodeWithTag("language_switch").performKeyInput {
@@ -74,18 +80,18 @@ class WelcomeTest {
                         keyUp(Key.DirectionCenter)
                     }
                 } else {
-                    compose.onNodeWithTag("language_switch").performClick()
+                    compose.onNodeWithTag("language_switch").press()
                 }
                 if (!tv) reveal(hasTestTag("language_switch"))
                 compose.waitUntil(timeoutMillis = 10_000) {
-                    compose.onAllNodesWithText("العربية").fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodes(hasTestTag("language_switch") and switchShows("English")).fetchSemanticsNodes().isNotEmpty()
                 }
                 scenario.onActivity {
                     assertEquals(View.LAYOUT_DIRECTION_LTR, it.resources.configuration.layoutDirection)
                 }
                 scenario.recreate()
                 if (!tv) reveal(hasTestTag("language_switch"))
-                compose.onNodeWithTag("language_switch").assertTextEquals("العربية")
+                compose.onNodeWithTag("language_switch").assert(switchShows("English"))
             } finally {
                 diagnostics.phase(TestDiagnostics.Phase.BEFORE_SCENARIO_CLOSE)
             }

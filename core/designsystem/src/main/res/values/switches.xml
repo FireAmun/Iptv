@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="switch_language">Language</string>
+    <string name="switch_appearance">Appearance</string>
+    <string name="switch_light">Light mode</string>
+    <string name="switch_dark">Dark mode</string>
+    <!-- Each language is named in its own language, as language pickers do. -->
+    <string name="switch_english" translatable="false">English</string>
+    <string name="switch_arabic" translatable="false">العربية</string>
+</resources>
