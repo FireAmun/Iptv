@@ -286,7 +286,9 @@ private fun SourceActions(importing: Boolean, onLogin: () -> Unit, onUrl: () -> 
 }
 
 @Composable
-fun TvPlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, onRetry: () -> Unit, player: @Composable (Modifier) -> Unit, programme: String? = null) {
+/** [notice] appears under the status line, such as the next episode once one ends. */
+fun TvPlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, onRetry: () -> Unit, player: @Composable (Modifier) -> Unit, programme: String? = null,
+    notice: @Composable () -> Unit = {}) {
     val retryFocus = remember { FocusRequester() }
     CinemaTheme {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -302,6 +304,7 @@ fun TvPlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, onRetr
                     if (status == PlaybackStatus.FAILED) CinemaButton(onClick = onRetry, primary = true, modifier = Modifier.focusRequester(retryFocus).testTag("playback_retry")) { Text(stringResource(R.string.tv_retry)) }
                 }
                 Text(stringResource(playbackMessage(status)), Modifier.testTag("playback_status"), color = if (status == PlaybackStatus.FAILED) Cinema.Dark.error else Cinema.Sand, style = MaterialTheme.typography.labelMedium)
+                notice()
             }
         }
     }

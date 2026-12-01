@@ -45,4 +45,14 @@
     <string name="subtitle_position_normal">Normal</string>
     <string name="subtitle_position_raised">Raised</string>
     <string name="subtitle_preview">Subtitles will look like this</string>
+    <string name="player_sleep">Sleep timer</string>
+    <string name="player_sleep_left">Sleep · %1$d min</string>
+    <string name="player_sleep_title">Stop playing after</string>
+    <string name="player_sleep_off">Off</string>
+    <string name="player_sleep_minutes">%1$d minutes</string>
+    <string name="player_sleep_running">Playback stops in %1$d min. Pick a time to start again, or Off.</string>
+    <string name="player_next_episode">Next episode</string>
+    <string name="player_next_episode_on">Play it automatically</string>
+    <string name="player_next_episode_off">Stop at the end</string>
+    <string name="player_next_episode_detail">When an episode ends, the next one in its list starts after 10 seconds unless you cancel.</string>
 </resources>

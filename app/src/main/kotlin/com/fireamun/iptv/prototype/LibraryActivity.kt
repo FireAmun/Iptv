@@ -56,6 +56,10 @@ import com.fireamun.iptv.core.remote.SentSource
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import com.fireamun.iptv.core.playback.PlayerPreferences
+import com.fireamun.iptv.core.playback.SleepTimer
 
 abstract class LibraryActivity : AppCompatActivity() {
     protected abstract val television: Boolean
@@ -266,6 +270,16 @@ abstract class LibraryActivity : AppCompatActivity() {
                 DisplayPreferences.get(this@LibraryActivity).choices.collect { if (it.textSize != appliedTextSize) recreate() }
             }
         }
+        // The sleep timer outlives one channel or episode; it ends playback, and closing playback turns it off.
+        lifecycleScope.launch {
+            SleepTimer.instance.expired.collect {
+                if (pictureInPictureActive) { closePlaybackFromPictureInPicture(); moveTaskToBack(true) }
+                else library.closePlayback()
+            }
+        }
+        lifecycleScope.launch {
+            library.playback.map { it == null }.distinctUntilChanged().collect { closed -> if (closed) SleepTimer.instance.cancel() }
+        }
         setContent {
             val display by DisplayPreferences.get(this).choices.collectAsStateWithLifecycle()
             CompositionLocalProvider(LocalAccent provides display.accent, LocalDisplayChoices provides display) { LibraryContent(savedInstanceState, dark) }
@@ -339,6 +353,16 @@ abstract class LibraryActivity : AppCompatActivity() {
                     val programmeText = playerProgrammeText(programme)
                     var presentation by remember { mutableStateOf(PlaybackPresentation()) }
                     val title = state.selectedTitle ?: getString(R.string.player_title)
+                    // At the end of an episode the next one in its list starts after a countdown, unless turned off or cancelled.
+                    val autoplay by remember { PlayerPreferences.get(this@LibraryActivity).choices.map { it.autoplayNext } }.collectAsStateWithLifecycle(true)
+                    var upNextCancelled by remember { mutableStateOf(false) }
+                    val upNext = if (status == PlaybackStatus.ENDED && active.kind == ContentKind.EPISODE && autoplay && !upNextCancelled && playingId != null)
+                        nextEpisode(catalogue.itemSnapshotList.items, playingId) else null
+                    val upNextSeconds = if (upNext != null) key(upNext.id) { rememberUpNextCountdown { library.selectChannel(upNext.id) } } else null
+                    val upNextNotice: @Composable () -> Unit = {
+                        if (upNext != null && upNextSeconds != null) UpNextCard(upNext.title, upNextSeconds, television,
+                            onPlay = { library.selectChannel(upNext.id) }, onCancel = { upNextCancelled = true })
+                    }
                     val surface: @Composable (Modifier) -> Unit = { modifier -> PlaybackSurface(
                         active,
                         { library.startPlaybackInstance(active.sessionId) },
@@ -354,8 +378,8 @@ abstract class LibraryActivity : AppCompatActivity() {
                         onVideoBounds = ::updatePlayerBounds,
                     ) }
                     BackHandler(enabled = !pictureInPictureActive) { library.closePlayback() }
-                    if (television) TvPlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, programme = programmeText)
-                    else MobilePlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, hideChrome = pictureInPictureActive, programme = programmeText)
+                    if (television) TvPlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, programme = programmeText, notice = upNextNotice)
+                    else MobilePlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, hideChrome = pictureInPictureActive, programme = programmeText, notice = upNextNotice)
                 }
             } else {
                 val onAnalytics: (Boolean) -> Unit = { LegalConsent.setAnalytics(this, it); analyticsEnabled = it }

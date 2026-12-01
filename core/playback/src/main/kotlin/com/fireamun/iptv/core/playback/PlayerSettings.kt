@@ -12,11 +12,16 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fireamun.iptv.core.designsystem.AmarChoice
+import com.fireamun.iptv.core.designsystem.AmarChoices
 import com.fireamun.iptv.core.designsystem.cinemaPalette
 import java.util.Locale
 import com.fireamun.iptv.core.designsystem.R as DR
 
-/** The Player section of Settings: picture size for every video, the languages the player remembers and the subtitle style. */
+/**
+ * The Player section of Settings: picture size for every video, the languages the player remembers, the subtitle style
+ * and whether the next episode plays by itself.
+ */
 @Composable
 fun PlayerSettings() {
     val p = cinemaPalette()
@@ -45,5 +50,9 @@ fun PlayerSettings() {
             Text(stringResource(R.string.player_settings_forget), color = if (choices.remembersLanguages) p.text else p.muted)
         }
         SubtitleStyleSettings(choices.subtitleStyle, preferences::setSubtitleStyle)
+        Text(stringResource(R.string.player_next_episode), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+        AmarChoices(listOf(AmarChoice(true, stringResource(R.string.player_next_episode_on), "settings_autoplay_on"),
+            AmarChoice(false, stringResource(R.string.player_next_episode_off), "settings_autoplay_off")), choices.autoplayNext, preferences::setAutoplayNext)
+        Text(stringResource(R.string.player_next_episode_detail), color = p.muted, style = MaterialTheme.typography.bodySmall)
     }
 }

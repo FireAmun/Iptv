@@ -265,7 +265,9 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun MobilePlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, onRetry: () -> Unit, player: @Composable (Modifier) -> Unit, hideChrome: Boolean = false, programme: String? = null) {
+/** [notice] appears under the status line, such as the next episode once one ends; picture-in-picture hides it with the rest. */
+fun MobilePlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, onRetry: () -> Unit, player: @Composable (Modifier) -> Unit, hideChrome: Boolean = false, programme: String? = null,
+    notice: @Composable () -> Unit = {}) {
     CinemaTheme {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             player(Modifier.fillMaxSize())
@@ -283,6 +285,7 @@ fun MobilePlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, on
                     if (status == PlaybackStatus.FAILED) Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = cinemaAccent(), contentColor = Cinema.Night), modifier = Modifier.testTag("playback_retry")) { Text(stringResource(R.string.mobile_retry)) }
                 }
                 Text(stringResource(playbackMessage(status)), Modifier.testTag("playback_status"), color = if (status == PlaybackStatus.FAILED) Cinema.Dark.error else Cinema.Sand, style = MaterialTheme.typography.labelMedium)
+                notice()
             }
         }
     }
