@@ -9,10 +9,11 @@ import com.fireamun.iptv.core.designsystem.*
 @Composable
 fun CinemaTheme(content: @Composable () -> Unit) {
     val p = cinemaPalette()
+    val accent = cinemaAccent()
     val font = cinemaFont()
     val base = Typography()
     val colors = if (isSystemInDarkTheme()) darkColorScheme(
-        primary = Cinema.Saffron, onPrimary = Cinema.Night, primaryContainer = p.raised, onPrimaryContainer = p.text,
+        primary = accent, onPrimary = Cinema.Night, primaryContainer = p.raised, onPrimaryContainer = p.text,
         inversePrimary = Cinema.LightFocus,
         secondary = p.focus, onSecondary = Cinema.Night, secondaryContainer = p.panel, onSecondaryContainer = p.text,
         tertiary = p.muted, onTertiary = Cinema.Night, tertiaryContainer = p.panel, onTertiaryContainer = p.text,
@@ -23,12 +24,12 @@ fun CinemaTheme(content: @Composable () -> Unit) {
         outline = p.outline, outlineVariant = p.outline.copy(alpha = .45f), scrim = Color.Black,
         surfaceBright = p.panel, surfaceDim = p.background, surfaceContainerLowest = p.background,
         surfaceContainerLow = p.panel, surfaceContainer = p.panel, surfaceContainerHigh = p.panel, surfaceContainerHighest = p.panel,
-        primaryFixed = Cinema.Saffron, primaryFixedDim = Cinema.Sand, onPrimaryFixed = Cinema.Night, onPrimaryFixedVariant = Cinema.LightFocus,
+        primaryFixed = accent, primaryFixedDim = Cinema.Sand, onPrimaryFixed = Cinema.Night, onPrimaryFixedVariant = Cinema.LightFocus,
         secondaryFixed = Cinema.Cream, secondaryFixedDim = Cinema.Sand, onSecondaryFixed = Cinema.Night, onSecondaryFixedVariant = Cinema.Charcoal,
         tertiaryFixed = Cinema.Cream, tertiaryFixedDim = Cinema.Sand, onTertiaryFixed = Cinema.Night, onTertiaryFixedVariant = Cinema.Charcoal,
     ) else lightColorScheme(
-        primary = Cinema.Saffron, onPrimary = Cinema.Night, primaryContainer = p.raised, onPrimaryContainer = p.text,
-        inversePrimary = Cinema.Saffron,
+        primary = accent, onPrimary = Cinema.Night, primaryContainer = p.raised, onPrimaryContainer = p.text,
+        inversePrimary = accent,
         secondary = p.focus, onSecondary = Cinema.LightPanel, secondaryContainer = p.panel, onSecondaryContainer = p.text,
         tertiary = p.muted, onTertiary = Cinema.LightPanel, tertiaryContainer = p.panel, onTertiaryContainer = p.text,
         background = p.background, onBackground = p.text, surface = p.background, onSurface = p.text,
@@ -38,7 +39,7 @@ fun CinemaTheme(content: @Composable () -> Unit) {
         outline = p.outline, outlineVariant = p.outline.copy(alpha = .45f), scrim = Color.Black,
         surfaceBright = p.panel, surfaceDim = p.background, surfaceContainerLowest = p.panel,
         surfaceContainerLow = p.panel, surfaceContainer = p.panel, surfaceContainerHigh = p.panel, surfaceContainerHighest = p.panel,
-        primaryFixed = Cinema.Saffron, primaryFixedDim = Cinema.Sand, onPrimaryFixed = Cinema.Night, onPrimaryFixedVariant = Cinema.LightFocus,
+        primaryFixed = accent, primaryFixedDim = Cinema.Sand, onPrimaryFixed = Cinema.Night, onPrimaryFixedVariant = Cinema.LightFocus,
         secondaryFixed = Cinema.Cream, secondaryFixedDim = Cinema.Sand, onSecondaryFixed = Cinema.Night, onSecondaryFixedVariant = Cinema.Charcoal,
         tertiaryFixed = Cinema.Cream, tertiaryFixedDim = Cinema.Sand, onTertiaryFixed = Cinema.Night, onTertiaryFixedVariant = Cinema.Charcoal,
     )

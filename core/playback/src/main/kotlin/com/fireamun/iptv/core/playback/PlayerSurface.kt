@@ -16,6 +16,7 @@ import androidx.media3.ui.PlayerView
 import androidx.media3.ui.DefaultTimeBar
 import androidx.compose.ui.graphics.toArgb
 import com.fireamun.iptv.core.designsystem.Cinema
+import com.fireamun.iptv.core.designsystem.cinemaAccent
 import com.fireamun.iptv.core.model.PlaybackCheckpoint
 import com.fireamun.iptv.core.model.PlaybackRequest
 import com.fireamun.iptv.core.model.PlaybackStart
@@ -52,6 +53,7 @@ fun PlaybackSurface(
         val choices by PlayerPreferences.get(context).choices.collectAsState()
         // Picture-in-picture always shows the whole picture; its window already matches the video's shape.
         val resizeMode = if (inPictureInPicture) PictureMode.FIT.resizeMode() else choices.picture.resizeMode()
+        val accent = cinemaAccent().toArgb()
         val session = remember {
             LifecyclePlayerSession(context.applicationContext, request,
                 { latestStart() }, { id, value -> latestCheckpoint(id, value) },
@@ -71,8 +73,8 @@ fun PlaybackSurface(
                 setBackgroundColor(android.graphics.Color.BLACK)
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 findViewById<DefaultTimeBar>(androidx.media3.ui.R.id.exo_progress)?.apply {
-                    setPlayedColor(Cinema.Saffron.toArgb())
-                    setScrubberColor(Cinema.Saffron.toArgb())
+                    setPlayedColor(accent)
+                    setScrubberColor(accent)
                     setBufferedColor(Cinema.Sand.toArgb())
                 }
                 keepScreenOn = true

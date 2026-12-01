@@ -12,6 +12,7 @@ Arabic and English IPTV player for Android phones, tablets, and Android TV/Googl
 - [PostHog setup and captured data](docs/development/posthog.md)
 - [Website (download and legal pages) and releases](docs/development/releases.md): <https://fireamun.github.io/Iptv/>
 - [Cinema design and app previews](docs/design/README.md)
+- [Platforms and TV stores plan](docs/development/platforms-and-stores.md)
 
 ## Directory layout
 

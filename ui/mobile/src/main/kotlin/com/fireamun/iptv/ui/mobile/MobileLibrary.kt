@@ -43,7 +43,7 @@ import kotlinx.coroutines.launch
 fun MobileWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: () -> Unit, onImportUrl: (String) -> Unit, onSelectChannel: (Int) -> Unit, onCancelImport: () -> Unit, onApproveHttp: () -> Unit, onDismissHttp: () -> Unit, onChangeAppearance: () -> Unit, onServerLogin: (String, String, String, String) -> Unit, onLibraryBack: () -> Unit, onRefreshSource: () -> Unit, onRemoveSource: () -> Unit, onSelectSource: (String) -> Unit, onRenameSource: (String, String) -> Unit, onRemoveSourceById: (String) -> Unit,
     analyticsEnabled: Boolean = false, onAnalyticsChange: (Boolean) -> Unit = {}, appVersion: String = "",
     parental: @Composable () -> Unit = {}, guide: @Composable () -> Unit = {}, remote: @Composable () -> Unit = {},
-    account: @Composable () -> Unit = {}, player: @Composable () -> Unit = {}) {
+    account: @Composable () -> Unit = {}, player: @Composable () -> Unit = {}, display: @Composable () -> Unit = {}) {
     var url by remember { mutableStateOf("") }
     var enteringUrl by remember { mutableStateOf(false) }
     var enteringLogin by remember { mutableStateOf(false) }
@@ -53,7 +53,7 @@ fun MobileWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFil
     val list = rememberLazyListState()
     val scope = rememberCoroutineScope()
     // The rendered order also resolves sidebar anchors, so inserting a section cannot stale an index.
-    val settingsSections = remember { listOf("header", "status", "library", "add_sources", "player", "guide", "remote", "parental", "appearance", "language", "about") }
+    val settingsSections = remember { listOf("header", "status", "library", "add_sources", "display", "player", "guide", "remote", "parental", "appearance", "language", "about") }
     var reading by remember { mutableStateOf<com.fireamun.iptv.core.designsystem.LegalDocument?>(null) }
     var selectedSettingsSection by remember { mutableStateOf("library") }
     fun showSettingsSection(key: String) {
@@ -76,6 +76,7 @@ fun MobileWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFil
                             Text(stringResource(R.string.mobile_settings_title), fontWeight = FontWeight.Bold, fontSize = 28.sp, lineHeight = 36.sp)
                             listOf(
                                 Triple("library", CinemaSymbol.FILE, R.string.mobile_library),
+                                Triple("display", CinemaSymbol.APPEARANCE, com.fireamun.iptv.core.designsystem.R.string.display_title),
                                 Triple("player", CinemaSymbol.PLAY_PAUSE, com.fireamun.iptv.core.designsystem.R.string.player_settings_title),
                                 Triple("guide", CinemaSymbol.LIVE, com.fireamun.iptv.core.designsystem.R.string.guide_title),
                                 Triple("remote", CinemaSymbol.REMOTE, com.fireamun.iptv.core.designsystem.R.string.remote_phone_title),
@@ -188,6 +189,7 @@ fun MobileWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFil
                                             }
                                         }
                                     }
+                                    "display" -> SettingsCard { display() }
                                     "player" -> SettingsCard { player() }
                                     "guide" -> SettingsCard { guide() }
                                     "remote" -> SettingsCard { remote() }
@@ -278,7 +280,7 @@ fun MobilePlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, on
                         Text(title, color = Cinema.Cream, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         programme?.let { Text(it, color = Cinema.Sand, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("playback_programme")) }
                     }
-                    if (status == PlaybackStatus.FAILED) Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = Cinema.Saffron, contentColor = Cinema.Night), modifier = Modifier.testTag("playback_retry")) { Text(stringResource(R.string.mobile_retry)) }
+                    if (status == PlaybackStatus.FAILED) Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = cinemaAccent(), contentColor = Cinema.Night), modifier = Modifier.testTag("playback_retry")) { Text(stringResource(R.string.mobile_retry)) }
                 }
                 Text(stringResource(playbackMessage(status)), Modifier.testTag("playback_status"), color = if (status == PlaybackStatus.FAILED) Cinema.Dark.error else Cinema.Sand, style = MaterialTheme.typography.labelMedium)
             }

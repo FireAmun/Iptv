@@ -180,12 +180,15 @@ private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>,
     val window = LocalWindowInfo.current
     val keyboard = LocalSoftwareKeyboardController.current
     val posters = !state.canGoBack && state.tab in setOf(LibraryTab.MOVIES, LibraryTab.SERIES, LibraryTab.FAVOURITES)
+    val display = LocalDisplayChoices.current
+    val liveGrid = !state.canGoBack && state.tab == LibraryTab.LIVE && display.liveLayout == LiveLayout.GRID
+    val useGrid = posters || liveGrid
     val historyKind = when (state.tab) { LibraryTab.MOVIES -> ContentKind.MOVIE; LibraryTab.SERIES -> ContentKind.EPISODE; else -> null }
     val historyContext = historyKind != null && !state.canGoBack && state.query.isEmpty() && state.category == null && state.activeSourceId != null
     val recentItems = if (historyContext && watch.sourceId == state.activeSourceId && watch.kind == historyKind)
         watch.items.filter { it.reference.sourceId == state.activeSourceId && it.kind == historyKind }.take(20) else emptyList()
     val headerCount = if (recentItems.isNotEmpty()) 1 else 0
-    val visibleStart = if (posters) (grid.firstVisibleItemIndex - headerCount).coerceAtLeast(0) else list.firstVisibleItemIndex
+    val visibleStart = if (useGrid) (grid.firstVisibleItemIndex - headerCount).coerceAtLeast(0) else list.firstVisibleItemIndex
     val selectedIndex = items.itemSnapshotList.items.indexOfFirst { it.id == (lastFocusedId ?: state.selectedId) }
     val targetIndex = if (selectedIndex >= 0) selectedIndex else visibleStart.coerceAtMost((items.itemCount - 1).coerceAtLeast(0))
     val recentTarget = recentItems.indexOfFirst { it.reference.refDigest == lastRecentDigest }.takeIf { it >= 0 }
@@ -252,7 +255,7 @@ private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>,
                 if (catalogueReadyForFocus()) {
                     val index = items.itemSnapshotList.items.indexOfFirst { it.id == (lastFocusedId ?: state.selectedId) }.takeIf { it >= 0 }
                         ?: visibleStart.coerceAtMost(items.itemCount - 1)
-                    if (posters) grid.scrollToItem(index + headerCount) else list.scrollToItem(index)
+                    if (useGrid) grid.scrollToItem(index + headerCount) else list.scrollToItem(index)
                 }
                 withFrameNanos { }; ensureActive()
                 if (catalogueReadyForFocus() && !categoryRowHasFocus && !userMoved && externalFocusEpoch == initialExternalEpoch) { restorePending = false; entryFocus.requestFocus() }
@@ -300,8 +303,8 @@ private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>,
                     }
                 }
             }
-        } else if (posters) {
-            LazyVerticalGrid(columns = GridCells.Adaptive(if (television) 128.dp else 145.dp), state = grid, modifier = Modifier.weight(1f).testTag("catalogue_grid").semantics { this[LoadedCatalogueItems] = items.itemCount },
+        } else if (useGrid) {
+            LazyVerticalGrid(columns = GridCells.Adaptive(if (liveGrid) (if (television) 180.dp else 150.dp) else if (television) 128.dp else 145.dp), state = grid, modifier = Modifier.weight(1f).testTag("catalogue_grid").semantics { this[LoadedCatalogueItems] = items.itemCount },
                 contentPadding = PaddingValues(start = padding, end = padding, bottom = 20.dp, top = 6.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 if (headerCount == 1) item(key = "continue_watching_header", span = { GridItemSpan(maxLineSpan) }) {
                     ContinueWatchingRow(recentItems, watch.loading, imageLoader, recentList, recentTarget, recentFocus,
@@ -309,7 +312,10 @@ private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>,
                         onFocused = { item, index -> restoreCategoryFocus = false; lastRecentDigest = item.reference.refDigest; lastRecentIndex = index; lastFocusedId = item.rootItemId })
                 }
                 items(items.itemCount, key = items.itemKey { it.id }) { index -> items[index]?.let { channel ->
-                    PosterCard(channel, state, imageLoader, Modifier.then(if (index == targetIndex) Modifier.focusRequester(entryFocus) else Modifier),
+                    if (liveGrid) LiveTile(channel, state, imageLoader, display.liveLogos, Modifier.then(if (index == targetIndex) Modifier.focusRequester(entryFocus) else Modifier),
+                        onClick = { keyboard?.hide(); lastFocusedId = channel.id; onPlay(channel.id) }, onFavourite = { restoreCategoryFocus = false; onFavourite(channel) },
+                        onFocused = { userMoved = true; restoreCategoryFocus = false; lastFocusedId = channel.id })
+                    else PosterCard(channel, state, imageLoader, Modifier.then(if (index == targetIndex) Modifier.focusRequester(entryFocus) else Modifier),
                         onClick = { keyboard?.hide(); lastRecentDigest = null; lastFocusedId = channel.id; if (channel.kind in setOf(ContentKind.MOVIE, ContentKind.SERIES)) detail = channel else onPlay(channel.id) }, onFavourite = { restoreCategoryFocus = false; onFavourite(channel) }, onFocused = { userMoved = true; restoreCategoryFocus = false; lastRecentDigest = null; lastFocusedId = channel.id })
                 } }
                 if (items.loadState.append is LoadState.Error) item(span = { GridItemSpan(maxLineSpan) }) { TextButton(onClick = { items.retry() }, modifier = Modifier.tvFocus()) { Text(stringResource(R.string.browse_retry)) } }
@@ -319,7 +325,7 @@ private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>,
                 items(items.itemCount, key = items.itemKey { it.id }) { index -> items[index]?.let { channel ->
                     BrowserTarget({ keyboard?.hide(); lastFocusedId = channel.id; if (!state.canGoBack && channel.kind in setOf(ContentKind.MOVIE, ContentKind.SERIES)) detail = channel else onPlay(channel.id) }, Modifier.fillMaxWidth().then(if (index == targetIndex) Modifier.focusRequester(entryFocus) else Modifier).testTag("channel_${channel.id}"), onFocused = { userMoved = true; restoreCategoryFocus = false; lastFocusedId = channel.id }, quiet = true) {
                         Row(Modifier.padding(horizontal = 8.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Artwork(channel, state, imageLoader, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)))
+                            if (display.liveLogos || channel.kind !in setOf(ContentKind.LIVE, ContentKind.UNKNOWN)) Artwork(channel, state, imageLoader, Modifier.size(44.dp).clip(RoundedCornerShape(10.dp)))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(channel.title ?: stringResource(R.string.browse_entry, channel.id + 1), fontSize = if (television) 17.sp else 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                                 channel.group?.let { Text(it, color = p.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
@@ -404,6 +410,23 @@ private fun PosterCard(channel: Channel, state: LibraryState, imageLoader: Image
         }
     }
 }
+/** A live channel in the grid: its logo (unless logos are hidden), name and category. */
+@Composable
+private fun LiveTile(channel: Channel, state: LibraryState, imageLoader: ImageLoader, logos: Boolean, modifier: Modifier, onClick: () -> Unit, onFavourite: () -> Unit, onFocused: () -> Unit) {
+    val p = cinemaPalette()
+    val television = LocalBrowserTv.current
+    Box(Modifier.fillMaxWidth()) {
+        BrowserTarget(onClick, modifier.fillMaxWidth().testTag("channel_${channel.id}"), onFocused = onFocused) {
+            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (logos) Artwork(channel, state, imageLoader, Modifier.fillMaxWidth().aspectRatio(16f / 10f).clip(RoundedCornerShape(10.dp)))
+                Text(channel.title ?: stringResource(R.string.browse_entry, channel.id + 1), Modifier.padding(end = if (logos) 0.dp else 44.dp),
+                    fontSize = if (television) 16.sp else 14.sp, lineHeight = if (television) 21.sp else 19.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                channel.group?.let { Text(it, color = p.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+            }
+        }
+        Box(Modifier.align(Alignment.TopEnd).padding(4.dp).clip(RoundedCornerShape(24.dp)).background(Cinema.Night.copy(alpha = .72f))) { FavouriteButton(channel, onFavourite, onArtwork = true, onFocused = onFocused) }
+    }
+}
 @Composable private fun Metadata(channel: Channel) {
     val p = cinemaPalette()
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -415,7 +438,7 @@ private fun PosterCard(channel: Channel, state: LibraryState, imageLoader: Image
     val p = cinemaPalette()
     val label = stringResource(if (channel.favourite) R.string.browse_remove_favourite else R.string.browse_add_favourite)
     TextButton(onClick = onClick, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).tvFocus().onFocusChanged { if (it.isFocused) onFocused() }.testTag("favourite_${channel.id}").semantics { contentDescription = label }, contentPadding = PaddingValues(8.dp)) {
-        CinemaIcon(if (channel.favourite) CinemaSymbol.FAVOURITE_FILLED else CinemaSymbol.FAVOURITE, tint = if (channel.favourite) { if (onArtwork) Cinema.Saffron else p.focus } else if (onArtwork) Cinema.Cream else p.muted)
+        CinemaIcon(if (channel.favourite) CinemaSymbol.FAVOURITE_FILLED else CinemaSymbol.FAVOURITE, tint = if (channel.favourite) { if (onArtwork) cinemaAccent() else p.focus } else if (onArtwork) Cinema.Cream else p.muted)
     }
 }
 @Composable private fun Artwork(channel: Channel, state: LibraryState, imageLoader: ImageLoader, modifier: Modifier) {

@@ -68,8 +68,8 @@ internal fun CinemaButton(onClick: () -> Unit, modifier: Modifier = Modifier, en
     val p = cinemaPalette()
     Button(onClick = onClick, modifier = modifier, enabled = enabled,
         shape = ButtonDefaults.shape(shape = RoundedCornerShape(12.dp)),
-        colors = ButtonDefaults.colors(containerColor = if (primary) Cinema.Saffron else p.panel, contentColor = if (primary) Cinema.Night else p.text,
-            focusedContainerColor = if (primary) Cinema.Saffron else p.raised, focusedContentColor = if (primary) Cinema.Night else p.text),
+        colors = ButtonDefaults.colors(containerColor = if (primary) cinemaAccent() else p.panel, contentColor = if (primary) Cinema.Night else p.text,
+            focusedContainerColor = if (primary) cinemaAccent() else p.raised, focusedContentColor = if (primary) Cinema.Night else p.text),
         scale = ButtonDefaults.scale(focusedScale = 1f),
         border = ButtonDefaults.border(border = Border(BorderStroke(1.dp, p.outline.copy(alpha = .35f))), focusedBorder = Border(BorderStroke(3.dp, p.focus))),
         content = content)
@@ -79,7 +79,7 @@ internal fun CinemaButton(onClick: () -> Unit, modifier: Modifier = Modifier, en
 fun TvWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: () -> Unit, onImportUrl: (String) -> Unit, onSelectChannel: (Int) -> Unit, onCancelImport: () -> Unit, onApproveHttp: () -> Unit, onDismissHttp: () -> Unit, onChangeAppearance: () -> Unit, onServerLogin: (String, String, String, String) -> Unit, onLibraryBack: () -> Unit, onRefreshSource: () -> Unit, onRemoveSource: () -> Unit, onSelectSource: (String) -> Unit, onRenameSource: (String, String) -> Unit, onRemoveSourceById: (String) -> Unit,
     analyticsEnabled: Boolean = false, onAnalyticsChange: (Boolean) -> Unit = {}, appVersion: String = "",
     parental: @Composable () -> Unit = {}, guide: @Composable () -> Unit = {}, remote: @Composable () -> Unit = {},
-    account: @Composable () -> Unit = {}, player: @Composable () -> Unit = {}) {
+    account: @Composable () -> Unit = {}, player: @Composable () -> Unit = {}, display: @Composable () -> Unit = {}) {
     var url by remember { mutableStateOf("") }
     var enteringUrl by remember { mutableStateOf(false) }
     var enteringLogin by remember { mutableStateOf(false) }
@@ -155,6 +155,7 @@ fun TvWelcome(state: LibraryState, onChangeLanguage: () -> Unit, onImportFile: (
                         SourceActions(state.importing || state.storageBlocked, { enteringLogin = true }, { enteringUrl = true }, { url = ""; keyboard?.hide(); onImportFile() })
                     }
                 }
+                item(key = "display") { display() }
                 item(key = "player") { player() }
                 item(key = "guide") { guide() }
                 item(key = "remote") { remote() }
