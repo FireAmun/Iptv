@@ -304,17 +304,24 @@ class PlayerPictureInPictureTest {
         try {
             // Reopening while SystemUI is still removing the closed PiP window can put the activity back into it on API 28.
             await { !shell("dumpsys activity activities").contains("mode=pinned") }
+            // On API 28 the closed PiP window can still hold input focus after its task leaves the pinned stack. A task
+            // reopened then is resumed but never focused, so wait until focus has moved to another app (the launcher).
+            await { systemFocus().let { it != null && context.packageName !in it } }
             context.startActivity(Intent(context, fixture.type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-            await {
-                var ready = false
-                instrumentation.runOnMainSync {
-                    val resumed = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
-                        .singleOrNull { fixture.type.isInstance(it) }
-                    if (resumed != null) current = resumed
-                    ready = resumed?.let { !it.isInPictureInPictureMode && it.hasWindowFocus() } == true
+            try {
+                await {
+                    var ready = false
+                    instrumentation.runOnMainSync {
+                        val resumed = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                            .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
+                            .singleOrNull { fixture.type.isInstance(it) }
+                        if (resumed != null) current = resumed
+                        ready = resumed?.let { !it.isInPictureInPictureMode && it.hasWindowFocus() } == true
+                    }
+                    ready
                 }
-                ready
+            } catch (timeout: ComposeTimeoutException) {
+                throw AssertionError("Reopened activity was not focused; system focus: ${systemFocus()}", timeout)
             }
             block(fixture.copy(activity = current!!))
         } finally {
@@ -396,6 +403,9 @@ class PlayerPictureInPictureTest {
         assertTrue("Playback thread must acknowledge the pause", barrier.blockUntilDelivered(5_000))
     }
     private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).bufferedReader().use { it.readText() }
+    /** The window the system gives input focus to, or null when none has it. */
+    private fun systemFocus(): String? = shell("dumpsys window").lineSequence().map(String::trim)
+        .firstOrNull { it.startsWith("mCurrentFocus=") }?.removePrefix("mCurrentFocus=")?.takeIf { it != "null" }
 
     private fun playerView(activity: Activity): PlayerView? {
         fun find(view: View): PlayerView? = when (view) {
