@@ -77,13 +77,14 @@ fun PlaybackSurface(
                 }
                 keepScreenOn = true
                 this.resizeMode = resizeMode
+                subtitleView?.let { choices.subtitleStyle.applyTo(it) }
                 useController = !inPictureInPicture
                 setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
                 setErrorMessageProvider { android.util.Pair.create(0, viewContext.getString(R.string.playback_error)) }
                 session.setControlsVisible(!inPictureInPicture)
                 session.attach(this)
             }
-        }, update = { it.resizeMode = resizeMode; session.setControlsVisible(!inPictureInPicture); session.attach(it) }, onRelease = { session.close() })
+        }, update = { it.resizeMode = resizeMode; it.subtitleView?.let { view -> choices.subtitleStyle.applyTo(view) }; session.setControlsVisible(!inPictureInPicture); session.attach(it) }, onRelease = { session.close() })
         if (!inPictureInPicture) PlayerTrackControls(activePlayer, television,
             Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
                 .padding(horizontal = 8.dp, vertical = 4.dp), onMinimize = onMinimize)

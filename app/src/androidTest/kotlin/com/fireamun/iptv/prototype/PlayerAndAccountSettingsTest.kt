@@ -14,6 +14,9 @@ import com.fireamun.iptv.core.data.*
 import com.fireamun.iptv.core.model.*
 import com.fireamun.iptv.core.playback.PictureMode
 import com.fireamun.iptv.core.playback.PlayerPreferences
+import com.fireamun.iptv.core.playback.SubtitleBackground
+import com.fireamun.iptv.core.playback.SubtitleColour
+import com.fireamun.iptv.core.playback.SubtitleSize
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
@@ -94,6 +97,21 @@ class PlayerAndAccountSettingsTest {
                 compose.onNodeWithTag("settings_audio_language").assertTextEquals("Audio language: Automatic")
                 compose.onNodeWithTag("settings_subtitle_language").assertTextEquals("Subtitles: Automatic")
                 assertEquals("Picture size stays when languages are forgotten", PictureMode.FILL, preferences.choices.value.picture)
+
+                // Subtitle style starts from the device's caption settings; choosing my own style shows its options.
+                compose.onNodeWithTag("subtitle_style_device").assertIsSelected()
+                compose.onAllNodesWithTag("subtitle_size_large").assertCountEquals(0)
+                click("subtitle_style_custom", tv)
+                compose.waitUntil(5000) { !preferences.choices.value.subtitleStyle.followDevice }
+                click("subtitle_colour_yellow", tv)
+                compose.waitUntil(5000) { preferences.choices.value.subtitleStyle.colour == SubtitleColour.YELLOW }
+                if (tv) awaitFocus("subtitle_colour_yellow")
+                click("subtitle_size_extra_large", tv)
+                compose.waitUntil(5000) { preferences.choices.value.subtitleStyle.size == SubtitleSize.EXTRA_LARGE }
+                click("subtitle_background_box", tv)
+                compose.waitUntil(5000) { preferences.choices.value.subtitleStyle.background == SubtitleBackground.BOX }
+                scrollTo("subtitle_preview")
+                captureSyntheticPreview(instrumentation, if (tv) "tv-subtitle-style-dark-en" else "phone-subtitle-style-dark-en")
                 assertEquals(1, server.requestCount)
                 diagnostics.phase(TestDiagnostics.Phase.BEFORE_SCENARIO_CLOSE)
             }

@@ -25,4 +25,24 @@
     <string name="player_settings_subtitles">Subtitles: %1$s</string>
     <string name="player_settings_automatic">Automatic</string>
     <string name="player_settings_forget">Forget language choices</string>
+    <string name="subtitle_style_title">Subtitle style</string>
+    <string name="subtitle_style_device">Same as my device</string>
+    <string name="subtitle_style_custom">My own style</string>
+    <string name="subtitle_style_device_detail">Uses the caption settings in Android\'s Accessibility settings.</string>
+    <string name="subtitle_size">Size</string>
+    <string name="subtitle_size_small">Small</string>
+    <string name="subtitle_size_normal">Normal</string>
+    <string name="subtitle_size_large">Large</string>
+    <string name="subtitle_size_extra_large">Extra large</string>
+    <string name="subtitle_colour">Text colour</string>
+    <string name="subtitle_colour_white">White</string>
+    <string name="subtitle_colour_yellow">Yellow</string>
+    <string name="subtitle_background">Background</string>
+    <string name="subtitle_background_none">None</string>
+    <string name="subtitle_background_outline">Outline</string>
+    <string name="subtitle_background_box">Dark box</string>
+    <string name="subtitle_position">Position</string>
+    <string name="subtitle_position_normal">Normal</string>
+    <string name="subtitle_position_raised">Raised</string>
+    <string name="subtitle_preview">Subtitles will look like this</string>
 </resources>
