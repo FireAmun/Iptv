@@ -81,6 +81,40 @@ Not collected: location (GeoIP lookup is suppressed), personal info, financial i
 | Android TV | Add the Android TV form factor; manifest already declares `leanback` (not required), touchscreen not required, `LEANBACK_LAUNCHER` and a banner. Upload TV screenshots and the banner; TV builds get their own review | Needs work (listing assets) |
 | Payments | None in 0.12.0; Play Billing rules apply when payments are added ([payments policy](https://support.google.com/googleplay/android-developer/answer/9858738)) | Not applicable yet |
 
+## 0.13.0 tester build
+
+versionCode 15, prepared 2 December 2026. It adds the features testers asked for in their feedback: clearer switches, subtitle styling and more Settings. The owner decided to publish it on GitHub Releases only for now and to leave Google Play unchanged until the closed test's 14-day period is complete.
+
+- When Play uploads resume, upload the AAB from the newest Release workflow run (the `play-bundle-<tag>` artifact is kept for 30 days; after that, rebuild it by re-running the workflow for the tag) as a new release on the chosen track.
+- App content needs no change: permissions and data flows are those already described above (Privacy Policy version 2 covers the phone remote and camera). Recheck the Data safety form only if Play Console asks.
+- Play's "What's new" text, at most 500 characters per language:
+
+  `en-US`
+
+  ```text
+  New in 0.13.0:
+  • Settings › Display: text size, highlight colour, start page, live list or grid, channel logos and hidden categories
+  • Subtitle style: size, colour, background and position
+  • Sleep timer, and the next episode starts by itself (can be turned off)
+  • TV guide, parental PIN and picture size
+  • Phone remote: pair with a QR code, type, send playlists and sync favourites
+  • Clearer language and theme switches
+  • Picture-in-picture on phones
+  ```
+
+  `ar`
+
+  ```text
+  الجديد في 0.13.0:
+  • الإعدادات › العرض: حجم النص، لون التمييز، صفحة البداية، القنوات كقائمة أو شبكة، شعارات القنوات والفئات المخفية
+  • شكل الترجمة: الحجم واللون والخلفية والموضع
+  • مؤقت النوم، وتشغيل الحلقة التالية تلقائيًا (يمكن إيقافه)
+  • دليل البرامج، رمز PIN للرقابة الأبوية، وحجم الصورة
+  • الهاتف كجهاز تحكم: اربطه برمز QR، واكتب وأرسل قوائم التشغيل وزامن المفضلة
+  • مفاتيح أوضح للغة والمظهر
+  • صورة داخل صورة على الهاتف
+  ```
+
 ## Keep out of this repository
 
 Account type, creation date, verification status, tester emails, Play Console screenshots that show account details, keystore passwords and the PEPK output file.

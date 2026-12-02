@@ -42,7 +42,7 @@ One key signs every GitHub APK. Use the same key as the **app signing key** in G
 2. Tag that merged `main` commit and push the tag:
 
    ```bash
-   git tag v0.12.0 && git push origin v0.12.0
+   git tag v0.13.0 && git push origin v0.13.0
    ```
 
 3. [`.github/workflows/release.yml`](../../.github/workflows/release.yml) then:
