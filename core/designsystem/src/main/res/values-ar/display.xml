@@ -1,0 +1,30 @@
+<resources>
+    <string name="display_title">العرض</string>
+    <string name="display_description">شكل التطبيق وطريقة فتحه على هذا الجهاز.</string>
+    <string name="display_text_size">حجم النص</string>
+    <string name="display_text_detail">يُضاف إلى حجم النص المختار في إعدادات Android.</string>
+    <string name="display_text_small">صغير</string>
+    <string name="display_text_normal">عادي</string>
+    <string name="display_text_large">كبير</string>
+    <string name="display_text_extra_large">كبير جدًا</string>
+    <string name="display_accent">لون التمييز</string>
+    <string name="display_accent_saffron">زعفراني</string>
+    <string name="display_accent_teal">فيروزي</string>
+    <string name="display_accent_coral">مرجاني</string>
+    <string name="display_accent_violet">بنفسجي</string>
+    <string name="display_accent_sky">سماوي</string>
+    <string name="display_start_page">الفتح على</string>
+    <string name="display_live_layout">القنوات المباشرة</string>
+    <string name="display_live_list">قائمة</string>
+    <string name="display_live_grid">شبكة</string>
+    <string name="display_live_logos">شعارات القنوات</string>
+    <string name="display_logos_show">إظهار</string>
+    <string name="display_logos_hide">إخفاء</string>
+    <string name="display_hidden">الفئات المخفية</string>
+    <string name="display_hidden_detail">تختفي الفئات المخفية من قوائم هذه القائمة وبحثها ومفضلتها. هذا ليس قفلًا: استخدم الرقابة الأبوية لذلك.</string>
+    <string name="display_hidden_count">%1$s · %2$d مخفية</string>
+    <string name="display_hidden_no_source">أضف قائمة تشغيل لاختيار الفئات المخفية.</string>
+    <string name="display_hidden_choose">الفئات المخفية</string>
+    <string name="display_hidden_empty">لا توجد فئات هنا في هذه القائمة.</string>
+    <string name="display_done">تم</string>
+</resources>

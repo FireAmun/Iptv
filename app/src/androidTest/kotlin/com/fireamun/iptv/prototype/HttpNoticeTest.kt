@@ -75,17 +75,18 @@ class HttpNoticeTest {
     }
 
     private fun await(tag: String) = compose.waitUntil(10_000) { compose.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
-    private fun awaitFocus(tag: String) = compose.waitUntil(5000) {
-        compose.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()?.config?.getOrElse(SemanticsProperties.Focused) { false } == true
-    }
     private fun click(tag: String, tv: Boolean) {
         compose.onNodeWithTag("library_list").performScrollToNode(hasTestTag(tag))
         activate(tag, tv)
     }
     private fun activate(tag: String, tv: Boolean) {
         if (tv) {
-            compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
-            awaitFocus(tag)
+            // A dialog that just closed hands focus back to its opener a frame later; ask again until focus stays here.
+            compose.waitUntil(5000) {
+                val focused = compose.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()?.config?.getOrElse(SemanticsProperties.Focused) { false } == true
+                if (!focused) compose.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.RequestFocus)
+                focused
+            }
             compose.onNodeWithTag(tag).assertIsDisplayed().performKeyInput { pressKey(Key.DirectionCenter) }
         } else if (tag.endsWith("_cancel")) {
             // A small phone's keyboard can cover a dialog's Cancel button; press it the way a screen reader does.

@@ -58,6 +58,10 @@ class LibraryViewModel(
     /** Called after an import or refresh is saved, with the playlist header's guide link (if any). */
     private val onImported: (String, MediaAddress?) -> Unit = { _, _ -> },
     loadAccount: suspend (XtreamConnection) -> ProviderAccount = XtreamLoader()::account,
+    /** Categories the person chose not to see; merged with parental locks when lists are read. */
+    private val hiddenCategories: HiddenCategories? = null,
+    /** The page shown once the first playlist is open. */
+    private val startTab: () -> LibraryTab = { LibraryTab.LIVE },
 ) : ViewModel() {
     /** Subscription details for a server login, asked for only when the user taps Check in Settings. */
     internal val accounts = AccountChecker(viewModelScope, loadAccount)
@@ -164,6 +168,7 @@ class LibraryViewModel(
             try {
                 withContext(NonCancellable) { store.clear() }
                 controls.forget()
+                hiddenCategories?.clear()
                 activeSource = null; parent = null; parentRootItemId = null; library = emptyList(); session = null; closePlayback()
                 mutableState.value = LibraryState(importing = true, saving = true)
                 refreshDirectory()
@@ -180,6 +185,18 @@ class LibraryViewModel(
                     // Relocking leaves no locked category selected; every list re-reads with the new hidden set.
                     val state = mutableState.value
                     if (controls.blocks(state.activeSourceId, tabKind(state.tab) ?: ContentKind.LIVE, state.category) && tabKind(state.tab) != null)
+                        mutableState.value = state.copy(category = null)
+                    updateBrowse()
+                }
+            }
+        }
+        hiddenCategories?.let { hidden ->
+            viewModelScope.launch {
+                hidden.revision.drop(1).collect {
+                    // A category that was just hidden cannot stay chosen.
+                    val state = mutableState.value
+                    val kind = tabKind(state.tab)
+                    if (kind != null && state.category != null && state.category in hidden.labels(state.activeSourceId).labels(kind))
                         mutableState.value = state.copy(category = null)
                     updateBrowse()
                 }
@@ -298,7 +315,7 @@ class LibraryViewModel(
             savedAtMillis = savedAt, hasSavedSource = savedAt != null, sources = sources, activeSourceId = id,
             sourceUnencrypted = source.url?.isCleartext == true || source.xtream?.address?.isCleartext == true,
             importing = before.importing, saving = before.saving, restoring = before.restoring, switchingSource = before.switchingSource,
-            tab = if (before.entryCount == 0) LibraryTab.LIVE else before.tab)
+            tab = if (before.entryCount == 0) startTab() else before.tab)
         updateBrowse()
     }
 
@@ -493,6 +510,7 @@ class LibraryViewModel(
             val wasActive = mutableState.value.activeSourceId == sourceId
             persistence!!.remove(sourceId)
             parental?.sourceRemoved(sourceId)
+            hiddenCategories?.sourceRemoved(sourceId)
             if (wasActive) {
                 activeSource = null; parent = null; parentRootItemId = null; library = emptyList(); session = null; closePlayback()
                 mutableState.value = LibraryState(importing = true, saving = true, sources = mutableState.value.sources)
@@ -581,7 +599,7 @@ class LibraryViewModel(
         }
         val request = BrowseRequest(state.activeSourceId.orEmpty(), state.catalogueGeneration ?: session?.generation.orEmpty(), kind,
             state.category, if (state.tab == LibraryTab.SEARCH) state.query else "", state.tab == LibraryTab.FAVOURITES && !state.canGoBack,
-            parental?.hidden(state.activeSourceId) ?: CategoryLocks())
+            HiddenCategories.merge(parental?.hidden(state.activeSourceId) ?: CategoryLocks(), hiddenCategories?.labels(state.activeSourceId) ?: CategoryLocks()))
         val local = if (state.canGoBack || session == null || session!!.initialEntries.isNotEmpty()) state.channels else null
         browseInput.value = BrowseInput(request, local, browseInput.value.revision + 1)
         if (!loadCategories) return
@@ -589,8 +607,9 @@ class LibraryViewModel(
         if (state.tab == LibraryTab.SETTINGS || state.canGoBack) return
         categoryJob = viewModelScope.launch {
             try {
-                val categories = if (local != null) local.filter { matchesKind(it.kind, kind) }.mapNotNull { it.group }.distinct().sorted()
-                    else persistence?.categories(request).orEmpty()
+                val unwanted = if (kind == null) emptySet() else hiddenCategories?.labels(state.activeSourceId)?.labels(kind).orEmpty()
+                val categories = (if (local != null) local.filter { matchesKind(it.kind, kind) }.mapNotNull { it.group }.distinct().sorted()
+                    else persistence?.categories(request).orEmpty()).filterNot { it in unwanted }
                 mutableState.value = mutableState.value.copy(categories = categories)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: ImportFailure) { reportError(failure.code) }

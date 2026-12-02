@@ -17,6 +17,19 @@ class CinemaContrastTest {
         }
         assertTrue("Primary action text must meet 4.5:1", contrast(Cinema.Night, Cinema.Saffron) >= 4.5)
     }
+
+    /** Accents colour selected labels, focus rings and main buttons, so each one must stay readable in both themes. */
+    @Test fun everyAccentStaysReadable() {
+        for (accent in AccentColour.entries) {
+            for ((name, palette) in listOf("dark" to accent.darkPalette, "light" to accent.lightPalette)) {
+                for (surface in listOf(palette.background, palette.panel, palette.raised))
+                    assertTrue("$accent $name accent text must meet 4.5:1", contrast(palette.focus, surface) >= 4.5)
+                // Chosen chips put the background colour on the accent.
+                assertTrue("$accent $name chosen chip text must meet 4.5:1", contrast(palette.background, palette.focus) >= 4.5)
+            }
+            assertTrue("$accent main button text must meet 4.5:1", contrast(Cinema.Night, accent.bright) >= 4.5)
+        }
+    }
     private fun contrast(a: Color, b: Color): Double {
         val first = a.luminance().toDouble()
         val second = b.luminance().toDouble()

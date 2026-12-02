@@ -15,7 +15,7 @@ internal fun CinemaTheme(content: @Composable () -> Unit) {
     val scheme = if (dark) darkColorScheme() else lightColorScheme()
     MaterialTheme(colorScheme = scheme.copy(
         primary = p.focus, onPrimary = if (dark) Cinema.Night else Cinema.LightPanel,
-        primaryContainer = p.panel, onPrimaryContainer = p.text, inversePrimary = if (dark) Cinema.LightFocus else Cinema.Saffron,
+        primaryContainer = p.panel, onPrimaryContainer = p.text, inversePrimary = if (dark) LocalAccent.current.deep else LocalAccent.current.bright,
         secondary = p.muted, onSecondary = p.background, secondaryContainer = p.panel, onSecondaryContainer = p.text,
         tertiary = p.focus, onTertiary = if (dark) Cinema.Night else Cinema.LightPanel, tertiaryContainer = p.panel, onTertiaryContainer = p.text,
         background = p.background, onBackground = p.text, surface = p.panel, onSurface = p.text,

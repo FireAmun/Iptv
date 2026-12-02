@@ -1,30 +1,25 @@
 package com.fireamun.iptv.core.playback
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.fireamun.iptv.core.designsystem.AmarChoice
+import com.fireamun.iptv.core.designsystem.AmarChoices
 import com.fireamun.iptv.core.designsystem.Cinema
 import com.fireamun.iptv.core.designsystem.cinemaFont
 import com.fireamun.iptv.core.designsystem.cinemaPalette
@@ -63,32 +58,13 @@ private fun Labelled(title: Int, content: @Composable () -> Unit) = Column(verti
     content()
 }
 
-/** A row of choices that wraps on narrow screens; each one is reachable with a remote. */
-@OptIn(ExperimentalLayoutApi::class)
+/** Choices tagged `<tag>_<value>`, such as `subtitle_size_large`. */
 @Composable
 private fun <T> Choices(tag: String, options: List<Pair<T, Int>>, selected: T, onSelect: (T) -> Unit) {
-    val p = cinemaPalette()
-    FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { (value, label) ->
-            val chosen = value == selected
-            var focused by remember { mutableStateOf(false) }
-            val shape = RoundedCornerShape(50)
-            val name = (value as? Enum<*>)?.name?.lowercase(Locale.ROOT) ?: if (value == true) "device" else "custom"
-            Box(Modifier
-                .focusProperties { canFocus = true }
-                .onFocusChanged { focused = it.isFocused }
-                .heightIn(min = 44.dp)
-                .clip(shape)
-                .background(if (chosen) p.focus else p.panel, shape)
-                .border(if (focused) 3.dp else 1.dp, if (focused) p.text else p.outline.copy(alpha = .5f), shape)
-                .selectable(chosen, role = Role.RadioButton) { onSelect(value) }
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-                .testTag("${tag}_$name"),
-                contentAlignment = Alignment.Center) {
-                Text(stringResource(label), color = if (chosen) p.background else p.text, fontFamily = cinemaFont(), fontWeight = if (chosen) FontWeight.Bold else FontWeight.Normal)
-            }
-        }
-    }
+    AmarChoices(options.map { (value, label) ->
+        val name = (value as? Enum<*>)?.name?.lowercase(Locale.ROOT) ?: if (value == true) "device" else "custom"
+        AmarChoice(value, stringResource(label), "${tag}_$name")
+    }, selected, onSelect)
 }
 
 /** A sample line on a dark picture, drawn as the player will draw it. */

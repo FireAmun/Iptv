@@ -32,8 +32,13 @@ object Cinema {
 
 data class CinemaPalette(val background: Color, val panel: Color, val raised: Color, val text: Color, val muted: Color, val outline: Color, val focus: Color, val error: Color)
 
+/** The palette for the current theme, with the chosen accent as its focus colour. */
 @Composable
-fun cinemaPalette(): CinemaPalette = if (isSystemInDarkTheme()) Cinema.Dark else Cinema.Light
+fun cinemaPalette(): CinemaPalette = LocalAccent.current.let { if (isSystemInDarkTheme()) it.darkPalette else it.lightPalette }
+
+/** The chosen accent in its bright form, for main buttons and marks drawn on dark surfaces or artwork. */
+@Composable
+fun cinemaAccent(): Color = LocalAccent.current.bright
 
 @Composable
 @OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)

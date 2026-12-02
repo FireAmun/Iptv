@@ -17,6 +17,12 @@ import androidx.lifecycle.ViewModel
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.core.view.WindowCompat
 import com.fireamun.iptv.core.designsystem.AmarStartupScreen
+import com.fireamun.iptv.core.designsystem.DisplayPreferences
+import com.fireamun.iptv.core.designsystem.LocalAccent
+import com.fireamun.iptv.core.designsystem.TextSize
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.launch
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -220,6 +226,8 @@ abstract class LibraryActivity : AppCompatActivity() {
                 progressRecorder = (application as IptvApplication).progressRecorder,
                 parental = parental,
                 onImported = guide::imported,
+                hiddenCategories = (application as IptvApplication).hiddenCategories,
+                startTab = { DisplayPreferences.get(this@LibraryActivity).choices.value.startPage.tab() },
             ))!!
         })[LibraryViewModel::class.java]
     }
@@ -239,6 +247,12 @@ abstract class LibraryActivity : AppCompatActivity() {
             }
         }
     }
+    /** The text size this screen was built with; choosing another one rebuilds it. */
+    private var appliedTextSize = TextSize.NORMAL
+    override fun attachBaseContext(newBase: android.content.Context) {
+        appliedTextSize = DisplayPreferences.get(newBase.applicationContext).choices.value.textSize
+        super.attachBaseContext(DisplayPreferences.withTextSize(newBase))
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         val systemSplash = installSplashScreen()
         super.onCreate(savedInstanceState)
@@ -247,7 +261,19 @@ abstract class LibraryActivity : AppCompatActivity() {
         val dark = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES
         val bars = if (dark) SystemBarStyle.dark(android.graphics.Color.TRANSPARENT) else SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+        lifecycleScope.launch {
+            repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                DisplayPreferences.get(this@LibraryActivity).choices.collect { if (it.textSize != appliedTextSize) recreate() }
+            }
+        }
         setContent {
+            val display by DisplayPreferences.get(this).choices.collectAsStateWithLifecycle()
+            CompositionLocalProvider(LocalAccent provides display.accent, LocalDisplayChoices provides display) { LibraryContent(savedInstanceState, dark) }
+        }
+    }
+
+    @Composable
+    private fun LibraryContent(savedInstanceState: Bundle?, dark: Boolean) {
             val state by library.state.collectAsStateWithLifecycle()
             val request by library.playback.collectAsStateWithLifecycle()
             val watch by library.continueWatching.collectAsStateWithLifecycle()
@@ -272,6 +298,9 @@ abstract class LibraryActivity : AppCompatActivity() {
             val accountSource = state.activeSourceId.takeIf { state.entryCount > 0 }
             val accountSettings: @Composable () -> Unit = { if (server != null && accountSource != null) AccountStatusView(library.accounts, accountSource, server) }
             val playerSettings: @Composable () -> Unit = { com.fireamun.iptv.core.playback.PlayerSettings() }
+            val displaySettings: @Composable () -> Unit = {
+                DisplaySettings(television, state.activeSourceId.takeIf { state.entryCount > 0 }, (application as IptvApplication).hiddenCategories, library::lockableCategories)
+            }
             val remoteSettings: @Composable () -> Unit = { if (television) TvRemoteSettings(remoteHost) else PhoneRemoteSettings(remoteController) }
             SideEffect { liveOrder = { catalogue.itemSnapshotList.items.filter { it.kind == ContentKind.LIVE || it.kind == ContentKind.UNKNOWN }.map { it.id } } }
             val guideClock = rememberGuideClock()
@@ -337,9 +366,9 @@ abstract class LibraryActivity : AppCompatActivity() {
                         library::selectTab, library::search, library::selectCategory, library::selectChannel, library::toggleFavourite, library::backToCatalog, library::closeSearch,
                         watch, library::playRecent) {
                         if (television) TvWelcome(state, { toggleAppLanguage() }, { chooseFile() }, library::importUrl, library::selectChannel, library::cancelImport, library::approveHttp, library::dismissHttp, { Appearance.toggle(this) }, library::importXtream, library::backToCatalog, { library.refreshSource { chooseFile(refreshing = true) } }, library::removeSavedSource, library::selectSource, library::renameSource, library::removeSource,
-                            analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings, accountSettings, playerSettings)
+                            analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings, accountSettings, playerSettings, displaySettings)
                         else MobileWelcome(state, { toggleAppLanguage() }, { chooseFile() }, library::importUrl, library::selectChannel, library::cancelImport, library::approveHttp, library::dismissHttp, { Appearance.toggle(this) }, library::importXtream, library::backToCatalog, { library.refreshSource { chooseFile(refreshing = true) } }, library::removeSavedSource, library::selectSource, library::renameSource, library::removeSource,
-                            analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings, accountSettings, playerSettings)
+                            analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings, accountSettings, playerSettings, displaySettings)
                     }
                 } }
                 if (pinPrompt) PinDialog(PinMode.ENTER, parental, television, onDone = library::pinAccepted, onDismiss = library::dismissPinPrompt,
@@ -348,7 +377,6 @@ abstract class LibraryActivity : AppCompatActivity() {
             if (!showStartup && !pictureInPictureActive) ProgressOverlays(watch, television, library::continuePlayback, library::startPlaybackOver, library::cancelResumeChoice, library::dismissProgressError)
             val asking = incomingSource
             if (asking != null && !showStartup && termsAccepted && !pictureInPictureActive) SourceRequestDialog(asking)
-        }
     }
     override fun onSaveInstanceState(outState: Bundle) {
         outState.putBoolean("refreshingFile", refreshingFile)
