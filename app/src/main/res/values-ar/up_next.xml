@@ -1,0 +1,6 @@
+<resources>
+    <string name="up_next_countdown">الحلقة التالية خلال %1$d ث</string>
+    <string name="up_next_untitled">الحلقة التالية</string>
+    <string name="up_next_play">تشغيل الآن</string>
+    <string name="up_next_cancel">إلغاء</string>
+</resources>

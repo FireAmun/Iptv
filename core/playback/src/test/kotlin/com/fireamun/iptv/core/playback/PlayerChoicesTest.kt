@@ -19,5 +19,10 @@ class PlayerChoicesTest {
         assertFalse(PlayerChoices(picture = PictureMode.STRETCH).remembersLanguages)
         assertTrue(PlayerChoices(audioLanguage = "ar").remembersLanguages)
         assertTrue(PlayerChoices(subtitlesOff = true).remembersLanguages)
+        assertFalse("Next-episode autoplay is not a language choice", PlayerChoices(autoplayNext = false).remembersLanguages)
+    }
+
+    @Test fun nextEpisodePlaysByItselfUnlessTurnedOff() {
+        assertTrue(PlayerChoices().autoplayNext)
     }
 }

@@ -1,5 +1,6 @@
 package com.fireamun.iptv.core.playback
 
+import kotlinx.coroutines.delay
 import androidx.annotation.OptIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -104,6 +105,19 @@ private fun PlayerTrackControlsContent(
     val choices by preferences.choices.collectAsState()
     var choosingPicture by remember { mutableStateOf(false) }
     var restorePicture by remember { mutableStateOf(false) }
+    val sleepFocus = remember { FocusRequester() }
+    val sleepTimer = SleepTimer.instance
+    val sleepEnd by sleepTimer.endsAt.collectAsState()
+    var sleepMinutes by remember { mutableStateOf<Int?>(null) }
+    var choosingSleep by remember { mutableStateOf(false) }
+    var restoreSleep by remember { mutableStateOf(false) }
+    LaunchedEffect(sleepEnd) {
+        while (true) {
+            sleepMinutes = sleepTimer.minutesLeft()
+            if (sleepMinutes == null) break
+            delay(15_000)
+        }
+    }
     fun origin(type: Int) = when (type) {
         C.TRACK_TYPE_AUDIO -> audioFocus
         C.TRACK_TYPE_TEXT -> textFocus
@@ -140,6 +154,13 @@ private fun PlayerTrackControlsContent(
             restorePicture = false
         }
     }
+    LaunchedEffect(restoreSleep, parentWindow.isWindowFocused) {
+        if (television && restoreSleep && parentWindow.isWindowFocused) {
+            withFrameNanos { }
+            sleepFocus.requestFocus()
+            restoreSleep = false
+        }
+    }
     LaunchedEffect(restoreType, parentWindow.isWindowFocused) {
         val type = restoreType
         if (television && type != null && parentWindow.isWindowFocused && isCurrent()) {
@@ -163,6 +184,11 @@ private fun PlayerTrackControlsContent(
         }
         if (!television && onMinimize != null) {
             TrackButton(stringResource(R.string.player_minimize), Modifier.testTag("player_pip"), true, onMinimize)
+        }
+        // Last, so the buttons used most stay in view on a narrow phone, where the row scrolls sideways.
+        val sleepLabel = sleepMinutes?.let { stringResource(R.string.player_sleep_left, it) } ?: stringResource(R.string.player_sleep)
+        TrackButton(sleepLabel, Modifier.focusRequester(sleepFocus).testTag("player_sleep"), true) {
+            choosingSleep = true
         }
     }
     val type = requestedType
@@ -194,11 +220,51 @@ private fun PlayerTrackControlsContent(
             dismiss()
         }
     }
+    if (choosingSleep) {
+        SleepDialog(sleepMinutes, television, onDismiss = { choosingSleep = false; restoreSleep = true }) { minutes ->
+            if (minutes == null) sleepTimer.cancel() else sleepTimer.start(minutes)
+            choosingSleep = false
+            restoreSleep = true
+        }
+    }
     if (choosingPicture) {
         PictureDialog(choices.picture, television, onDismiss = { choosingPicture = false; restorePicture = true }) {
             preferences.setPicture(it)
             choosingPicture = false
             restorePicture = true
+        }
+    }
+}
+
+@Composable
+private fun SleepDialog(running: Int?, television: Boolean, onDismiss: () -> Unit, onSelect: (Int?) -> Unit) {
+    val p = cinemaPalette()
+    val initialFocus = remember { FocusRequester() }
+    Dialog(onDismissRequest = onDismiss) {
+        val window = LocalWindowInfo.current
+        var initialFocusAssigned by remember { mutableStateOf(false) }
+        Surface(Modifier.widthIn(max = 560.dp).heightIn(max = 520.dp).testTag("player_sleep_dialog"),
+            shape = RoundedCornerShape(20.dp), color = p.panel, contentColor = p.text, border = BorderStroke(1.dp, p.outline)) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.player_sleep_title), style = MaterialTheme.typography.titleLarge, fontFamily = cinemaFont(), fontWeight = FontWeight.Bold)
+                if (running != null) Text(stringResource(R.string.player_sleep_running, running), Modifier.testTag("sleep_running"), color = p.muted,
+                    fontFamily = cinemaFont(), style = MaterialTheme.typography.bodySmall)
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TrackRow(stringResource(R.string.player_sleep_off), running == null,
+                        Modifier.testTag("sleep_off").focusRequester(initialFocus)) { onSelect(null) }
+                    SleepTimer.CHOICES.forEach { minutes ->
+                        TrackRow(stringResource(R.string.player_sleep_minutes, minutes), false, Modifier.testTag("sleep_$minutes")) { onSelect(minutes) }
+                    }
+                }
+                TrackButton(stringResource(R.string.player_track_close), Modifier.align(Alignment.End), true, onDismiss)
+            }
+        }
+        LaunchedEffect(window.isWindowFocused) {
+            if (television && window.isWindowFocused && !initialFocusAssigned) {
+                withFrameNanos { }
+                initialFocus.requestFocus()
+                initialFocusAssigned = true
+            }
         }
     }
 }

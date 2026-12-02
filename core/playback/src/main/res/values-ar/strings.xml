@@ -45,4 +45,14 @@
     <string name="subtitle_position_normal">عادي</string>
     <string name="subtitle_position_raised">أعلى قليلًا</string>
     <string name="subtitle_preview">ستظهر الترجمة هكذا</string>
+    <string name="player_sleep">مؤقت النوم</string>
+    <string name="player_sleep_left">النوم · %1$d د</string>
+    <string name="player_sleep_title">إيقاف التشغيل بعد</string>
+    <string name="player_sleep_off">متوقف</string>
+    <string name="player_sleep_minutes">%1$d دقيقة</string>
+    <string name="player_sleep_running">يتوقف التشغيل بعد %1$d د. اختر وقتًا لتبدأ من جديد، أو متوقف.</string>
+    <string name="player_next_episode">الحلقة التالية</string>
+    <string name="player_next_episode_on">تشغيلها تلقائيًا</string>
+    <string name="player_next_episode_off">التوقف عند النهاية</string>
+    <string name="player_next_episode_detail">عند انتهاء حلقة، تبدأ الحلقة التالية في قائمتها بعد 10 ثوانٍ ما لم تُلغِ ذلك.</string>
 </resources>

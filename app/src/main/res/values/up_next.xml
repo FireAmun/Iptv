@@ -1,0 +1,6 @@
+<resources>
+    <string name="up_next_countdown">Next episode in %1$d s</string>
+    <string name="up_next_untitled">Next episode</string>
+    <string name="up_next_play">Play now</string>
+    <string name="up_next_cancel">Cancel</string>
+</resources>

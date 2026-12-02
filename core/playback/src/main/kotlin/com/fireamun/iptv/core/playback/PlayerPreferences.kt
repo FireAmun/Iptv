@@ -37,6 +37,8 @@ data class PlayerChoices(
     val subtitleLanguage: String? = null,
     val subtitlesOff: Boolean = false,
     val subtitleStyle: SubtitleStyle = SubtitleStyle(),
+    /** When an episode ends, the next one in its list starts after a short countdown. */
+    val autoplayNext: Boolean = true,
 ) {
     /**
      * Starts a new player with the remembered languages. Without one, the player's own defaults
@@ -76,6 +78,7 @@ class PlayerPreferences private constructor(context: Context) {
             enumOr(stored.getString(STYLE_BACKGROUND, null), SubtitleBackground.OUTLINE),
             enumOr(stored.getString(STYLE_POSITION, null), SubtitlePosition.NORMAL),
         ),
+        stored.getBoolean(AUTOPLAY_NEXT, true),
     )
 
     private inline fun <reified T : Enum<T>> enumOr(name: String?, fallback: T): T = enumValues<T>().firstOrNull { it.name == name } ?: fallback
@@ -86,11 +89,12 @@ class PlayerPreferences private constructor(context: Context) {
             .putString(SUBTITLES, next.subtitleLanguage).putBoolean(SUBTITLES_OFF, next.subtitlesOff)
             .putBoolean(STYLE_DEVICE, next.subtitleStyle.followDevice).putString(STYLE_SIZE, next.subtitleStyle.size.name)
             .putString(STYLE_COLOUR, next.subtitleStyle.colour.name).putString(STYLE_BACKGROUND, next.subtitleStyle.background.name)
-            .putString(STYLE_POSITION, next.subtitleStyle.position.name).apply()
+            .putString(STYLE_POSITION, next.subtitleStyle.position.name).putBoolean(AUTOPLAY_NEXT, next.autoplayNext).apply()
         mutable.value = next
     }
 
     fun setPicture(mode: PictureMode) = save { it.copy(picture = mode) }
+    fun setAutoplayNext(on: Boolean) = save { it.copy(autoplayNext = on) }
     fun setSubtitleStyle(change: (SubtitleStyle) -> SubtitleStyle) = save { it.copy(subtitleStyle = change(it.subtitleStyle)) }
     /** A picked audio track's language, or null for Auto. A track without a language changes nothing. */
     fun audioChosen(language: String?, automatic: Boolean) {
@@ -117,6 +121,7 @@ class PlayerPreferences private constructor(context: Context) {
         private const val STYLE_COLOUR = "subtitle_style_colour"
         private const val STYLE_BACKGROUND = "subtitle_style_background"
         private const val STYLE_POSITION = "subtitle_style_position"
+        private const val AUTOPLAY_NEXT = "autoplay_next"
         @Volatile private var instance: PlayerPreferences? = null
         fun get(context: Context): PlayerPreferences = instance ?: synchronized(this) {
             instance ?: PlayerPreferences(context.applicationContext).also { instance = it }
