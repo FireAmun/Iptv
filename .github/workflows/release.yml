@@ -1,6 +1,6 @@
 name: Release
 
-# Pushing a version tag such as v0.12.0 (matching versionName, on a commit already in main)
+# Pushing a version tag such as v0.13.0 (matching versionName, on a commit already in main)
 # builds a signed APK and AAB and publishes the APK as a GitHub Release. The website's
 # download button always points at the latest release's amar-iptv.apk.
 on:
