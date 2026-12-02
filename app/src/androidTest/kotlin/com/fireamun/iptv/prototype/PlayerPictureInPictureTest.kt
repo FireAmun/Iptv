@@ -6,6 +6,7 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Rect
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.view.InputDevice
@@ -307,6 +308,10 @@ class PlayerPictureInPictureTest {
             // On API 28 the closed PiP window can still hold input focus after its task leaves the pinned stack. A task
             // reopened then is resumed but never focused, so wait until focus has moved to another app (the launcher).
             await { systemFocus().let { it != null && context.packageName !in it } }
+            // API 28 also keeps destroying the closed PiP window's surfaces for a moment after focus has moved. A reopen
+            // about 0.1 s later failed in system_server (createSurface: No such file or directory), and the activity was
+            // resumed with no window and no focus. Give that teardown time to finish first.
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) SystemClock.sleep(1500)
             context.startActivity(Intent(context, fixture.type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
             try {
                 await {
