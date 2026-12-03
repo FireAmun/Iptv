@@ -109,6 +109,12 @@ val bundleVlc = tasks.register<Sync>("bundleVlc") {
     into(vlcBundleDir)
 }
 
+/** Licence texts for the other parts of the app (the About and licences dialog lists them). */
+val bundleLicences = tasks.register<Sync>("bundleLicences") {
+    from("licences")
+    into(vlcResources.map { it.dir("common/licences") })
+}
+
 // The Android instrumentation fixtures (owned synthetic media) double as desktop playback fixtures.
 sourceSets.test { resources.srcDir("../app/src/androidTest/assets") }
 tasks.test {
@@ -137,4 +143,4 @@ compose.desktop {
         }
     }
 }
-tasks.matching { it.name == "prepareAppResources" }.configureEach { if (isWindows) dependsOn(bundleVlc) }
+tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(bundleLicences); if (isWindows) dependsOn(bundleVlc) }

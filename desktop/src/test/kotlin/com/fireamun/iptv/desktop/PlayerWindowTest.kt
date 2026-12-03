@@ -12,6 +12,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.awt.Rectangle
 import java.awt.Robot
+import java.awt.event.InputEvent
 import java.io.File
 import javax.imageio.ImageIO
 import javax.swing.SwingUtilities
@@ -28,12 +29,13 @@ class PlayerWindowTest {
         served { server ->
             val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests"), address(server, "/player-tracks/master.m3u8"))
             lateinit var window: ComposeWindow
+            val fullScreenAsked = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
             SwingUtilities.invokeAndWait {
                 window = ComposeWindow().apply {
                     title = "Amar Iptv player check"
                     setSize(960, 640)
                     setLocation(80, 80)
-                    setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) { PlayerPane(entry, Modifier.fillMaxSize()) } }
+                    setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) { PlayerPane(entry, Modifier.fillMaxSize(), onFullScreen = { fullScreenAsked.set(it) }) } }
                     isVisible = true
                 }
             }
@@ -55,6 +57,14 @@ class PlayerWindowTest {
                     if (maxOf(r, g, b) - minOf(r, g, b) > 60) coloured++
                 }
                 assertTrue("The video area looks empty ($coloured coloured samples)", coloured > 500)
+
+                // VLC draws in its own child window; with its mouse input off, a double-click still reaches the app.
+                val robot = Robot()
+                robot.mouseMove(bounds.x + bounds.width / 2, bounds.y + bounds.height / 3)
+                repeat(2) { robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK); robot.delay(60) }
+                val deadline = System.currentTimeMillis() + 3_000
+                while (fullScreenAsked.get() == null && System.currentTimeMillis() < deadline) Thread.sleep(50)
+                assertTrue("Double-clicking the video did not ask for full screen", fullScreenAsked.get() == true)
             } finally {
                 SwingUtilities.invokeAndWait { window.dispose() }
             }

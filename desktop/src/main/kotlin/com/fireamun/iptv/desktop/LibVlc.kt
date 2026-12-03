@@ -27,8 +27,22 @@ internal interface LibVlc : Library {
     fun libvlc_media_player_stop(player: Pointer)
     fun libvlc_media_player_get_state(player: Pointer): Int
     fun libvlc_media_player_get_time(player: Pointer): Long
+    fun libvlc_media_player_set_time(player: Pointer, timeMs: Long)
+    fun libvlc_media_player_get_length(player: Pointer): Long
+    fun libvlc_media_player_is_seekable(player: Pointer): Int
     fun libvlc_video_set_mouse_input(player: Pointer, on: Int)
     fun libvlc_video_set_key_input(player: Pointer, on: Int)
+    fun libvlc_audio_get_volume(player: Pointer): Int
+    fun libvlc_audio_set_volume(player: Pointer, volume: Int): Int
+    fun libvlc_audio_get_mute(player: Pointer): Int
+    fun libvlc_audio_set_mute(player: Pointer, mute: Int)
+    fun libvlc_audio_get_track_description(player: Pointer): Pointer?
+    fun libvlc_audio_get_track(player: Pointer): Int
+    fun libvlc_audio_set_track(player: Pointer, track: Int): Int
+    fun libvlc_video_get_spu_description(player: Pointer): Pointer?
+    fun libvlc_video_get_spu(player: Pointer): Int
+    fun libvlc_video_set_spu(player: Pointer, track: Int): Int
+    fun libvlc_track_description_list_release(list: Pointer)
 }
 
 /** Finds a 64-bit VLC 3 on this computer and loads libVLC once. */

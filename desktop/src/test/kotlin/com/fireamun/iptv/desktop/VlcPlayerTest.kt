@@ -1,6 +1,6 @@
 package com.fireamun.iptv.desktop
 
-import mockwebserver3.MockWebServer
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Before
@@ -22,59 +22,109 @@ class VlcPlayerTest {
     @Test fun playsAnHlsStream() = playsFrom("/player-tracks/master.m3u8")
     @Test fun playsAnMpegTsStream() = playsFrom("/player-tracks/video-180-00.ts")
 
-    @Test fun pausesAndResumes() = served { server ->
-        headless().use { player ->
-            assertTrue(player.play(address(server, "/synthetic-test.mp4")))
-            await("playing") { player.state == PlaybackState.PLAYING && player.timeMs > 0 }
-            player.setPaused(true)
-            await("paused") { player.state == PlaybackState.PAUSED }
-            val at = player.timeMs
-            Thread.sleep(700)
-            assertEquals(at, player.timeMs)
-            player.setPaused(false)
-            await("playing again") { player.state == PlaybackState.PLAYING && player.timeMs > at }
+    @Test fun pausesAndResumes() = playing("/synthetic-test.mp4") { player ->
+        player.setPaused(true)
+        await("paused") { player.snapshot().state == PlaybackState.PAUSED }
+        val at = player.snapshot().timeMs
+        Thread.sleep(700)
+        assertEquals(at, player.snapshot().timeMs)
+        player.setPaused(false)
+        await("playing again") { player.snapshot().let { it.state == PlaybackState.PLAYING && it.timeMs > at } }
+    }
+
+    /** The MP4 fixture has a known length, so it can seek; the position moves to the new place. */
+    @Test fun seeksInAFile() = playing("/synthetic-test.mp4") { player ->
+        val before = player.snapshot()
+        assertTrue("seekable", before.seekable)
+        assertTrue("length ${before.lengthMs}", before.lengthMs > 4_000)
+        val target = before.lengthMs - 2_000
+        player.seek(target)
+        await("the new position", detail = { "at ${player.snapshot().timeMs}, wanted $target" }) {
+            player.snapshot().timeMs in (target - 1_000)..before.lengthMs
         }
+    }
+
+    /** Uses the computer's real sound output, so the volume can be read back. */
+    @Test fun setsVolumeAndMute() = playing("/synthetic-test.mp4", "--vout=dummy", "--avcodec-hw=none") { player ->
+        // Volume needs a real sound output (VLC's dummy one has none); a computer without a sound device reports -1.
+        assumeTrue("No sound output on this computer", player.snapshot().volume >= 0)
+        player.setVolume(40)
+        await("volume 40", detail = { "volume ${player.snapshot().volume}" }) { player.snapshot().volume == 40 }
+        player.setMuted(true)
+        await("muted") { player.snapshot().muted }
+        player.setMuted(false)
+        await("unmuted") { !player.snapshot().muted }
+    }
+
+    /** The HLS fixture has English and Arabic audio and English captions; both lists can be switched. */
+    @Test fun listsAndSwitchesHlsTracks() = playing("/player-tracks/master.m3u8") { player ->
+        await("two audio tracks", detail = { "${player.snapshot().audioTracks}" }) { player.snapshot().audioTracks.count { it.id >= 0 } >= 2 }
+        val audio = player.snapshot()
+        val other = audio.audioTracks.first { it.id >= 0 && it.id != audio.audioTrack }
+        assertTrue(player.selectAudio(other.id))
+        await("audio ${other.id}", detail = { "on ${player.snapshot().audioTrack}" }) { player.snapshot().audioTrack == other.id }
+        await("a subtitle track", detail = { "${player.snapshot().subtitleTracks}" }) { player.snapshot().subtitleTracks.any { it.id >= 0 } }
+        val subtitles = player.snapshot().subtitleTracks.first { it.id >= 0 }
+        assertTrue(player.selectSubtitles(subtitles.id))
+        await("subtitles on") { player.snapshot().subtitleTrack == subtitles.id }
+        assertTrue(player.selectSubtitles(-1))
+        await("subtitles off") { player.snapshot().subtitleTrack == -1 }
     }
 
     /** VLC 3 reports a 404 as ENDED rather than FAILED; the app treats "ended before playing" as a failure. */
     @Test fun aMissingStreamEndsWithoutPlaying() = served { server ->
-        headless().use { player ->
-            var played = false
-            player.play(address(server, "/missing.ts"))
-            await("the end", detail = { "state ${player.state}" }) {
-                if (player.state == PlaybackState.PLAYING) played = true
-                player.state == PlaybackState.FAILED || player.state == PlaybackState.ENDED
+        val player = headless()
+        try {
+            runBlocking {
+                var played = false
+                player.play(address(server, "/missing.ts"))
+                var state = PlaybackState.IDLE
+                await("the end", detail = { "state $state" }) {
+                    state = player.snapshot().state
+                    if (state == PlaybackState.PLAYING) played = true
+                    state == PlaybackState.FAILED || state == PlaybackState.ENDED
+                }
+                assertFalse(played)
+                assertEquals(PlaybackOutcome.FAILED, PlaybackOutcome.of(state, played))
             }
-            assertFalse(played)
-            assertTrue(PlaybackOutcome.of(player.state, played) == PlaybackOutcome.FAILED)
-        }
+        } finally { player.closeAndWait() }
     }
 
     @Test fun closingStopsAndIsSafeToRepeat() = served { server ->
         val player = headless()
-        assertTrue(player.play(address(server, "/synthetic-test.mp4")))
-        await("playing") { player.state == PlaybackState.PLAYING }
-        player.close()
-        player.close()
-        assertEquals(PlaybackState.STOPPED, player.state)
-        assertEquals(-1L, player.timeMs)
+        runBlocking {
+            assertTrue(player.play(address(server, "/synthetic-test.mp4")))
+            await("playing") { player.snapshot().state == PlaybackState.PLAYING }
+            player.close()
+            player.close()
+            assertEquals(PlayerSnapshot.Closed, player.snapshot())
+            assertFalse(player.play(address(server, "/synthetic-test.mp4")))
+        }
+        player.closeAndWait()
     }
 
-    private fun playsFrom(path: String) = served { server ->
-        headless().use { player ->
-            assertTrue(player.play(address(server, path)))
-            await("playing $path") { player.state == PlaybackState.PLAYING && player.timeMs >= 1000 }
-        }
+    private fun playsFrom(path: String) = playing(path) { }
+
+    /** Plays [path] until it has run for a second, then hands the player to [block]; closes it afterwards. */
+    private fun playing(path: String, vararg options: String, block: suspend (VlcPlayer) -> Unit) = served { server ->
+        val player = if (options.isEmpty()) headless() else VlcPlayer.create(*options)!!
+        try {
+            runBlocking {
+                assertTrue(player.play(address(server, path)))
+                await("playing $path", detail = { "state ${player.snapshot().state}" }) { player.snapshot().let { it.state == PlaybackState.PLAYING && it.timeMs >= 1000 } }
+                block(player)
+            }
+        } finally { player.closeAndWait() }
     }
 
     /** No window, sound card or graphics decoder needed: CI runners have none of them. */
     private fun headless() = VlcPlayer.create("--vout=dummy", "--aout=dummy", "--avcodec-hw=none")!!
 
-    private fun await(what: String, timeoutMs: Long = 20_000, detail: () -> String = { "" }, condition: () -> Boolean) {
+    private suspend fun await(what: String, timeoutMs: Long = 20_000, detail: suspend () -> String = { "" }, condition: suspend () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (!condition()) {
             if (System.currentTimeMillis() > deadline) fail("Timed out waiting for $what ${detail()}".trim())
-            Thread.sleep(50)
+            kotlinx.coroutines.delay(50)
         }
     }
 }
