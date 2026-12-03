@@ -312,18 +312,36 @@ class PlayerPictureInPictureTest {
             // about 0.1 s later failed in system_server (createSurface: No such file or directory), and the activity was
             // resumed with no window and no focus. Give that teardown time to finish first.
             if (Build.VERSION.SDK_INT == Build.VERSION_CODES.P) SystemClock.sleep(1500)
-            context.startActivity(Intent(context, fixture.type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            fun reopen() = context.startActivity(Intent(context, fixture.type).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            fun reopenedAndFocused(): Boolean {
+                var ready = false
+                instrumentation.runOnMainSync {
+                    val resumed = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
+                        .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
+                        .singleOrNull { fixture.type.isInstance(it) }
+                    if (resumed != null) current = resumed
+                    ready = resumed?.let { !it.isInPictureInPictureMode && it.hasWindowFocus() } == true
+                }
+                return ready
+            }
+            reopen()
             try {
-                await {
-                    var ready = false
-                    instrumentation.runOnMainSync {
-                        val resumed = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
-                            .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
-                            .singleOrNull { fixture.type.isInstance(it) }
-                        if (resumed != null) current = resumed
-                        ready = resumed?.let { !it.isInPictureInPictureMode && it.hasWindowFocus() } == true
+                try {
+                    compose.waitUntil(8_000) { reopenedAndFocused() }
+                } catch (noWindow: ComposeTimeoutException) {
+                    // Even after that wait, API 28 sometimes still fails to create the reopened window's surface
+                    // (system_server logs createSurface: No such file or directory, and nothing gets focus).
+                    // The app never gets a window to draw in, so close that broken Activity and reopen once,
+                    // as a user would.
+                    if (Build.VERSION.SDK_INT != Build.VERSION_CODES.P) throw noWindow
+                    android.util.Log.w("IptvPipProbe", "Reopened activity had no window; reopening once. Focus: ${systemFocus()}")
+                    current?.let { stale ->
+                        instrumentation.runOnMainSync { stale.finish() }
+                        await { var gone = false; instrumentation.runOnMainSync { gone = stale.isDestroyed }; gone }
                     }
-                    ready
+                    current = null
+                    reopen()
+                    await { reopenedAndFocused() }
                 }
             } catch (timeout: ComposeTimeoutException) {
                 throw AssertionError("Reopened activity was not focused; system focus: ${systemFocus()}", timeout)
