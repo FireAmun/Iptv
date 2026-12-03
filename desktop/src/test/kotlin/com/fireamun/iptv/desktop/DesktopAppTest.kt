@@ -1,6 +1,9 @@
 package com.fireamun.iptv.desktop
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toAwtImage
@@ -25,7 +28,7 @@ class DesktopAppTest {
     @Test fun choosingAFileListsItsChannels() = runDesktopComposeUiTest(width = 1100, height = 720) {
         val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFF5CB5C))) { DesktopApp(openFile = { file.path }) }
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFF5CB5C))) { DesktopApp(openFile = { file.path }, player = { entry, modifier -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) }) }
         }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
@@ -41,7 +44,7 @@ class DesktopAppTest {
         waitForIdle()
         onAllNodesWithTag("channel").assertCountEquals(1)
         onNodeWithText("World News").performClick()
-        onNodeWithText("playback comes in the next step", substring = true).assertExists()
+        onNodeWithTag("player").assertTextEquals("Now playing World News")
 
         System.getProperty("desktop.screenshots")?.let { folder ->
             File(folder).mkdirs()
