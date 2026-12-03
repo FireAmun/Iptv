@@ -25,7 +25,7 @@ import java.awt.Canvas
 fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier) {
     val status = VlcRuntime.status
     if (status is VlcRuntime.Status.Missing) {
-        PlayerMessage(modifier, "${status.reason} Playback needs VLC media player 3 (64-bit) from videolan.org. Install it, then open Amar Iptv again.")
+        PlayerMessage(modifier, "${status.reason} Reinstall Amar Iptv to restore its video player.")
         return
     }
     val address = entry.address

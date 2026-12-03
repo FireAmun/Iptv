@@ -203,23 +203,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
-      # The playback tests drive libVLC. Use the official VLC 3 build, pinned by version and SHA-256, so they
-      # run here instead of skipping.
-      - name: Get VLC 3 for the playback tests
-        shell: pwsh
-        env:
-          VLC_URL: https://download.videolan.org/pub/videolan/vlc/3.0.24/win64/vlc-3.0.24-win64.zip
-          VLC_SHA256: fcf30850371ad10c9373cc4f0f4501e7dee49e3e9ae9f20c72fb2661a1ca6323
-        run: |
-          $zip = Join-Path $env:RUNNER_TEMP 'vlc.zip'
-          $out = Join-Path $env:RUNNER_TEMP 'vlc'
-          Invoke-WebRequest -Uri $env:VLC_URL -OutFile $zip -MaximumRetryCount 4 -RetryIntervalSec 15
-          $hash = (Get-FileHash -Algorithm SHA256 $zip).Hash.ToLowerInvariant()
-          if ($hash -ne $env:VLC_SHA256) { throw "VLC download hash mismatch: $hash" }
-          Expand-Archive -Path $zip -DestinationPath $out
-          $dir = Join-Path $out 'vlc-3.0.24'
-          if (-not (Test-Path (Join-Path $dir 'libvlc.dll'))) { throw 'libvlc.dll not found in the VLC download' }
-          "AMAR_VLC_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      # Gradle downloads the official VLC 3.0.24 build (pinned by SHA-256), trims it, runs the playback tests on it
+      # and bundles it into the installer. AMAR_REQUIRE_VLC makes a missing VLC fail instead of skip.
       - name: Test and package the Windows preview
         env:
           AMAR_REQUIRE_VLC: 'true'

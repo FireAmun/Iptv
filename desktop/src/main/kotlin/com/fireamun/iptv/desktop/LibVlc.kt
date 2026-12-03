@@ -52,16 +52,20 @@ object VlcRuntime {
      */
     private var pinned: List<NativeLibrary> = emptyList()
 
-    /** AMAR_VLC_DIR (or -Damar.vlc.dir) first, for CI and a future bundled copy; then the usual install folders. */
+    /**
+     * -Damar.vlc.dir or AMAR_VLC_DIR first (tests, or someone replacing the bundled copy), then the VLC bundled with
+     * the installer (in the app's resources folder), then an installed VLC.
+     */
     fun candidates(env: (String) -> String? = System::getenv, property: (String) -> String? = System::getProperty): List<File> = buildList {
         (property("amar.vlc.dir") ?: env("AMAR_VLC_DIR"))?.takeIf(String::isNotBlank)?.let { add(File(it)) }
+        property("compose.application.resources.dir")?.takeIf(String::isNotBlank)?.let { add(File(it, "vlc")) }
         for (root in listOf(env("ProgramW6432"), env("ProgramFiles"))) root?.takeIf(String::isNotBlank)?.let { add(File(it, "VideoLAN/VLC")) }
     }.distinct()
 
     private fun load(): Status {
         if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return Status.Missing("Playback is built for Windows.")
         val folder = candidates().firstOrNull { File(it, "libvlc.dll").isFile && File(it, "libvlccore.dll").isFile }
-            ?: return Status.Missing("VLC media player (64-bit, version 3) was not found.")
+            ?: return Status.Missing("The video player's files (VLC 3, 64-bit) were not found.")
         return try {
             pinned = listOf("d3d11", "dxgi").mapNotNull { runCatching { NativeLibrary.getInstance(it) }.getOrNull() }
             // libvlc.dll needs libvlccore.dll from the same folder; load it by full path first.

@@ -1,0 +1,29 @@
+VLC media player libraries in Amar Iptv
+=======================================
+
+Amar Iptv for Windows plays video with libVLC from VLC media player 3.0.24,
+made by VideoLAN and the VLC authors (https://www.videolan.org/). The files in
+this folder are unmodified copies from VideoLAN's official 64-bit Windows build,
+vlc-3.0.24-win64.zip. Only part of the build is included: libvlc.dll,
+libvlccore.dll and the plugins that playback needs.
+
+Licences
+- libvlc.dll and libvlccore.dll are licensed under the GNU Lesser General
+  Public License, version 2.1 or later (COPYING.LIB.txt).
+- The plugins carry their own licences. Some are under the GNU General Public
+  License, version 2 or later (COPYING.txt); the others are under the LGPL
+  2.1 or later.
+- AUTHORS.txt lists the VLC authors.
+
+Source code
+The complete source code of VLC 3.0.24 is available from VideoLAN:
+  https://download.videolan.org/pub/videolan/vlc/3.0.24/vlc-3.0.24.tar.xz
+  SHA-256 e7cab503d1d7d5849b89d2cf0e1ee60d0ef6d012407791b644b9cfc0cc225fdf
+Each Amar Iptv release that includes the Windows installer also provides
+this same archive with its downloads.
+
+Replacing these libraries
+Amar Iptv loads libVLC from this folder when the app starts. You may replace
+these files with another 64-bit build of VLC 3. You can also set the
+AMAR_VLC_DIR environment variable to point to another VLC 3 folder; when it
+is set, that folder is used instead of this one.
