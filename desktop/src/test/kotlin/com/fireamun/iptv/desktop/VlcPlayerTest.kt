@@ -46,8 +46,10 @@ class VlcPlayerTest {
 
     /** Uses the computer's real sound output, so the volume can be read back. */
     @Test fun setsVolumeAndMute() = playing("/synthetic-test.mp4", "--vout=dummy", "--avcodec-hw=none") { player ->
-        // Volume needs a real sound device (VLC's dummy output has no volume). CI's Windows runners have none:
-        // there VLC lists no device and the volume stays at 0 whatever is set.
+        // Volume needs a working sound output (VLC's dummy output has no volume). GitHub's Windows runners list a
+        // device but the volume stays at 0 whatever is set (PR #60 runs 47199675834 and 47201782279), so this runs
+        // on computers with sound, not in CI.
+        assumeTrue("GitHub's Windows runners have no working sound output", System.getenv("GITHUB_ACTIONS") != "true")
         assumeTrue("No sound device on this computer", player.hasSoundDevice())
         player.setVolume(40)
         await("volume 40", detail = { "volume ${player.snapshot().volume}" }) { player.snapshot().volume == 40 }
