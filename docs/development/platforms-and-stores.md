@@ -21,9 +21,9 @@ No store states a rule about IPTV players. LG and Samsung should be asked before
 
 ## How the code is reused
 
-- **Shared now (plain Kotlin on the JVM):** `core:model` and `core:data` hold the playlist and server-login parsing, categories and the import rules. They have no Android imports.
+- **Shared now (plain Kotlin on the JVM):** `core:model` and `core:data` hold the playlist and server-login parsing, categories and the import rules; `core:remote` holds the phone-remote pairing and protocol. They have no Android imports, so a JVM desktop app uses them as they are. The [Windows preview](windows-desktop.md) (`:desktop`) already opens playlists with them.
 - **Android-only today:** Media3 playback (`core:playback`), Room storage and Keystore encryption (`core:storage`), and the Compose screens in `ui:mobile`, `ui:tv` and `:app`.
-- **Step 1 for every new platform:** turn `core:model` and `core:data` into Kotlin Multiplatform modules with no change in behaviour, with the existing JVM tests guarding them. The network layer (OkHttp) stays for Android and desktop; a web target would need Ktor or the browser's `fetch`.
+- **Kotlin Multiplatform:** Windows does not need it, because Compose Desktop runs on the JVM. It matters only for a non-JVM target (Kotlin/Wasm or iOS), and the TV web apps are planned in TypeScript instead (below), so the conversion is not scheduled. A non-JVM target would also need Ktor or the browser's `fetch` in place of OkHttp, and kotlinx.serialization in place of Gson.
 - **Windows:** Compose Multiplatform Desktop can reuse most of the phone screens' structure and the Cinema design system once `core:designsystem` moves to Compose Multiplatform. Video needs libVLC (through vlcj) or mpv, because Media3 is Android-only. Room has a multiplatform version that can keep the saved library format. Saved passwords need Windows' own credential store in place of the Android Keystore.
 - **LG and Samsung:** Most TVs in homes run Chromium builds older than WasmGC support, so Kotlin/Wasm and Compose for Web would leave many TVs out. A small TypeScript web app is the practical route, with one remote-control layout for both TVs. Playback uses the TV's own player: AVPlay on Tizen and the HTML5 video element (with the TV's media pipeline) on webOS. MPEG-TS live streams and plain `http://` servers must be proved on a real TV or emulator before building screens.
 
@@ -31,11 +31,10 @@ No store states a rule about IPTV players. LG and Samsung should be asked before
 
 1. **Google Play release** (phone and Google TV). Closed test is running; production follows the Play requirements.
 2. **Fire TV (Fire OS) on the Amazon Appstore.** The cheapest new reach: same APK, a free account and Amazon's TV review. Before submitting, check remote navigation and the player on a Fire TV stick and list Fire TV devices in the store entry. Do not add a self-updater or APK download link to any store build.
-3. **Kotlin Multiplatform core.** Move `core:model` and `core:data` with no behaviour change.
-4. **Windows app.** Desktop screens, libVLC/mpv playback and Windows storage. Ship through the Microsoft Store (Store builds are signed by Microsoft, which avoids SmartScreen warnings) and as a GitHub Releases installer. An installer outside the Store needs a code-signing certificate, a yearly cost to check before buying.
-5. **TV web spike** once LG and Samsung have answered: one packaged app on the webOS and Tizen emulators that plays an HLS stream, an MPEG-TS stream and an `http://` stream, and moves with the remote.
-6. **LG and Samsung apps**, then **VIDAA** if Hisense invites the app.
-7. **Vega OS for newer Fire TVs** after the web app, since it is a separate React Native code base.
+3. **Windows app.** Started 3 December 2026 as the [Windows preview](windows-desktop.md) on the shared JVM core. Next: desktop screens, libVLC/mpv playback and Windows storage. Ship through the Microsoft Store (Store builds are signed by Microsoft, which avoids SmartScreen warnings) and as a GitHub Releases installer. An installer outside the Store needs a code-signing certificate, a yearly cost to check before buying.
+4. **TV web spike** once LG and Samsung have answered: one packaged app on the webOS and Tizen emulators that plays an HLS stream, an MPEG-TS stream and an `http://` stream, and moves with the remote.
+5. **LG and Samsung apps**, then **VIDAA** if Hisense invites the app.
+6. **Vega OS for newer Fire TVs** after the web app, since it is a separate React Native code base.
 
 ## Costs known today
 

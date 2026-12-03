@@ -1,0 +1,115 @@
+package com.fireamun.iptv.desktop
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import com.fireamun.iptv.core.data.ImportFailure
+import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.model.Channel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
+
+// The Android app's dark palette (core:designsystem Cinema), repeated here because that module is Android-only.
+private val Night = Color(0xFF0B0B0B)
+private val Panel = Color(0xFF181A18)
+private val Cream = Color(0xFFF2ECDD)
+private val Saffron = Color(0xFFF5CB5C)
+private val Sand = Color(0xFFE3D5BB)
+
+fun main() = application {
+    Window(onCloseRequest = ::exitApplication, title = "Amar Iptv", state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
+        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, onPrimary = Night, background = Night, surface = Panel, onSurface = Cream, onBackground = Cream)) {
+            DesktopApp(openFile = {
+                FileDialog(null as Frame?, "Choose a playlist", FileDialog.LOAD).apply { isVisible = true }
+                    .let { dialog -> dialog.file?.let { File(dialog.directory, it).path } }
+            })
+        }
+    }
+}
+
+@Composable
+fun DesktopApp(library: DesktopLibrary = remember { DesktopLibrary() }, openFile: () -> String?) {
+    val scope = rememberCoroutineScope()
+    var address by remember { mutableStateOf("") }
+    var entries by remember { mutableStateOf<List<PlaylistEntry>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var group by remember { mutableStateOf<String?>(null) }
+    var query by remember { mutableStateOf("") }
+    var selected by remember { mutableStateOf<Channel?>(null) }
+    val groups = remember(entries) { DesktopLibrary.groups(entries) }
+    val shown = remember(entries, group, query) { DesktopLibrary.browse(entries, group, query) }
+
+    fun open(input: String) {
+        loading = true; error = null
+        scope.launch {
+            try {
+                entries = library.open(input); group = null; query = ""; selected = null
+            } catch (failure: ImportFailure) {
+                error = DesktopLibrary.message(failure.code)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Anything unexpected stays in the window instead of closing the app.
+                error = "The playlist could not be opened."
+            } finally {
+                loading = false
+            }
+        }
+    }
+
+    Surface(Modifier.fillMaxSize(), color = Night) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Text("Amar Iptv", style = MaterialTheme.typography.headlineMedium, color = Saffron, fontWeight = FontWeight.SemiBold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(address, { address = it }, Modifier.weight(1f).testTag("address"), singleLine = true,
+                    label = { Text("Playlist web address or file") })
+                Button(onClick = { open(address) }, Modifier.testTag("open"), enabled = !loading) { Text("Open") }
+                OutlinedButton(onClick = { openFile()?.let { address = it; open(it) } }, Modifier.testTag("choose_file"), enabled = !loading) { Text("Choose file") }
+            }
+            if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            error?.let { Text(it, Modifier.testTag("error"), color = MaterialTheme.colorScheme.error) }
+            if (entries.isNotEmpty()) {
+                OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("search"), singleLine = true, label = { Text("Search ${entries.size} channels") })
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    LazyColumn(Modifier.width(240.dp).fillMaxHeight().background(Panel)) {
+                        item { GroupRow("All", group == null) { group = null } }
+                        items(groups) { name -> GroupRow(name, group == name) { group = name } }
+                    }
+                    Column(Modifier.weight(1f)) {
+                        selected?.let { Text("${it.title.orEmpty()} — playback comes in the next step of the Windows app.", color = Sand) }
+                        LazyColumn(Modifier.fillMaxSize()) {
+                            items(shown) { channel ->
+                                Text(channel.title.orEmpty(), Modifier.fillMaxWidth().testTag("channel").clickable { selected = channel }.padding(vertical = 10.dp, horizontal = 8.dp),
+                                    color = if (channel == selected) Saffron else Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupRow(name: String, current: Boolean, onClick: () -> Unit) {
+    Text(name, Modifier.fillMaxWidth().testTag("group").clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+        color = if (current) Saffron else Cream, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}

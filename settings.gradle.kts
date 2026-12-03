@@ -17,3 +17,4 @@ include(":app", ":ui:mobile", ":ui:tv", ":core:model", ":core:data", ":core:play
 include(":core:designsystem")
 include(":core:storage")
 include(":core:remote")
+include(":desktop")
