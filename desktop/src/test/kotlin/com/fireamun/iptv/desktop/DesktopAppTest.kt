@@ -13,13 +13,22 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.*
+import androidx.compose.runtime.key
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.io.File
 import javax.imageio.ImageIO
 
 /** Opens a playlist file through the window's own buttons, then picks a group and searches. */
 @OptIn(ExperimentalTestApi::class)
 class DesktopAppTest {
+    @get:Rule val temporary = TemporaryFolder()
+
+    /** Each test keeps its saved playlists in its own folder, never the real library. */
+    private fun library(folder: File = File(temporary.root, "library")) = SavedPlaylists(folder, TestProtector)
+
     private val playlist = """
         #EXTM3U
         #EXTINF:-1 group-title="News",News One
@@ -33,7 +42,7 @@ class DesktopAppTest {
     @Test fun choosingAFileListsItsChannels() = runDesktopComposeUiTest(width = 1100, height = 720) {
         val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFF5CB5C))) { DesktopApp(openFile = { file.path }, player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) }) }
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFF5CB5C))) { DesktopApp(saved = remember { library() }, openFile = { file.path }, player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) }) }
         }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
@@ -58,7 +67,7 @@ class DesktopAppTest {
     }
 
     @Test fun typedTextThatIsNotAPlaylistShowsAMessage() = runDesktopComposeUiTest(width = 1100, height = 720) {
-        setContent { MaterialTheme { DesktopApp(openFile = { null }) } }
+        setContent { MaterialTheme { DesktopApp(saved = remember { library() }, openFile = { null }) } }
         onNodeWithTag("address").performTextInput("not a playlist")
         onNodeWithTag("open").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
@@ -73,7 +82,7 @@ class DesktopAppTest {
         setContent {
             var full by remember { mutableStateOf(false) }
             MaterialTheme {
-                DesktopApp(openFile = { file.path }, fullScreen = full, onFullScreen = { full = it }, player = { entry, modifier, isFull, setFull ->
+                DesktopApp(saved = remember { library() }, openFile = { file.path }, fullScreen = full, onFullScreen = { full = it }, player = { entry, modifier, isFull, setFull ->
                     val id = remember { ++created }
                     Button(onClick = { setFull(!isFull) }, modifier.testTag("player")) { Text("Player $id ${entry.channel.title}") }
                 })
@@ -96,7 +105,7 @@ class DesktopAppTest {
     }
 
     @Test fun anHttpAddressShowsTheNotice() = runDesktopComposeUiTest(width = 1100, height = 720) {
-        setContent { MaterialTheme { DesktopApp(openFile = { null }) } }
+        setContent { MaterialTheme { DesktopApp(saved = remember { library() }, openFile = { null }) } }
         onAllNodesWithTag("http_notice").assertCountEquals(0)
         onNodeWithTag("address").performTextInput("https://example.invalid/list.m3u")
         waitForIdle()
@@ -108,7 +117,7 @@ class DesktopAppTest {
     }
 
     @Test fun licencesListTheBundledParts() = runDesktopComposeUiTest(width = 1100, height = 720) {
-        setContent { MaterialTheme { DesktopApp(openFile = { null }) } }
+        setContent { MaterialTheme { DesktopApp(saved = remember { library() }, openFile = { null }) } }
         onNodeWithTag("licences").performClick()
         waitForIdle()
         onNodeWithText("VLC media player 3.0.24 (libVLC and plugins)", substring = true).assertExists()
@@ -117,5 +126,104 @@ class DesktopAppTest {
         onNodeWithTag("licences_close").performClick()
         waitForIdle()
         onAllNodesWithTag("licences_text").assertCountEquals(0)
+    }
+
+    /** A playlist opened once is back after a restart, from disk; it can be renamed, read again and removed. */
+    @Test fun savedPlaylistsComeBackAndCanBeManaged() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        val folder = File(temporary.root, "kept")
+        val file = temporary.newFile("Family.m3u").apply { writeText(playlist) }
+        var launch by mutableStateOf(0)
+        setContent {
+            MaterialTheme { key(launch) { DesktopApp(saved = remember { library(folder) }, openFile = { file.path }, player = { _, _, _, _ -> }) } }
+        }
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
+        onAllNodesWithTag("saved_playlist").assertCountEquals(1)
+        onNodeWithText("Family").assertExists()
+
+        // Restart: the file is gone, yet the channels come back from the saved copy.
+        file.delete()
+        launch++
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
+        onNodeWithText("3 channels").assertExists()
+
+        onNodeWithTag("saved_menu").performClick()
+        onNodeWithTag("saved_rename").performClick()
+        onNodeWithTag("rename_field").performTextClearance()
+        onNodeWithTag("rename_save").assertIsNotEnabled()
+        onNodeWithTag("rename_field").performTextInput("Living room")
+        onNodeWithTag("rename_save").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Living room").fetchSemanticsNodes().isNotEmpty() }
+
+        // Reading a missing file again fails, but keeps the saved channels on screen.
+        onNodeWithTag("saved_menu").performClick()
+        onNodeWithText("Read the file again").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("error").assertTextEquals("The file could not be read.")
+        onAllNodesWithTag("channel").assertCountEquals(3)
+
+        onNodeWithTag("saved_menu").performClick()
+        onNodeWithTag("saved_remove").performClick()
+        onNodeWithTag("remove_confirm").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("saved_playlist").fetchSemanticsNodes().isEmpty() }
+        onAllNodesWithTag("channel").assertCountEquals(0)
+
+        launch++
+        waitForIdle()
+        onAllNodesWithTag("saved_playlist").assertCountEquals(0)
+        onAllNodesWithTag("channel").assertCountEquals(0)
+    }
+
+    /** Several saved playlists: choosing one opens it. */
+    @Test fun choosingASavedPlaylistOpensIt() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        val first = temporary.newFile("First.m3u").apply { writeText(playlist) }
+        val second = temporary.newFile("Second.m3u").apply { writeText("#EXTM3U\n#EXTINF:-1 group-title=\"Kids\",Cartoons\nhttps://example.invalid/kids\n") }
+        var next = first
+        setContent { MaterialTheme { DesktopApp(saved = remember { library() }, openFile = { next.path }, player = { _, _, _, _ -> }) } }
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
+        next = second
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 1 }
+        onAllNodesWithTag("saved_playlist").assertCountEquals(2)
+
+        onNodeWithText("First").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
+        onNodeWithText("News One").assertExists()
+    }
+
+    /** A library that can no longer be read says so, and can be cleared so playlists save again. */
+    @Test fun anUnreadableLibraryCanBeCleared() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        val folder = File(temporary.root, "damaged").apply { mkdirs() }
+        File(folder, "library.bin").writeBytes(byteArrayOf(1, 2, 3))
+        val file = temporary.newFile("Family.m3u").apply { writeText(playlist) }
+        setContent { MaterialTheme { DesktopApp(saved = remember { library(folder) }, openFile = { file.path }, player = { _, _, _, _ -> }) } }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("error").assertTextEquals("Saved playlists could not be read or written on this computer.")
+
+        onNodeWithTag("library_reset").performClick()
+        onNodeWithTag("library_reset_confirm").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("library_reset").fetchSemanticsNodes().isEmpty() }
+        onAllNodesWithTag("error").assertCountEquals(0)
+
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("saved_playlist").fetchSemanticsNodes().size == 1 }
+        onAllNodesWithTag("error").assertCountEquals(0)
+    }
+
+    /** One damaged saved playlist is reported, but does not offer to clear the rest; it can be removed. */
+    @Test fun aDamagedPlaylistCanBeRemovedOnItsOwn() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        val folder = File(temporary.root, "one-damaged")
+        val saved = runBlocking { library(folder).save(PlaylistOrigin.LocalFile(temporary.newFile("Old.m3u").path), emptyList()) }
+        File(folder, "playlist-${saved.playlist.id}.bin").writeBytes(byteArrayOf(1, 2, 3))
+        setContent { MaterialTheme { DesktopApp(saved = remember { library(folder) }, openFile = { null }, player = { _, _, _, _ -> }) } }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("error").assertTextEquals("Saved playlists could not be read or written on this computer.")
+        onAllNodesWithTag("library_reset").assertCountEquals(0)
+        onNodeWithTag("saved_menu").performClick()
+        onNodeWithTag("saved_remove").performClick()
+        onNodeWithTag("remove_confirm").performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("saved_playlist").fetchSemanticsNodes().isEmpty() }
+        onAllNodesWithTag("error").assertCountEquals(0)
     }
 }

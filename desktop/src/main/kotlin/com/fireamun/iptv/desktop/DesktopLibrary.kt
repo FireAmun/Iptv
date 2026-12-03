@@ -18,12 +18,14 @@ class DesktopLibrary(
     private val loader: HttpPlaylistLoader = HttpPlaylistLoader(parser),
 ) {
     /** [input] is a web address (M3U export or server playlist link) or the path of a playlist file on this computer. */
-    suspend fun open(input: String): List<PlaylistEntry> {
-        val text = input.trim()
-        MediaAddress.parse(text)?.let { return loader.load(it) }
-        val file = File(text)
-        if (text.isEmpty() || !file.isFile) throw ImportFailure(ImportError.INVALID_ADDRESS)
-        return withContext(Dispatchers.IO) {
+    suspend fun open(input: String): List<PlaylistEntry> = load(originOf(input))
+
+    /** Loads a playlist from [origin]: downloads a web address, or reads the file again. */
+    suspend fun load(origin: PlaylistOrigin): List<PlaylistEntry> = when (origin) {
+        is PlaylistOrigin.Web -> loader.load(origin.address)
+        is PlaylistOrigin.LocalFile -> withContext(Dispatchers.IO) {
+            val file = File(origin.path)
+            if (!file.isFile) throw ImportFailure(ImportError.READ_FAILED)
             try { file.inputStream().buffered().use { parser.parse(it) } }
             catch (failure: ImportFailure) { throw failure }
             catch (_: IOException) { throw ImportFailure(ImportError.READ_FAILED) }
@@ -31,6 +33,15 @@ class DesktopLibrary(
     }
 
     companion object {
+        /** A web address, or an existing file on this computer; anything else is not a playlist location. */
+        fun originOf(input: String): PlaylistOrigin {
+            val text = input.trim()
+            MediaAddress.parse(text)?.let { return PlaylistOrigin.Web(it) }
+            val file = File(text)
+            if (text.isEmpty() || !file.isFile) throw ImportFailure(ImportError.INVALID_ADDRESS)
+            return PlaylistOrigin.LocalFile(file.absolutePath)
+        }
+
         /** Group names in playlist order, without blanks or repeats. */
         fun groups(entries: List<PlaylistEntry>): List<String> =
             entries.mapNotNull { it.channel.group?.trim()?.takeIf(String::isNotEmpty) }.distinct()
@@ -54,6 +65,8 @@ class DesktopLibrary(
             ImportError.AUTH_FAILED, ImportError.INVALID_LOGIN -> "The server did not accept the login."
             ImportError.ACCOUNT_EXPIRED -> "The server account has expired."
             ImportError.ACCOUNT_DISABLED -> "The server account is disabled."
+            ImportError.STORAGE -> "Saved playlists could not be read or written on this computer."
+            ImportError.INVALID_NAME -> "Enter a name of up to 128 characters."
             else -> "This is not a playlist the app can read."
         }
     }
