@@ -24,6 +24,9 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.fireamun.iptv.core.data.ImportFailure
 import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.model.ImportError
+import com.fireamun.iptv.core.model.SourceKind
+import com.fireamun.iptv.core.model.normalizeSourceName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.awt.FileDialog
@@ -63,6 +66,7 @@ fun main() = application {
 @Composable
 fun DesktopApp(
     library: DesktopLibrary = remember { DesktopLibrary() },
+    saved: SavedPlaylists = remember { SavedPlaylists() },
     openFile: () -> String?,
     fullScreen: Boolean = false,
     onFullScreen: (Boolean) -> Unit = {},
@@ -77,17 +81,28 @@ fun DesktopApp(
     var group by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<PlaylistEntry?>(null) }
-    var source by remember { mutableStateOf("") }
+    var unencrypted by remember { mutableStateOf(false) }
     var licences by remember { mutableStateOf(false) }
+    var directory by remember { mutableStateOf(PlaylistDirectory()) }
+    var renaming by remember { mutableStateOf<SavedPlaylist?>(null) }
+    var removing by remember { mutableStateOf<SavedPlaylist?>(null) }
+    // The saved library could not be read or written; the user may clear it and start again.
+    var libraryBroken by remember { mutableStateOf(false) }
+    var clearing by remember { mutableStateOf(false) }
     val groups = remember(entries) { DesktopLibrary.groups(entries) }
     val shown = remember(entries, group, query) { DesktopLibrary.browse(entries, group, query) }
 
-    fun open(input: String) {
+    fun show(list: List<PlaylistEntry>, cleartext: Boolean) {
+        entries = list; group = null; query = ""; selected = null; unencrypted = cleartext
+        onFullScreen(false)
+    }
+
+    /** Runs [work] with the progress bar, turning failures into the message under the address field. */
+    fun busy(work: suspend () -> Unit) {
         loading = true; error = null
         scope.launch {
             try {
-                entries = library.open(input); group = null; query = ""; selected = null; source = input
-                onFullScreen(false)
+                work()
             } catch (failure: ImportFailure) {
                 error = DesktopLibrary.message(failure.code)
             } catch (cancelled: CancellationException) {
@@ -98,6 +113,39 @@ fun DesktopApp(
             } finally {
                 loading = false
             }
+        }
+    }
+
+    /** Loads [origin] and saves it; if only the saving fails, the channels still show, with a message. */
+    suspend fun loadAndSave(origin: PlaylistOrigin) {
+        val list = library.load(origin)
+        try {
+            saved.save(origin, list)
+            directory = saved.directory()
+            libraryBroken = false
+            show(list, origin.unencrypted)
+        } catch (failure: ImportFailure) {
+            show(list, origin.unencrypted)
+            libraryBroken = failure.code == ImportError.STORAGE
+            error = "The playlist opened, but it could not be saved on this computer."
+        }
+    }
+
+    fun open(input: String) = busy { loadAndSave(DesktopLibrary.originOf(input)) }
+    fun switchTo(id: String) = busy { saved.activate(id).let { show(it.entries, it.playlist.unencrypted) }; directory = saved.directory() }
+    fun refresh(id: String) = busy { loadAndSave(saved.origin(id)) }
+
+    // The playlist that was open last time comes back from disk, without the network.
+    LaunchedEffect(saved) {
+        busy {
+            // Only an index (or key) that cannot be read offers clearing everything; one damaged playlist can be removed.
+            try {
+                directory = saved.directory()
+            } catch (failure: ImportFailure) {
+                libraryBroken = failure.code == ImportError.STORAGE
+                throw failure
+            }
+            saved.restore()?.let { show(it.entries, it.playlist.unencrypted) }
         }
     }
 
@@ -120,17 +168,28 @@ fun DesktopApp(
                 if (isUnencrypted(address)) Text(HTTP_NOTICE_TYPING, Modifier.testTag("http_notice"), color = Sand, style = MaterialTheme.typography.bodySmall)
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, Modifier.testTag("error"), color = MaterialTheme.colorScheme.error) }
+                if (libraryBroken) TextButton(onClick = { clearing = true }, Modifier.testTag("library_reset"), enabled = !loading) { Text("Clear saved playlists") }
             }
-            if (entries.isNotEmpty()) {
+            if (entries.isNotEmpty() || directory.playlists.isNotEmpty()) {
                 if (!full) {
-                    if (isUnencrypted(source)) Text(HTTP_NOTICE_SOURCE, Modifier.testTag("http_source_notice"), color = Sand, style = MaterialTheme.typography.bodySmall)
-                    OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("search"), singleLine = true, label = { Text("Search ${entries.size} channels") })
+                    if (unencrypted) Text(HTTP_NOTICE_SOURCE, Modifier.testTag("http_source_notice"), color = Sand, style = MaterialTheme.typography.bodySmall)
+                    if (entries.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("search"), singleLine = true, label = { Text("Search ${entries.size} channels") })
                 }
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(if (full) 0.dp else 16.dp)) {
                     if (!full) {
-                        LazyColumn(Modifier.width(240.dp).fillMaxHeight().background(Panel)) {
-                            item { GroupRow("All", group == null) { group = null } }
-                            items(groups) { name -> GroupRow(name, group == name) { group = name } }
+                        LazyColumn(Modifier.width(260.dp).fillMaxHeight().background(Panel)) {
+                            if (directory.playlists.isNotEmpty()) {
+                                item { SectionTitle("Playlists") }
+                                items(directory.playlists, key = { it.id }) { playlist ->
+                                    PlaylistRow(playlist, playlist.id == directory.activeId, enabled = !loading, onOpen = { switchTo(playlist.id) },
+                                        onRefresh = { refresh(playlist.id) }, onRename = { renaming = playlist }, onRemove = { removing = playlist })
+                                }
+                            }
+                            if (entries.isNotEmpty()) {
+                                item { SectionTitle("Groups") }
+                                item { GroupRow("All", group == null) { group = null } }
+                                items(groups) { name -> GroupRow(name, group == name) { group = name } }
+                            }
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -147,6 +206,83 @@ fun DesktopApp(
         }
     }
     if (licences) LicencesDialog { licences = false }
+    renaming?.let { playlist ->
+        RenameDialog(playlist, onDismiss = { renaming = null }) { name ->
+            renaming = null
+            busy { saved.rename(playlist.id, name); directory = saved.directory() }
+        }
+    }
+    if (clearing) {
+        AlertDialog(
+            onDismissRequest = { clearing = false },
+            title = { Text("Clear saved playlists?") },
+            text = { Text("Every playlist saved on this computer is deleted, so the app can save again. Your playlists at your provider or in their files are not changed; open them again afterwards.") },
+            confirmButton = {
+                Button(onClick = {
+                    clearing = false
+                    busy { saved.clear(); directory = PlaylistDirectory(); libraryBroken = false }
+                }, Modifier.testTag("library_reset_confirm")) { Text("Clear") }
+            },
+            dismissButton = { TextButton(onClick = { clearing = false }) { Text("Cancel") } },
+        )
+    }
+    removing?.let { playlist ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove ${playlist.name}?") },
+            text = { Text("Its saved channels are deleted from this computer. The playlist itself, at your provider or in its file, is not changed.") },
+            confirmButton = {
+                Button(onClick = {
+                    removing = null
+                    busy {
+                        val wasOpen = playlist.id == directory.activeId
+                        val next = saved.remove(playlist.id)
+                        directory = saved.directory()
+                        if (wasOpen) next?.let { show(it.entries, it.playlist.unencrypted) } ?: show(emptyList(), false)
+                    }
+                }, Modifier.testTag("remove_confirm")) { Text("Remove") }
+            },
+            dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp), color = Sand, style = MaterialTheme.typography.labelLarge)
+}
+
+/** A saved playlist: its name opens it; the menu refreshes, renames or removes it. */
+@Composable
+private fun PlaylistRow(playlist: SavedPlaylist, current: Boolean, enabled: Boolean, onOpen: () -> Unit, onRefresh: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().testTag("saved_playlist"), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clickable(enabled = enabled, onClick = onOpen).padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
+            Text(playlist.name, color = if (current) Saffron else Cream, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${playlist.count} channels", color = Sand, style = MaterialTheme.typography.bodySmall)
+        }
+        Box {
+            TextButton(onClick = { menu = true }, Modifier.testTag("saved_menu"), enabled = enabled) { Text("⋮") }
+            DropdownMenu(menu, { menu = false }) {
+                DropdownMenuItem(text = { Text(if (playlist.kind == SourceKind.FILE) "Read the file again" else "Refresh") }, onClick = { menu = false; onRefresh() }, modifier = Modifier.testTag("saved_refresh"))
+                DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() }, modifier = Modifier.testTag("saved_rename"))
+                DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() }, modifier = Modifier.testTag("saved_remove"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun RenameDialog(playlist: SavedPlaylist, onDismiss: () -> Unit, onSave: (String) -> Unit) {
+    var name by remember { mutableStateOf(playlist.name) }
+    val valid = normalizeSourceName(name) != null
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename playlist") },
+        text = { OutlinedTextField(name, { name = it }, Modifier.testTag("rename_field"), singleLine = true, label = { Text("Name") }, isError = !valid) },
+        confirmButton = { Button(onClick = { onSave(name) }, Modifier.testTag("rename_save"), enabled = valid) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 // The Android app's wording (core:designsystem security.xml).
