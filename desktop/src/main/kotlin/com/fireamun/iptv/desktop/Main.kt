@@ -19,7 +19,6 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.fireamun.iptv.core.data.ImportFailure
 import com.fireamun.iptv.core.data.PlaylistEntry
-import com.fireamun.iptv.core.model.Channel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.awt.FileDialog
@@ -27,11 +26,11 @@ import java.awt.Frame
 import java.io.File
 
 // The Android app's dark palette (core:designsystem Cinema), repeated here because that module is Android-only.
-private val Night = Color(0xFF0B0B0B)
-private val Panel = Color(0xFF181A18)
-private val Cream = Color(0xFFF2ECDD)
-private val Saffron = Color(0xFFF5CB5C)
-private val Sand = Color(0xFFE3D5BB)
+internal val Night = Color(0xFF0B0B0B)
+internal val Panel = Color(0xFF181A18)
+internal val Cream = Color(0xFFF2ECDD)
+internal val Saffron = Color(0xFFF5CB5C)
+internal val Sand = Color(0xFFE3D5BB)
 
 fun main() = application {
     Window(onCloseRequest = ::exitApplication, title = "Amar Iptv", state = rememberWindowState(width = 1100.dp, height = 720.dp)) {
@@ -45,7 +44,11 @@ fun main() = application {
 }
 
 @Composable
-fun DesktopApp(library: DesktopLibrary = remember { DesktopLibrary() }, openFile: () -> String?) {
+fun DesktopApp(
+    library: DesktopLibrary = remember { DesktopLibrary() },
+    openFile: () -> String?,
+    player: @Composable (PlaylistEntry, Modifier) -> Unit = { entry, modifier -> PlayerPane(entry, modifier) },
+) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf<List<PlaylistEntry>>(emptyList()) }
@@ -53,7 +56,7 @@ fun DesktopApp(library: DesktopLibrary = remember { DesktopLibrary() }, openFile
     var error by remember { mutableStateOf<String?>(null) }
     var group by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
-    var selected by remember { mutableStateOf<Channel?>(null) }
+    var selected by remember { mutableStateOf<PlaylistEntry?>(null) }
     val groups = remember(entries) { DesktopLibrary.groups(entries) }
     val shown = remember(entries, group, query) { DesktopLibrary.browse(entries, group, query) }
 
@@ -93,12 +96,12 @@ fun DesktopApp(library: DesktopLibrary = remember { DesktopLibrary() }, openFile
                         item { GroupRow("All", group == null) { group = null } }
                         items(groups) { name -> GroupRow(name, group == name) { group = name } }
                     }
-                    Column(Modifier.weight(1f)) {
-                        selected?.let { Text("${it.title.orEmpty()} — playback comes in the next step of the Windows app.", color = Sand) }
-                        LazyColumn(Modifier.fillMaxSize()) {
-                            items(shown) { channel ->
-                                Text(channel.title.orEmpty(), Modifier.fillMaxWidth().testTag("channel").clickable { selected = channel }.padding(vertical = 10.dp, horizontal = 8.dp),
-                                    color = if (channel == selected) Saffron else Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        selected?.let { player(it, Modifier.fillMaxWidth().weight(0.6f)) }
+                        LazyColumn(Modifier.fillMaxWidth().weight(0.4f)) {
+                            items(shown) { entry ->
+                                Text(entry.channel.title.orEmpty(), Modifier.fillMaxWidth().testTag("channel").clickable { selected = entry }.padding(vertical = 10.dp, horizontal = 8.dp),
+                                    color = if (entry == selected) Saffron else Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

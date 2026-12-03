@@ -27,8 +27,8 @@ class DesktopLibraryTest {
         val entries = DesktopLibrary().open(file.path)
         assertEquals(4, entries.size)
         assertEquals(listOf("News", "Sport"), DesktopLibrary.groups(entries))
-        assertEquals(listOf("News One", "World News"), DesktopLibrary.browse(entries, "News", "").map { it.title })
-        assertEquals(listOf("World News"), DesktopLibrary.browse(entries, null, "WORLD").map { it.title })
+        assertEquals(listOf("News One", "World News"), DesktopLibrary.browse(entries, "News", "").map { it.channel.title })
+        assertEquals(listOf("World News"), DesktopLibrary.browse(entries, null, "WORLD").map { it.channel.title })
         assertEquals(4, DesktopLibrary.browse(entries, null, "  ").size)
     }
 

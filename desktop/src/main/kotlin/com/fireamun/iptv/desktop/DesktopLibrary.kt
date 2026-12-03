@@ -4,7 +4,6 @@ import com.fireamun.iptv.core.data.HttpPlaylistLoader
 import com.fireamun.iptv.core.data.ImportFailure
 import com.fireamun.iptv.core.data.M3uParser
 import com.fireamun.iptv.core.data.PlaylistEntry
-import com.fireamun.iptv.core.model.Channel
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.MediaAddress
 import kotlinx.coroutines.Dispatchers
@@ -36,13 +35,13 @@ class DesktopLibrary(
         fun groups(entries: List<PlaylistEntry>): List<String> =
             entries.mapNotNull { it.channel.group?.trim()?.takeIf(String::isNotEmpty) }.distinct()
 
-        /** Channels in [group] (all when null) whose title contains [query], ignoring case. */
-        fun browse(entries: List<PlaylistEntry>, group: String?, query: String): List<Channel> {
+        /** Entries in [group] (all when null) whose title contains [query], ignoring case. */
+        fun browse(entries: List<PlaylistEntry>, group: String?, query: String): List<PlaylistEntry> {
             val needle = query.trim().lowercase(Locale.ROOT)
-            return entries.asSequence().map { it.channel }
-                .filter { group == null || it.group?.trim() == group }
-                .filter { needle.isEmpty() || it.title.orEmpty().lowercase(Locale.ROOT).contains(needle) }
-                .toList()
+            return entries.filter { entry ->
+                (group == null || entry.channel.group?.trim() == group) &&
+                    (needle.isEmpty() || entry.channel.title.orEmpty().lowercase(Locale.ROOT).contains(needle))
+            }
         }
 
         fun message(error: ImportError): String = when (error) {

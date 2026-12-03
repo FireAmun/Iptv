@@ -19,13 +19,20 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coroutines.core)
     implementation(libs.coroutines.swing)
+    // JNA (Apache 2.0) calls libVLC (LGPL 2.1) directly; vlcj is GPL 3, so it is not used. The VLC 3
+    // libraries come from an installed 64-bit VLC or from AMAR_VLC_DIR.
+    implementation(libs.jna)
     testImplementation(libs.junit)
     testImplementation(libs.mockwebserver)
     testImplementation(compose.desktop.uiTestJUnit4)
 }
+// The Android instrumentation fixtures (owned synthetic media) double as desktop playback fixtures.
+sourceSets.test { resources.srcDir("../app/src/androidTest/assets") }
 tasks.test {
     // Where the UI test saves its screenshot, when set (for review only; nothing is compared).
     System.getProperty("desktop.screenshots")?.let { systemProperty("desktop.screenshots", it) }
+    // Opt-in real-window playback check (PlayerWindowTest); needs a visible desktop and VLC.
+    System.getProperty("desktop.window")?.let { systemProperty("desktop.window", it) }
 }
 compose.desktop {
     application {
