@@ -89,7 +89,7 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - name: Build, lint, and run local Android unit tests
-        run: bash ./gradlew --no-daemon --console=plain :core:model:test :core:data:test testDebugUnitTest lintDebug assembleDebug :app:assembleDebugAndroidTest :app:bundleRelease
+        run: bash ./gradlew --no-daemon --console=plain :core:model:test :core:data:test :core:remote:test testDebugUnitTest lintDebug assembleDebug :app:assembleDebugAndroidTest :app:bundleRelease
       - name: Check release bundle native libraries
         run: python3 scripts/check_native_alignment.py app/build/outputs/bundle/release/app-release.aab
       - name: Save installable prototype
@@ -186,10 +186,37 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  windows:
+    name: Windows preview package
+    needs: repository
+    if: needs.repository.outputs.android-ready == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+      - name: Test and package the Windows preview
+        run: ./gradlew.bat --no-daemon --console=plain :desktop:test :desktop:packageMsi
+      - name: Save Windows preview installer
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: amar-iptv-windows-preview
+          path: desktop/build/compose/binaries/main/msi/*.msi
+          if-no-files-found: error
+          retention-days: 7
+
   gate:
     name: CI
     if: always()
-    needs: [repository, android, device-smoke]
+    needs: [repository, android, device-smoke, windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
@@ -199,6 +226,7 @@ jobs:
           ANDROID_READY: ${{ needs.repository.outputs.android-ready }}
           ANDROID_RESULT: ${{ needs.android.result }}
           DEVICE_RESULT: ${{ needs.device-smoke.result }}
+          WINDOWS_RESULT: ${{ needs.windows.result }}
         run: |
           if [[ "$REPOSITORY_RESULT" != success ]]; then
             echo 'Repository checks did not pass.'
@@ -214,6 +242,10 @@ jobs:
           fi
           if [[ "$ANDROID_READY" == true && "$DEVICE_RESULT" != success ]]; then
             echo 'Device smoke tests did not pass.'
+            exit 1
+          fi
+          if [[ "$ANDROID_READY" == true && "$WINDOWS_RESULT" != success ]]; then
+            echo 'Windows preview checks did not pass.'
             exit 1
           fi
           echo 'All checks available for this repository stage passed.'
