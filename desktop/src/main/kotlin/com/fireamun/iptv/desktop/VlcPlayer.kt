@@ -87,6 +87,13 @@ class VlcPlayer private constructor(private val vlc: LibVlc, private val instanc
     suspend fun selectAudio(id: Int) = onPlayerThread(false) { vlc.libvlc_audio_set_track(player, id) == 0 }
     suspend fun selectSubtitles(id: Int) = onPlayerThread(false) { vlc.libvlc_video_set_spu(player, id) == 0 }
 
+    /** Whether the current sound output lists any device; a computer without a sound device lists none. */
+    internal suspend fun hasSoundDevice(): Boolean = onPlayerThread(false) {
+        val devices = vlc.libvlc_audio_output_device_enum(player) ?: return@onPlayerThread false
+        vlc.libvlc_audio_output_device_list_release(devices)
+        true
+    }
+
     suspend fun snapshot(): PlayerSnapshot = onPlayerThread(PlayerSnapshot.Closed) {
         PlayerSnapshot(
             state = stateOf(vlc.libvlc_media_player_get_state(player)),

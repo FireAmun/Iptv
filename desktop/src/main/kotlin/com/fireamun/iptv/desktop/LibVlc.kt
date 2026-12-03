@@ -43,6 +43,8 @@ internal interface LibVlc : Library {
     fun libvlc_video_get_spu(player: Pointer): Int
     fun libvlc_video_set_spu(player: Pointer, track: Int): Int
     fun libvlc_track_description_list_release(list: Pointer)
+    fun libvlc_audio_output_device_enum(player: Pointer): Pointer?
+    fun libvlc_audio_output_device_list_release(list: Pointer)
 }
 
 /** Finds a 64-bit VLC 3 on this computer and loads libVLC once. */

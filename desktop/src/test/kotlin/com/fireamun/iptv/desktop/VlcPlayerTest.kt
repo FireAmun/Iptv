@@ -46,8 +46,9 @@ class VlcPlayerTest {
 
     /** Uses the computer's real sound output, so the volume can be read back. */
     @Test fun setsVolumeAndMute() = playing("/synthetic-test.mp4", "--vout=dummy", "--avcodec-hw=none") { player ->
-        // Volume needs a real sound output (VLC's dummy one has none); a computer without a sound device reports -1.
-        assumeTrue("No sound output on this computer", player.snapshot().volume >= 0)
+        // Volume needs a real sound device (VLC's dummy output has no volume). CI's Windows runners have none:
+        // there VLC lists no device and the volume stays at 0 whatever is set.
+        assumeTrue("No sound device on this computer", player.hasSoundDevice())
         player.setVolume(40)
         await("volume 40", detail = { "volume ${player.snapshot().volume}" }) { player.snapshot().volume == 40 }
         player.setMuted(true)
