@@ -979,6 +979,14 @@ Maintenance/openlimits: compatibilitypatch shouldbe retired onlyafter reviewing/
 - Outcome: PR #56 CI run 46956597139 passed (phone and TV 148/148), merged as `c6ce753`. Tag `v0.13.0` pushed on `c6ce753`; release run 46961752523 succeeded. The GitHub Release "Amar Iptv 0.13.0" has `amar-iptv.apk` (versionCode 15, versionName 0.13.0, package `com.fireamun.amariptv`) and `amar-iptv.apk.sha256`; the checksum matches, and the signing certificate SHA-256 matches `AMAR_SIGNING_CERT_SHA256`. The Play bundle artifact `play-bundle-v0.13.0` is kept until 1 January 2027. Nothing uploaded to Google Play.
 - Next: after the 14-day closed test ends, upload 0.13.0 (or later) to Play and apply for production. Open item: HttpNoticeTest phone-layout stall on the TV emulator.
 
+## TV stall in the phone login form — 4 December 2026
+
+- Owner chose to fix the open `HttpNoticeTest` stall before merging PR #64 (its CI run 47391901196 failed only this test, on the TV emulator) instead of rerunning it.
+- Cause: on a TV, Compose 1.11 keeps a focused item 30% of the way down its scroll area. In the phone login form that target was 187.2 px; the scroll position is whole pixels, so it went 187, 188, 187… and Compose never went idle. Logged on the disposable `AmarTest_TV_API36` (WHPX usable, `gvm` stopped/disabled, cold boot): the bouncing started in every run and usually ended only when the keyboard arrived; with the form's own bring-into-view request switched off it failed 3 of 3. Details in the [cleanup notes](docs/development/tv-test-cleanup.md).
+- Fix: `MobileFormDialog` rounds the scroll distance to whole pixels. New JVM test `WholePixelBringIntoViewSpecTest` (2) in `ui/mobile`. Phones are unaffected (their rule already lands on whole pixels).
+- Local on `AmarTest_TV_API36`: the worst case passed 3 of 3 (settled in 11 frames); `HttpNoticeTest` 10 of 10 runs (both layouts).
+- The first full TV run with the fix passed 147 of 148: `RemoteFlowTest.tvAsksBeforeAddingAPlaylistSentFromThePhone` asked for focus on **Add** before the request dialog gave its default button focus, so focus moved away. The test now asks again until focus stays, as `HttpNoticeTest` and `LegalGateTest` already do; assertions are unchanged.
+
 ## Windows preview — 3 December 2026
 
 - Owner chose to start Windows preparation. Finding: `core:model`, `core:data` and `core:remote` (about 2,700 lines) have no Android imports and already run on any JVM, and Compose Desktop runs on the JVM, so the planned Kotlin Multiplatform conversion is not needed for Windows. It only matters for a non-JVM target, and the TV web apps are planned in TypeScript; the [platforms plan](docs/development/platforms-and-stores.md) now says so.

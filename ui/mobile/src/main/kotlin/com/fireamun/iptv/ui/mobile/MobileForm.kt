@@ -3,6 +3,9 @@ package com.fireamun.iptv.ui.mobile
 import android.view.Gravity
 import android.content.res.Configuration
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.BringIntoViewSpec
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -47,8 +51,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.fireamun.iptv.core.designsystem.*
+import kotlin.math.roundToInt
 
 /** Pinned actions with a scrollable body; very short windows can scroll the whole dialog. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun MobileFormDialog(
     title: String,
@@ -66,36 +72,52 @@ internal fun MobileFormDialog(
         var sheetBounds by remember { mutableStateOf(Rect.Zero) }
         val dismiss by rememberUpdatedState(onDismiss)
         SideEffect { window?.setGravity(Gravity.CENTER) }
-        BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) {
-            // The wide native window includes transparent sheet margins; dismiss those too.
-            detectTapGestures { point -> if (!sheetBounds.contains(point)) dismiss() }
-        }.safeDrawingPadding().imePadding().padding(16.dp), contentAlignment = when {
-            shortLandscape -> Alignment.TopCenter
-            compact -> Alignment.BottomCenter
-            else -> Alignment.Center
-        }) {
-            val shortWindow = maxHeight < 360.dp * configuration.fontScale
-            val scroll = rememberScrollState()
-            Surface(
-                modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight)
-                    .onGloballyPositioned { sheetBounds = it.boundsInRoot() },
-                color = p.panel, contentColor = p.text, shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.dp, p.outline.copy(alpha = .3f)),
-            ) {
-                Column((if (shortWindow) Modifier.verticalScroll(scroll).testTag("mobile_form_scroll") else Modifier).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(title, Modifier.weight(1f), fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp).semantics { contentDescription = closeLabel }) {
-                            CinemaIcon(CinemaSymbol.CLOSE, tint = p.muted)
+        val keepInView = LocalBringIntoViewSpec.current
+        val wholePixels = remember(keepInView) { WholePixelBringIntoViewSpec(keepInView) }
+        CompositionLocalProvider(LocalBringIntoViewSpec provides wholePixels) {
+            BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) {
+                // The wide native window includes transparent sheet margins; dismiss those too.
+                detectTapGestures { point -> if (!sheetBounds.contains(point)) dismiss() }
+            }.safeDrawingPadding().imePadding().padding(16.dp), contentAlignment = when {
+                shortLandscape -> Alignment.TopCenter
+                compact -> Alignment.BottomCenter
+                else -> Alignment.Center
+            }) {
+                val shortWindow = maxHeight < 360.dp * configuration.fontScale
+                val scroll = rememberScrollState()
+                Surface(
+                    modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().heightIn(max = maxHeight)
+                        .onGloballyPositioned { sheetBounds = it.boundsInRoot() },
+                    color = p.panel, contentColor = p.text, shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(1.dp, p.outline.copy(alpha = .3f)),
+                ) {
+                    Column((if (shortWindow) Modifier.verticalScroll(scroll).testTag("mobile_form_scroll") else Modifier).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(title, Modifier.weight(1f), fontSize = 22.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold)
+                            IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp).semantics { contentDescription = closeLabel }) {
+                                CinemaIcon(CinemaSymbol.CLOSE, tint = p.muted)
+                            }
                         }
+                        Column(if (shortWindow) Modifier else Modifier.weight(1f, fill = false).verticalScroll(scroll).testTag("mobile_form_scroll"),
+                            verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
+                        actions()
                     }
-                    Column(if (shortWindow) Modifier else Modifier.weight(1f, fill = false).verticalScroll(scroll).testTag("mobile_form_scroll"),
-                        verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
-                    actions()
                 }
             }
         }
     }
+}
+
+/**
+ * Scrolls a form only by whole pixels. On a TV, Compose keeps a focused field 30% of the way down the scroll area,
+ * which is usually a fraction of a pixel, while the scroll position moves in whole pixels: the phone form stepped one
+ * pixel back and forth for ever and never settled (seen with the phone layout on the TV emulator). Rounding the
+ * distance lets a target within half a pixel count as reached.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+internal class WholePixelBringIntoViewSpec(private val base: BringIntoViewSpec) : BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float =
+        base.calculateScrollDistance(offset, size, containerSize).roundToInt().toFloat()
 }
 
 @Composable
