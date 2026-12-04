@@ -8,11 +8,12 @@ Part of the [platforms and TV stores plan](platforms-and-stores.md). The Windows
 
 - Paste a playlist web address (an M3U export or a server playlist link) or choose a playlist file. The same parser, size limits and server-login fallback as Android are used.
 - The channels appear in a list with their groups on the left, and a search box filters them.
-- Choosing a channel plays it above the list, with its title and state (opening, playing, paused, finished or could not be played, with **Try again**), Pause/Play, a seek bar with position and length (or **Live** when the stream cannot seek), **Audio** and **Subtitles** menus when the stream has a choice, Mute and volume, and **Full screen** (also a double-click on the video; Esc leaves it). See [Playback](#playback).
+- Choosing a channel plays it above the list, with its title and state (opening, playing, paused, finished or could not be played, with **Try again**), Pause/Play, a seek bar with position and length (or **Live** when the stream cannot seek), **Audio** and **Subtitles** menus when the stream has a choice, Mute and volume, a **Sleep** timer, and **Full screen** (also a double-click on the video; Esc leaves it). See [Playback](#playback).
+- **Settings** holds the Android app's player settings: picture size, remembered languages and the subtitle look. See [Player settings](#player-settings).
 - **About and licences** lists the parts made by others and their licences, and shows the bundled VLC notice.
 - A plain `http://` address shows the Android app's notice while it is typed, and the opened playlist keeps a short "Not encrypted" line. The app still accepts it, as on Android.
 - Every playlist that opens is **saved on this computer, encrypted**, and the one open last comes back when the app starts, without the network. Saved playlists are listed above the groups; each can be opened, refreshed (read again from its address or file), renamed or removed. See [Saved library](#saved-library).
-- No settings, Arabic text or TV-style remote navigation yet.
+- No app language or appearance settings, Arabic text or TV-style remote navigation yet.
 
 ## Saved library
 
@@ -21,6 +22,16 @@ Part of the [platforms and TV stores plan](platforms-and-stores.md). The Windows
 - Opening the same address or file again updates its saved copy and keeps its name. A new playlist is named after the address's host or the file's name. Names follow the Android rules (up to 128 characters). Writes go to a temporary file first and then replace the old one.
 - If only the saving fails, the channels still show, with a message. One damaged saved playlist shows a message when opened and can be removed on its own. If the index or key cannot be read (damaged files, or DPAPI can no longer open the key, for example after an administrator reset the Windows password), the app says so and offers **Clear saved playlists**, which deletes every saved file after a confirmation so saving works again.
 - Uninstalling the app does not delete the library folder. Not yet: favourites, recently watched, watch progress, the TV guide, or importing the Android app's library.
+
+## Player settings
+
+- `PlayerSettings.kt` and `SettingsDialog.kt` bring the Android app's Player settings to Windows. They are kept in `%LOCALAPPDATA%\Amar Iptv\settings.properties`, which holds no addresses or logins.
+- **Picture:** Fit (the whole picture), Fill (crops the edges) or Stretch (may distort), for every video. Fill sets libVLC's crop geometry to the video area's shape; Stretch sets its aspect ratio to it. Both follow the window as it is resized.
+- **Languages:** picking an audio or subtitle track remembers its language (as on Android, a track without a language changes nothing, and choosing Off keeps subtitles off). The next videos start with them through libVLC's `:audio-language` and `:sub-language` media options. Track languages come from `libvlc_media_tracks_get`. **Forget languages** goes back to automatic.
+- **Subtitle look:** Standard (VLC's own look, keeping a stream's own colours) or Custom: size, white or yellow, no background, outline or box, and normal or raised. These are libVLC start-up options (`--sub-text-scale`, `--freetype-*`, `--sub-margin`), so a new look starts a new player, carrying on from the same place in a video that can seek. They apply to text subtitles; picture-based subtitles are drawn as they come.
+- **Sleep timer:** 15 minutes to 2 hours from the player's **Sleep** menu, which shows the minutes left. It keeps counting when the channel changes; when it runs out, the player closes and full screen ends. Closing the player turns it off.
+- Not on Windows: autoplaying the next episode, because the Windows app has no series lists yet.
+- Dialogs and menus are drawn as their own windows (`compose.layers.type=WINDOW`). VLC draws the video in a native window, which covered dialogs drawn inside the app's window over the video area.
 
 ## Playback
 
@@ -34,7 +45,7 @@ Part of the [platforms and TV stores plan](platforms-and-stores.md). The Windows
 - Every libVLC call for a player runs in order on that player's own thread (`VlcPlayer`), so starting or stopping a slow stream no longer holds the window. Only closing the player (leaving the channel list or closing the window) waits for VLC to stop, so the video window outlives the playback that draws into it.
 - Full screen keeps the same player: the library parts are hidden around it, so playback carries on instead of starting again.
 - Like the Android app, a failed channel offers **Try again**; there is no automatic reconnect on either.
-- Not yet: subtitle appearance settings, picture size, remembered languages, a sleep timer, the TV guide, keyboard shortcuts beyond Esc.
+- Not yet: the TV guide, keyboard shortcuts beyond Esc.
 
 ## Build and run
 
@@ -55,15 +66,16 @@ The runtime modules are listed in `desktop/build.gradle.kts`. `jdk.crypto.ec` is
 ## Tests and CI
 
 - `DesktopLibraryTest`: opening a playlist file and a playlist address, group and search filters, and the messages for input that is not a playlist.
-- `DesktopAppTest`: drives the window with Compose's desktop UI test (choose a file, pick a group, search, choose a channel; the player is replaced by a stand-in), full screen hiding the library while keeping the same player, the `http://` notice, the licences dialog, a saved playlist coming back after a restart (from disk, with its file gone), renaming, reading again, removing and switching saved playlists, and clearing a library that cannot be read. Every test keeps its library in a temporary folder. With `-Ddesktop.screenshots=<folder>` it saves `desktop-preview.png` for review.
+- `DesktopAppTest`: drives the window with Compose's desktop UI test (choose a file, pick a group, search, choose a channel; the player is replaced by a stand-in), full screen hiding the library while keeping the same player, the `http://` notice, the licences dialog, a saved playlist coming back after a restart (from disk, with its file gone), renaming, reading again, removing and switching saved playlists, clearing a library that cannot be read, the settings dialog keeping its choices for the next launch, and the sleep timer closing the player. Every test keeps its library and settings in temporary places. With `-Ddesktop.screenshots=<folder>` it saves `desktop-preview.png` for review.
+- `PlayerSettingsTest`: picture modes and the subtitle look as libVLC settings, remembered languages as media options, the Android language-tag rule, choices kept across launches (and strange or unreadable files falling back to the defaults), and the sleep timer's minutes.
 - `SavedPlaylistsTest`: every entry field survives a restart, the same address updates one saved copy and keeps its name, switching and removing move the open playlist, name checks, nothing readable on disk, damaged files and a key sealed for something else are refused (and clearing recovers), and a real DPAPI round trip on Windows.
-- `VlcPlayerTest`: plays the repository's synthetic MP4, HLS (separate audio) and MPEG-TS fixtures over loopback `http://` through libVLC without a window. It also checks pause and resume, seeking in the MP4, switching the HLS audio track and turning its captions on and off, a missing stream that ends without playing, and closing twice. A volume and mute check uses the real sound output. It runs on computers with sound and is skipped, with a reason, on GitHub's Windows runners: they list a device but the volume does not change there. Skipped when VLC is missing, unless `AMAR_REQUIRE_VLC=true`.
-- `PlayerWindowTest` (opt-in, needs a visible desktop and VLC): `./gradlew.bat :desktop:test --tests '*PlayerWindowTest*' -Ddesktop.window=true` opens a real window, plays the HLS fixture, checks that the video area shows the test pattern and that a double-click on the video asks for full screen; with `-Ddesktop.screenshots=<folder>` it saves `desktop-player.png`.
+- `VlcPlayerTest`: plays the repository's synthetic MP4, HLS (separate audio) and MPEG-TS fixtures over loopback `http://` through libVLC without a window. It also checks pause and resume, seeking in the MP4, switching the HLS audio track and turning its captions on and off, a missing stream that ends without playing, and closing twice. It also checks that the HLS tracks carry their languages (English and Arabic), that remembered languages choose Arabic audio and English subtitles by themselves, and that every picture mode and a custom subtitle look are accepted while playing. A volume and mute check uses the real sound output. It runs on computers with sound and is skipped, with a reason, on GitHub's Windows runners: they list a device but the volume does not change there. Skipped when VLC is missing, unless `AMAR_REQUIRE_VLC=true`.
+- `PlayerWindowTest` (opt-in, needs a visible desktop and VLC): `./gradlew.bat :desktop:test --tests '*PlayerWindowTest*' -Ddesktop.window=true` opens a real window, plays the HLS fixture, checks that the video area shows the test pattern and that a double-click on the video asks for full screen. A second check plays with remembered English subtitles in a custom yellow, boxed look and finds yellow text on a dark box in the picture (it fails with the standard look), then switches to Stretch and finds the picture reaching the edge where Fit left a black bar. With `-Ddesktop.screenshots=<folder>` it saves `desktop-player.png`, `desktop-subtitles.png` and `desktop-stretch.png`.
 - On Windows, `:desktop:test` runs the playback tests on the same trimmed VLC that the installer bundles. CI job **Windows preview package** runs them with `AMAR_REQUIRE_VLC=true` (a missing VLC fails instead of skipping), builds the `.msi` and keeps it for 7 days as the `amar-iptv-windows-preview` artifact, with the desktop test reports as `windows-test-reports`.
 
 ## Next steps
 
-1. **Player:** the remaining Android player settings (subtitle appearance, picture size, remembered languages, sleep timer), kept next to the saved library.
-2. **Library:** favourites, recently watched and watch progress on top of the saved playlists.
+1. **Library:** favourites, recently watched and watch progress on top of the saved playlists.
+2. **Player:** keyboard shortcuts and the TV guide.
 3. **Shared screens:** move `core:designsystem` to Compose Multiplatform so the desktop uses the Cinema colours, fonts and both languages from one place, then the library, player and settings screens.
 4. **Distribution:** Microsoft Store (Microsoft signs Store builds) and a GitHub Releases installer, which needs a code-signing certificate to avoid SmartScreen warnings. Check both costs before signing up.

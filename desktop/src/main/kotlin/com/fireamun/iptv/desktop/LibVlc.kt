@@ -5,6 +5,7 @@ import com.sun.jna.Native
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.sun.jna.StringArray
+import com.sun.jna.ptr.PointerByReference
 import java.io.File
 
 /**
@@ -18,9 +19,13 @@ internal interface LibVlc : Library {
     fun libvlc_release(instance: Pointer)
     fun libvlc_media_new_location(instance: Pointer, mrl: String): Pointer?
     fun libvlc_media_release(media: Pointer)
+    fun libvlc_media_add_option(media: Pointer, option: String)
+    fun libvlc_media_tracks_get(media: Pointer, tracks: PointerByReference): Int
+    fun libvlc_media_tracks_release(tracks: Pointer, count: Int)
     fun libvlc_media_player_new(instance: Pointer): Pointer?
     fun libvlc_media_player_release(player: Pointer)
     fun libvlc_media_player_set_media(player: Pointer, media: Pointer?)
+    fun libvlc_media_player_get_media(player: Pointer): Pointer?
     fun libvlc_media_player_set_hwnd(player: Pointer, drawable: Pointer?)
     fun libvlc_media_player_play(player: Pointer): Int
     fun libvlc_media_player_set_pause(player: Pointer, pause: Int)
@@ -32,6 +37,8 @@ internal interface LibVlc : Library {
     fun libvlc_media_player_is_seekable(player: Pointer): Int
     fun libvlc_video_set_mouse_input(player: Pointer, on: Int)
     fun libvlc_video_set_key_input(player: Pointer, on: Int)
+    fun libvlc_video_set_aspect_ratio(player: Pointer, aspect: String?)
+    fun libvlc_video_set_crop_geometry(player: Pointer, geometry: String?)
     fun libvlc_audio_get_volume(player: Pointer): Int
     fun libvlc_audio_set_volume(player: Pointer, volume: Int): Int
     fun libvlc_audio_get_mute(player: Pointer): Int

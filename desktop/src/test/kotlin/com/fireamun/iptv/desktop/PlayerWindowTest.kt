@@ -3,6 +3,7 @@ package com.fireamun.iptv.desktop
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import com.fireamun.iptv.core.data.PlaylistEntry
@@ -65,6 +66,85 @@ class PlayerWindowTest {
                 val deadline = System.currentTimeMillis() + 3_000
                 while (fullScreenAsked.get() == null && System.currentTimeMillis() < deadline) Thread.sleep(50)
                 assertTrue("Double-clicking the video did not ask for full screen", fullScreenAsked.get() == true)
+            } finally {
+                SwingUtilities.invokeAndWait { window.dispose() }
+            }
+        }
+    }
+
+    /**
+     * The kept choices reach the real picture: remembered English subtitles appear by themselves in the custom yellow
+     * look, and Stretch fills the video area to its edges, where Fit leaves black bars beside the 16:9 picture.
+     */
+    @Test fun subtitleLookAndPictureSizeShowInTheWindow() {
+        assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
+        assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
+        served { server ->
+            val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests"), address(server, "/player-tracks/master.m3u8"))
+            val settings = DesktopSettings(file = null).apply {
+                subtitlesChosen(Track(1, "English", "en"))
+                setSubtitleStyle { SubtitleStyle(false, SubtitleSize.EXTRA_LARGE, SubtitleColour.YELLOW, SubtitleBackground.BOX, SubtitlePosition.NORMAL) }
+            }
+            lateinit var window: ComposeWindow
+            SwingUtilities.invokeAndWait {
+                window = ComposeWindow().apply {
+                    title = "Amar Iptv settings check"
+                    setSize(1100, 600)
+                    setLocation(80, 80)
+                    setContent {
+                        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) {
+                            CompositionLocalProvider(LocalPlayerSetup provides PlayerSetup(settings, SleepTimer())) { PlayerPane(entry, Modifier.fillMaxSize()) }
+                        }
+                    }
+                    isVisible = true
+                }
+            }
+            fun capture(name: String): java.awt.image.BufferedImage {
+                var bounds = Rectangle()
+                SwingUtilities.invokeAndWait { window.toFront(); bounds = window.bounds }
+                Thread.sleep(500)
+                return Robot().createScreenCapture(bounds).also { image ->
+                    System.getProperty("desktop.screenshots")?.let { folder -> File(folder).mkdirs(); ImageIO.write(image, "png", File(folder, name)) }
+                }
+            }
+            fun isYellow(rgb: Int) = (rgb shr 16 and 0xff) > 200 && (rgb shr 8 and 0xff) > 170 && (rgb and 0xff) < 120
+            fun isColoured(rgb: Int) = (rgb shr 16 and 0xff).let { r -> val g = rgb shr 8 and 0xff; val b = rgb and 0xff; maxOf(r, g, b) - minOf(r, g, b) > 60 }
+            try {
+                // The test pattern has a yellow bar of its own, so only columns that are neither yellow nor black higher
+                // up count. There, the subtitle band must show yellow text on the dark box. The captions run for the
+                // whole fixture; give them time to start.
+                fun isDark(rgb: Int) = maxOf(rgb shr 16 and 0xff, rgb shr 8 and 0xff, rgb and 0xff) < 70
+                var yellow = 0
+                var dark = 0
+                val deadline = System.currentTimeMillis() + 15_000
+                var image = capture("desktop-subtitles.png")
+                while (System.currentTimeMillis() < deadline) {
+                    image = capture("desktop-subtitles.png")
+                    yellow = 0; dark = 0
+                    for (x in 0 until image.width step 2) {
+                        val above = image.getRGB(x, image.height * 35 / 100)
+                        if (isYellow(above) || isDark(above) || !isColoured(above)) continue
+                        for (y in image.height * 65 / 100 until image.height * 85 / 100 step 2) {
+                            val rgb = image.getRGB(x, y)
+                            if (isYellow(rgb)) yellow++ else if (isDark(rgb)) dark++
+                        }
+                    }
+                    if (yellow > 100 && dark > 300) break
+                    Thread.sleep(1_000)
+                }
+                assertTrue("No yellow subtitles on a dark box ($yellow yellow, $dark dark samples)", yellow > 100 && dark > 300)
+
+                // Fit: the left tenth of the video area is the black bar beside the 16:9 picture.
+                fun edgeColour(image: java.awt.image.BufferedImage): Int {
+                    var coloured = 0
+                    for (y in image.height / 6 until image.height / 2 step 4) for (x in 8 until image.width / 10 step 4) if (isColoured(image.getRGB(x, y))) coloured++
+                    return coloured
+                }
+                val fit = edgeColour(image)
+                SwingUtilities.invokeAndWait { settings.setPicture(PictureMode.STRETCH) }
+                Thread.sleep(2_000)
+                val stretched = edgeColour(capture("desktop-stretch.png"))
+                assertTrue("Stretch did not fill the edge (fit $fit, stretch $stretched)", stretched > fit + 50)
             } finally {
                 SwingUtilities.invokeAndWait { window.dispose() }
             }
