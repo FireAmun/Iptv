@@ -74,6 +74,33 @@ class VlcPlayerTest {
         await("subtitles off") { player.snapshot().subtitleTrack == -1 }
     }
 
+    /** Tracks carry the stream's languages, which is what the player remembers. */
+    @Test fun tracksCarryTheirLanguages() = playing("/player-tracks/master.m3u8") { player ->
+        await("audio languages", detail = { "${player.snapshot().audioTracks}" }) {
+            player.snapshot().audioTracks.mapNotNull { it.language }.toSet().containsAll(setOf("en", "ar"))
+        }
+        await("subtitle language", detail = { "${player.snapshot().subtitleTracks}" }) { player.snapshot().subtitleTracks.any { it.language == "en" } }
+    }
+
+    /** Remembered languages go in as media options: Arabic audio and English subtitles are chosen by themselves. */
+    @Test fun rememberedLanguagesAreChosenWhenAStreamStarts() = playing("/player-tracks/master.m3u8",
+        media = PlayerChoices(audioLanguage = "ar", subtitleLanguage = "en").mediaOptions()) { player ->
+        await("Arabic audio", detail = { "${player.snapshot().let { s -> s.audioTracks to s.audioTrack }}" }) {
+            player.snapshot().let { s -> s.audioTracks.firstOrNull { it.id == s.audioTrack }?.language == "ar" }
+        }
+        await("English subtitles", detail = { "${player.snapshot().let { s -> s.subtitleTracks to s.subtitleTrack }}" }) {
+            player.snapshot().let { s -> s.subtitleTracks.firstOrNull { it.id == s.subtitleTrack }?.language == "en" }
+        }
+    }
+
+    /** Every picture mode and a custom subtitle look are accepted while a video plays. */
+    @Test fun picturesAndSubtitleLooksAreAccepted() = playing("/player-tracks/master.m3u8", "--vout=dummy", "--aout=dummy", "--avcodec-hw=none",
+        *SubtitleStyle(false, SubtitleSize.LARGE, SubtitleColour.YELLOW, SubtitleBackground.BOX, SubtitlePosition.RAISED).vlcOptions().toTypedArray()) { player ->
+        for (mode in PictureMode.entries) player.setPicture(mode, 1280, 540)
+        val at = player.snapshot().timeMs
+        await("still playing", detail = { "state ${player.snapshot().state}" }) { player.snapshot().let { it.state == PlaybackState.PLAYING && it.timeMs > at } }
+    }
+
     /** VLC 3 reports a 404 as ENDED rather than FAILED; the app treats "ended before playing" as a failure. */
     @Test fun aMissingStreamEndsWithoutPlaying() = served { server ->
         val player = headless()
@@ -109,11 +136,11 @@ class VlcPlayerTest {
     private fun playsFrom(path: String) = playing(path) { }
 
     /** Plays [path] until it has run for a second, then hands the player to [block]; closes it afterwards. */
-    private fun playing(path: String, vararg options: String, block: suspend (VlcPlayer) -> Unit) = served { server ->
+    private fun playing(path: String, vararg options: String, media: List<String> = emptyList(), block: suspend (VlcPlayer) -> Unit) = served { server ->
         val player = if (options.isEmpty()) headless() else VlcPlayer.create(*options)!!
         try {
             runBlocking {
-                assertTrue(player.play(address(server, path)))
+                assertTrue(player.play(address(server, path), media))
                 await("playing $path", detail = { "state ${player.snapshot().state}" }) { player.snapshot().let { it.state == PlaybackState.PLAYING && it.timeMs >= 1000 } }
                 block(player)
             }

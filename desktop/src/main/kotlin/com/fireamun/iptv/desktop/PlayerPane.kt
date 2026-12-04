@@ -18,6 +18,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.awt.Canvas
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.util.Locale
@@ -38,7 +40,11 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         PlayerMessage(modifier, "${entry.channel.title.orEmpty()} cannot be played here yet.")
         return
     }
+    val setup = LocalPlayerSetup.current
+    val choices = setup.settings.choices
     val toggleFullScreen by rememberUpdatedState { onFullScreen(!fullScreen) }
+    // The video area's size in pixels, for Fill and Stretch.
+    var area by remember { mutableStateOf(0 to 0) }
     // The video goes into a heavyweight AWT canvas; libVLC draws into its native window. The canvas never takes
     // keyboard focus, so keys (Esc to leave full screen) stay with the app's window.
     val canvas = remember {
@@ -48,9 +54,14 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
             addMouseListener(object : MouseAdapter() {
                 override fun mouseClicked(event: MouseEvent) { if (event.clickCount == 2) toggleFullScreen() }
             })
+            addComponentListener(object : ComponentAdapter() {
+                override fun componentResized(event: ComponentEvent) { area = width to height }
+            })
         }
     }
-    val player = remember { VlcPlayer.create() }
+    // The subtitle look is set when libVLC starts, so a new look starts a new player (and carries on from the same place).
+    val look = choices.subtitleStyle.vlcOptions()
+    val player = remember(look) { VlcPlayer.create(*look.toTypedArray()) }
     if (player == null) {
         PlayerMessage(modifier, "VLC could not start.")
         return
@@ -60,20 +71,34 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     var attempt by remember(address) { mutableStateOf(0) }
     var outcome by remember(address) { mutableStateOf(PlaybackOutcome.LOADING) }
     var snapshot by remember(address) { mutableStateOf(PlayerSnapshot.Closed) }
-    LaunchedEffect(address, attempt) {
+    // Where a seekable video was, so a new player (after a new subtitle look) carries on from there.
+    var resumeAt by remember(address) { mutableStateOf(0L) }
+    LaunchedEffect(address, attempt, player) {
         outcome = PlaybackOutcome.LOADING
         while (!canvas.isDisplayable) delay(20)
         player.attach(Native.getComponentPointer(canvas))
-        if (!player.play(address)) { outcome = PlaybackOutcome.FAILED; return@LaunchedEffect }
+        if (!player.play(address, setup.settings.choices.mediaOptions())) { outcome = PlaybackOutcome.FAILED; return@LaunchedEffect }
         var played = false
+        var resumed = resumeAt <= 0
+        var subtitlesChecked = false
         while (isActive) {
             val now = player.snapshot()
-            if (now.state == PlaybackState.PLAYING) played = true
+            if (now.state == PlaybackState.PLAYING) {
+                played = true
+                if (!resumed && now.seekable) { player.seek(resumeAt); resumed = true }
+                // Subtitles chosen "off" stay off, even when a stream marks a track as its default.
+                if (!subtitlesChecked && now.subtitleTracks.isNotEmpty()) {
+                    subtitlesChecked = true
+                    if (setup.settings.choices.subtitlesOff && now.subtitleTrack >= 0) player.selectSubtitles(-1)
+                }
+                if (now.seekable && now.timeMs > 0) resumeAt = now.timeMs
+            }
             snapshot = now
             outcome = PlaybackOutcome.of(now.state, played)
             delay(250)
         }
     }
+    LaunchedEffect(player, choices.picture, area) { player.setPicture(choices.picture, area.first, area.second) }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
@@ -86,15 +111,23 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
                 Button(onClick = { attempt++ }, Modifier.testTag("player_retry")) { Text("Try again") }
             }
         }
+        // The seek bar has its own row, so the buttons never squeeze it.
+        SeekBar(snapshot, Modifier.fillMaxWidth()) { target -> scope.launch { player.seek(target) } }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val playing = outcome == PlaybackOutcome.PLAYING
             OutlinedButton(onClick = { scope.launch { player.setPaused(playing) } }, Modifier.testTag("player_pause"),
                 enabled = playing || outcome == PlaybackOutcome.PAUSED) {
                 Text(if (outcome == PlaybackOutcome.PAUSED) "Play" else "Pause")
             }
-            SeekBar(snapshot, Modifier.weight(1f)) { target -> scope.launch { player.seek(target) } }
-            TrackMenu("Audio", "player_audio", snapshot.audioTracks, snapshot.audioTrack, minimum = 3) { id -> scope.launch { player.selectAudio(id) } }
-            TrackMenu("Subtitles", "player_subtitles", snapshot.subtitleTracks, snapshot.subtitleTrack, minimum = 2) { id -> scope.launch { player.selectSubtitles(id) } }
+            Spacer(Modifier.weight(1f))
+            // A picked track's language is remembered for the next videos, as on Android.
+            TrackMenu("Audio", "player_audio", snapshot.audioTracks, snapshot.audioTrack, minimum = 3) { track ->
+                setup.settings.audioChosen(track); scope.launch { player.selectAudio(track.id) }
+            }
+            TrackMenu("Subtitles", "player_subtitles", snapshot.subtitleTracks, snapshot.subtitleTrack, minimum = 2) { track ->
+                setup.settings.subtitlesChosen(track); scope.launch { player.selectSubtitles(track.id) }
+            }
+            SleepMenu(setup.sleep)
             TextButton(onClick = { scope.launch { player.setMuted(!snapshot.muted) } }, Modifier.testTag("player_mute")) {
                 Text(if (snapshot.muted) "Unmute" else "Mute")
             }
@@ -118,10 +151,10 @@ private fun SeekBar(snapshot: PlayerSnapshot, modifier: Modifier, onSeek: (Long)
             // While dragging, the slider follows the hand; the position is applied on release.
             var dragging by remember { mutableStateOf<Float?>(null) }
             val position = dragging ?: snapshot.timeMs.coerceIn(0, snapshot.lengthMs).toFloat()
-            Text(clock(position.toLong()), color = Sand)
+            Text(clock(position.toLong()), color = Sand, maxLines = 1, softWrap = false)
             Slider(position, { dragging = it }, Modifier.weight(1f).testTag("player_seek"), valueRange = 0f..snapshot.lengthMs.toFloat(),
                 onValueChangeFinished = { dragging?.let { onSeek(it.toLong()) }; dragging = null })
-            Text(clock(snapshot.lengthMs), color = Sand)
+            Text(clock(snapshot.lengthMs), color = Sand, maxLines = 1, softWrap = false)
         } else if (snapshot.state == PlaybackState.PLAYING || snapshot.state == PlaybackState.PAUSED) {
             Text("Live", Modifier.testTag("player_live"), color = Sand)
         }
@@ -133,7 +166,7 @@ private fun SeekBar(snapshot: PlayerSnapshot, modifier: Modifier, onSeek: (Long)
  * a real choice: [minimum] entries counting "Disable" (two audio tracks, or one subtitle track).
  */
 @Composable
-private fun TrackMenu(label: String, tag: String, tracks: List<Track>, current: Int, minimum: Int, onSelect: (Int) -> Unit) {
+private fun TrackMenu(label: String, tag: String, tracks: List<Track>, current: Int, minimum: Int, onSelect: (Track) -> Unit) {
     if (tracks.size < minimum) return
     var open by remember { mutableStateOf(false) }
     Box {
@@ -142,10 +175,30 @@ private fun TrackMenu(label: String, tag: String, tracks: List<Track>, current: 
             tracks.forEach { track ->
                 DropdownMenuItem(
                     text = { Text(trackName(track), fontWeight = if (track.id == current) FontWeight.SemiBold else FontWeight.Normal, color = if (track.id == current) Saffron else Cream) },
-                    onClick = { open = false; onSelect(track.id) },
+                    onClick = { open = false; onSelect(track) },
                     modifier = Modifier.testTag("${tag}_option"),
                 )
             }
+        }
+    }
+}
+
+/** Stops playback after 15 minutes to 2 hours; shows the minutes left while it runs. */
+@Composable
+private fun SleepMenu(sleep: SleepTimer) {
+    var open by remember { mutableStateOf(false) }
+    // Redrawn every few seconds so the minutes left stay current.
+    var tick by remember { mutableStateOf(0) }
+    LaunchedEffect(sleep.endsAt) { while (sleep.endsAt != null) { delay(5_000); tick++ } }
+    val left = remember(sleep.endsAt, tick) { sleep.minutesLeft() }
+    Box {
+        TextButton(onClick = { open = true }, Modifier.testTag("player_sleep")) { Text(if (left == null) "Sleep" else "Sleep · $left min") }
+        DropdownMenu(open, { open = false }) {
+            SleepTimer.CHOICES.forEach { minutes ->
+                DropdownMenuItem(text = { Text(if (minutes < 60 || minutes % 60 != 0) "$minutes minutes" else "${minutes / 60} hour${if (minutes > 60) "s" else ""}") },
+                    onClick = { open = false; sleep.start(minutes) }, modifier = Modifier.testTag("player_sleep_$minutes"))
+            }
+            if (left != null) DropdownMenuItem(text = { Text("Turn off") }, onClick = { open = false; sleep.cancel() }, modifier = Modifier.testTag("player_sleep_off"))
         }
     }
 }

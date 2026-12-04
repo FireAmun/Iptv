@@ -16,6 +16,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.runtime.key
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
@@ -42,7 +45,7 @@ class DesktopAppTest {
     @Test fun choosingAFileListsItsChannels() = runDesktopComposeUiTest(width = 1100, height = 720) {
         val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFF5CB5C))) { DesktopApp(saved = remember { library() }, openFile = { file.path }, player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) }) }
+            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFF5CB5C))) { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { file.path }, player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) }) }
         }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
@@ -67,7 +70,7 @@ class DesktopAppTest {
     }
 
     @Test fun typedTextThatIsNotAPlaylistShowsAMessage() = runDesktopComposeUiTest(width = 1100, height = 720) {
-        setContent { MaterialTheme { DesktopApp(saved = remember { library() }, openFile = { null }) } }
+        setContent { MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null }) } }
         onNodeWithTag("address").performTextInput("not a playlist")
         onNodeWithTag("open").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
@@ -82,7 +85,7 @@ class DesktopAppTest {
         setContent {
             var full by remember { mutableStateOf(false) }
             MaterialTheme {
-                DesktopApp(saved = remember { library() }, openFile = { file.path }, fullScreen = full, onFullScreen = { full = it }, player = { entry, modifier, isFull, setFull ->
+                DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { file.path }, fullScreen = full, onFullScreen = { full = it }, player = { entry, modifier, isFull, setFull ->
                     val id = remember { ++created }
                     Button(onClick = { setFull(!isFull) }, modifier.testTag("player")) { Text("Player $id ${entry.channel.title}") }
                 })
@@ -105,7 +108,7 @@ class DesktopAppTest {
     }
 
     @Test fun anHttpAddressShowsTheNotice() = runDesktopComposeUiTest(width = 1100, height = 720) {
-        setContent { MaterialTheme { DesktopApp(saved = remember { library() }, openFile = { null }) } }
+        setContent { MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null }) } }
         onAllNodesWithTag("http_notice").assertCountEquals(0)
         onNodeWithTag("address").performTextInput("https://example.invalid/list.m3u")
         waitForIdle()
@@ -117,7 +120,7 @@ class DesktopAppTest {
     }
 
     @Test fun licencesListTheBundledParts() = runDesktopComposeUiTest(width = 1100, height = 720) {
-        setContent { MaterialTheme { DesktopApp(saved = remember { library() }, openFile = { null }) } }
+        setContent { MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null }) } }
         onNodeWithTag("licences").performClick()
         waitForIdle()
         onNodeWithText("VLC media player 3.0.24 (libVLC and plugins)", substring = true).assertExists()
@@ -134,7 +137,7 @@ class DesktopAppTest {
         val file = temporary.newFile("Family.m3u").apply { writeText(playlist) }
         var launch by mutableStateOf(0)
         setContent {
-            MaterialTheme { key(launch) { DesktopApp(saved = remember { library(folder) }, openFile = { file.path }, player = { _, _, _, _ -> }) } }
+            MaterialTheme { key(launch) { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library(folder) }, openFile = { file.path }, player = { _, _, _, _ -> }) } }
         }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
@@ -179,7 +182,7 @@ class DesktopAppTest {
         val first = temporary.newFile("First.m3u").apply { writeText(playlist) }
         val second = temporary.newFile("Second.m3u").apply { writeText("#EXTM3U\n#EXTINF:-1 group-title=\"Kids\",Cartoons\nhttps://example.invalid/kids\n") }
         var next = first
-        setContent { MaterialTheme { DesktopApp(saved = remember { library() }, openFile = { next.path }, player = { _, _, _, _ -> }) } }
+        setContent { MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { next.path }, player = { _, _, _, _ -> }) } }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
         next = second
@@ -197,7 +200,7 @@ class DesktopAppTest {
         val folder = File(temporary.root, "damaged").apply { mkdirs() }
         File(folder, "library.bin").writeBytes(byteArrayOf(1, 2, 3))
         val file = temporary.newFile("Family.m3u").apply { writeText(playlist) }
-        setContent { MaterialTheme { DesktopApp(saved = remember { library(folder) }, openFile = { file.path }, player = { _, _, _, _ -> }) } }
+        setContent { MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library(folder) }, openFile = { file.path }, player = { _, _, _, _ -> }) } }
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("error").assertTextEquals("Saved playlists could not be read or written on this computer.")
 
@@ -216,7 +219,7 @@ class DesktopAppTest {
         val folder = File(temporary.root, "one-damaged")
         val saved = runBlocking { library(folder).save(PlaylistOrigin.LocalFile(temporary.newFile("Old.m3u").path), emptyList()) }
         File(folder, "playlist-${saved.playlist.id}.bin").writeBytes(byteArrayOf(1, 2, 3))
-        setContent { MaterialTheme { DesktopApp(saved = remember { library(folder) }, openFile = { null }, player = { _, _, _, _ -> }) } }
+        setContent { MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library(folder) }, openFile = { null }, player = { _, _, _, _ -> }) } }
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("error").assertTextEquals("Saved playlists could not be read or written on this computer.")
         onAllNodesWithTag("library_reset").assertCountEquals(0)
@@ -225,5 +228,69 @@ class DesktopAppTest {
         onNodeWithTag("remove_confirm").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("saved_playlist").fetchSemanticsNodes().isEmpty() }
         onAllNodesWithTag("error").assertCountEquals(0)
+    }
+
+    /** Settings change the kept choices at once and keep them for the next launch. */
+    @Test fun playerSettingsAreKept() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        val file = File(temporary.root, "settings.properties")
+        val seeded = DesktopSettings(file).apply { audioChosen(Track(1, "Arabic", "ar")); subtitlesChosen(Track(-1, "Disable")) }
+        assertEquals("ar", seeded.choices.audioLanguage)
+        var launch by mutableStateOf(0)
+        setContent { MaterialTheme { key(launch) { DesktopApp(settings = remember { DesktopSettings(file) }, saved = remember { library() }, openFile = { null }) } } }
+        onNodeWithTag("settings").performClick()
+        onNodeWithTag("settings_audio_language").assertTextEquals("Audio: Arabic")
+        onNodeWithTag("settings_subtitle_language").assertTextEquals("Subtitles: Off")
+        onNodeWithTag("settings_picture_fill").performClick()
+        onNodeWithTag("subtitle_style_custom").performScrollTo().performClick()
+        onNodeWithTag("subtitle_colour_yellow").performScrollTo().performClick()
+        onNodeWithTag("subtitle_background_box").performScrollTo().performClick()
+        onNodeWithTag("subtitle_preview").assertExists()
+        onNodeWithTag("settings_forget_languages").performScrollTo().performClick()
+        onNodeWithTag("settings_audio_language").assertTextEquals("Audio: Automatic")
+        onNodeWithTag("settings_forget_languages").assertIsNotEnabled()
+        onNodeWithTag("settings_close").performClick()
+        waitForIdle()
+        onAllNodesWithTag("player_settings").assertCountEquals(0)
+
+        val kept = DesktopSettings(file).choices
+        assertEquals(PlayerChoices(PictureMode.FILL, subtitleStyle = SubtitleStyle(standard = false, colour = SubtitleColour.YELLOW, background = SubtitleBackground.BOX)), kept)
+        launch++
+        waitForIdle()
+        onNodeWithTag("settings").performClick()
+        onNodeWithTag("settings_picture_fill").assertIsSelected()
+        onNodeWithTag("subtitle_colour_yellow").performScrollTo().assertIsSelected()
+    }
+
+    /** When the sleep timer runs out, the player closes and full screen ends; changing channel keeps it counting. */
+    @Test fun theSleepTimerClosesThePlayer() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
+        val sleep = SleepTimer()
+        var full by mutableStateOf(false)
+        setContent {
+            MaterialTheme {
+                DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, sleep = sleep, openFile = { file.path },
+                    fullScreen = full, onFullScreen = { full = it },
+                    player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
+            }
+        }
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
+        onNodeWithText("Sport Live").performClick()
+        sleep.start(30)
+        onNodeWithText("World News").performClick()
+        waitForIdle()
+        assertNotNull("changing channel keeps the timer", sleep.endsAt)
+        full = true
+        sleep.startMillis(300)
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("player").fetchSemanticsNodes().isEmpty() }
+        assertNull(sleep.endsAt)
+        assertEquals(false, full)
+        onAllNodesWithTag("channel").assertCountEquals(3)
+
+        // Closing the player some other way (opening another playlist) turns the timer off.
+        onNodeWithText("Sport Live").performClick()
+        sleep.start(30)
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 5_000) { sleep.endsAt == null }
     }
 }

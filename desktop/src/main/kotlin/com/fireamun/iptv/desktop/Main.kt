@@ -28,6 +28,7 @@ import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.SourceKind
 import com.fireamun.iptv.core.model.normalizeSourceName
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.awt.FileDialog
 import java.awt.Frame
@@ -40,7 +41,14 @@ internal val Cream = Color(0xFFF2ECDD)
 internal val Saffron = Color(0xFFF5CB5C)
 internal val Sand = Color(0xFFE3D5BB)
 
-fun main() = application {
+fun main() {
+    // Dialogs and menus as their own windows: VLC draws the video in a native window, which would cover anything
+    // Compose draws inside the app's window over the video area.
+    System.setProperty("compose.layers.type", "WINDOW")
+    app()
+}
+
+private fun app() = application {
     val state = rememberWindowState(width = 1100.dp, height = 720.dp)
     // Full screen remembers where the window was, to go back to it.
     var before by remember { mutableStateOf(WindowPlacement.Floating) }
@@ -67,6 +75,8 @@ fun main() = application {
 fun DesktopApp(
     library: DesktopLibrary = remember { DesktopLibrary() },
     saved: SavedPlaylists = remember { SavedPlaylists() },
+    settings: DesktopSettings = remember { DesktopSettings() },
+    sleep: SleepTimer = remember { SleepTimer() },
     openFile: () -> String?,
     fullScreen: Boolean = false,
     onFullScreen: (Boolean) -> Unit = {},
@@ -89,6 +99,7 @@ fun DesktopApp(
     // The saved library could not be read or written; the user may clear it and start again.
     var libraryBroken by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
     val groups = remember(entries) { DesktopLibrary.groups(entries) }
     val shown = remember(entries, group, query) { DesktopLibrary.browse(entries, group, query) }
 
@@ -149,6 +160,18 @@ fun DesktopApp(
         }
     }
 
+    // When the sleep timer runs out, playback stops and full screen ends, as on Android.
+    LaunchedEffect(sleep.endsAt) {
+        val left = sleep.remainingMillis() ?: return@LaunchedEffect
+        delay(left)
+        sleep.cancel()
+        selected = null
+        onFullScreen(false)
+    }
+    // Closing the player turns the timer off; changing channel keeps it counting.
+    val playing = selected != null
+    LaunchedEffect(playing) { if (!playing) sleep.cancel() }
+
     // Full screen hides everything but the player. Each hidden part sits in its own `if`, so the player keeps its
     // place in the composition and carries on playing instead of starting again.
     val full = fullScreen && selected != null
@@ -157,6 +180,7 @@ fun DesktopApp(
             if (!full) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Amar Iptv", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium, color = Saffron, fontWeight = FontWeight.SemiBold)
+                    TextButton(onClick = { settingsOpen = true }, Modifier.testTag("settings")) { Text("Settings") }
                     TextButton(onClick = { licences = true }, Modifier.testTag("licences")) { Text("About and licences") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -193,7 +217,11 @@ fun DesktopApp(
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        selected?.let { player(it, Modifier.fillMaxWidth().weight(if (full) 1f else 0.6f), full, onFullScreen) }
+                        selected?.let { entry ->
+                            CompositionLocalProvider(LocalPlayerSetup provides remember(settings, sleep) { PlayerSetup(settings, sleep) }) {
+                                player(entry, Modifier.fillMaxWidth().weight(if (full) 1f else 0.6f), full, onFullScreen)
+                            }
+                        }
                         if (!full) LazyColumn(Modifier.fillMaxWidth().weight(0.4f)) {
                             items(shown) { entry ->
                                 Text(entry.channel.title.orEmpty(), Modifier.fillMaxWidth().testTag("channel").clickable { selected = entry }.padding(vertical = 10.dp, horizontal = 8.dp),
@@ -206,6 +234,7 @@ fun DesktopApp(
         }
     }
     if (licences) LicencesDialog { licences = false }
+    if (settingsOpen) SettingsDialog(settings) { settingsOpen = false }
     renaming?.let { playlist ->
         RenameDialog(playlist, onDismiss = { renaming = null }) { name ->
             renaming = null
