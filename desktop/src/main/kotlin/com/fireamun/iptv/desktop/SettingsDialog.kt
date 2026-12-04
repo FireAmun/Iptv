@@ -24,8 +24,9 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 
 /**
- * The Android app's Player settings for Windows: picture size for every video, the languages the player remembers
- * and how subtitles look. Changes apply at once and are kept for the next launch.
+ * The Android app's Player settings for Windows: picture size for every video, the languages the player remembers,
+ * how subtitles look and whether the next episode starts by itself. Changes apply at once and are kept for the next
+ * launch.
  */
 @Composable
 fun SettingsDialog(settings: DesktopSettings, onClose: () -> Unit) {
@@ -56,6 +57,11 @@ fun SettingsDialog(settings: DesktopSettings, onClose: () -> Unit) {
                 }
 
                 SubtitleStyleSettings(choices.subtitleStyle, settings::setSubtitleStyle)
+
+                Heading("Next episode")
+                OptionRow("Play it automatically", "When an episode ends, the next one in its series starts after 10 seconds.",
+                    choices.autoplayNext, "settings_autoplay_on") { settings.setAutoplayNext(true) }
+                OptionRow("Stop at the end", null, !choices.autoplayNext, "settings_autoplay_off") { settings.setAutoplayNext(false) }
             }
         },
         confirmButton = { Button(onClick = onClose, Modifier.testTag("settings_close")) { Text("Done") } },

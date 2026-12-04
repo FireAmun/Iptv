@@ -62,12 +62,19 @@ class PlayerSettingsTest {
 
         settings.forgetLanguages()
         assertFalse(DesktopSettings(file).choices.remembersLanguages)
+
+        // The next episode plays by itself unless turned off, as on Android.
+        assertTrue(DesktopSettings(file).choices.autoplayNext)
+        settings.setAutoplayNext(false)
+        assertFalse(DesktopSettings(file).choices.autoplayNext)
+        settings.setAutoplayNext(true)
+        assertTrue(DesktopSettings(file).choices.autoplayNext)
         assertEquals(listOf("settings.properties"), file.parentFile.list()!!.toList())
     }
 
     @Test fun unreadableOrStrangeValuesFallBackToTheDefaults() {
         val file = temporary.newFile("settings.properties")
-        file.writeText("picture=HUGE\naudio_language=\\u0000\nsubtitle_style_size=GIANT\nsubtitle_style_standard=false\n")
+        file.writeText("picture=HUGE\naudio_language=\\u0000\nsubtitle_style_size=GIANT\nsubtitle_style_standard=false\nautoplay_next=maybe\n")
         assertEquals(PlayerChoices(subtitleStyle = SubtitleStyle(standard = false)), DesktopSettings(file).choices)
         file.writeText("\\uZZZZ")
         assertEquals(PlayerChoices(), DesktopSettings(file).choices)

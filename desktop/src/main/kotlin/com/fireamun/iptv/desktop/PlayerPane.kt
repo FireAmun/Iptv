@@ -27,15 +27,20 @@ import java.util.Locale
 /**
  * Where the player starts the entry it is given, and where it tells the window how far playback got: every few
  * seconds while a video that can seek plays, when it pauses, when it ends and when the player closes. Streams that
- * cannot seek or have no length (live channels) are never reported.
+ * cannot seek or have no length (live channels) are never reported. [onEnded] runs once when a video that played
+ * reaches its end, whatever kind it is.
  */
-class PlaybackHooks(val startAtMs: Long = 0, val onProgress: (positionMs: Long, lengthMs: Long, ended: Boolean) -> Unit = { _, _, _ -> })
+class PlaybackHooks(
+    val startAtMs: Long = 0,
+    val onEnded: () -> Unit = {},
+    val onProgress: (positionMs: Long, lengthMs: Long, ended: Boolean) -> Unit = { _, _, _ -> },
+)
 
 /** Without a window's own (a player on its own, in a test), playback starts at the beginning and reports nowhere. */
 val LocalPlayback = compositionLocalOf { PlaybackHooks() }
 
 /** Where playback was last seen, for the report when the player closes. */
-private class LastSeen { var positionMs = -1L; var lengthMs = 0L; var ended = false }
+private class LastSeen { var positionMs = -1L; var lengthMs = 0L; var ended = false; var finished = false }
 
 /**
  * Plays [entry] with libVLC in a native video area, with its title, state, Pause/Play, seeking (when the stream
@@ -93,6 +98,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     val seen = remember(address, hooks) { LastSeen() }
     LaunchedEffect(address, hooks, attempt, player) {
         val report = hooks.onProgress
+        val finish = hooks.onEnded
         outcome = PlaybackOutcome.LOADING
         while (!canvas.isDisplayable) delay(20)
         player.attach(Native.getComponentPointer(canvas))
@@ -126,6 +132,8 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
                     }
                 }
             }
+            // libVLC also reports a stream that never opened as ended; only one that played has finished.
+            if (played && now.state == PlaybackState.ENDED && !seen.finished) { seen.finished = true; finish() }
             lastState = now.state
             if (now.state == PlaybackState.PLAYING) {
                 played = true

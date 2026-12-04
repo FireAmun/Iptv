@@ -19,6 +19,7 @@ import org.junit.Rule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
@@ -426,22 +427,7 @@ class DesktopAppTest {
 
     /** A series from a server playlist opens its episodes by season; an episode continues where it stopped. */
     @Test fun seriesOpenTheirEpisodes() = runDesktopComposeUiTest(width = 1100, height = 900) {
-        mockwebserver3.MockWebServer().use { server ->
-            server.dispatcher = object : mockwebserver3.Dispatcher() {
-                override fun dispatch(request: mockwebserver3.RecordedRequest): mockwebserver3.MockResponse {
-                    if (request.url.encodedPath.endsWith("get.php")) return mockwebserver3.MockResponse(code = 404)
-                    return mockwebserver3.MockResponse(body = when (request.url.queryParameter("action")) {
-                        null -> """{"user_info":{"auth":"1","status":"Active","exp_date":null,"allowed_output_formats":["m3u8","ts"]}}"""
-                        "get_live_categories" -> """[{"category_id":"1","category_name":"Live group"}]"""
-                        "get_live_streams" -> """[{"stream_id":10,"name":"Live fixture","category_id":"1"}]"""
-                        "get_series_categories" -> """[{"category_id":"3","category_name":"Series group"}]"""
-                        "get_series" -> """[{"series_id":30,"name":"Series fixture","category_id":"3"}]"""
-                        "get_series_info" -> """{"episodes":{"1":[{"id":"31","title":"Pilot","season":1,"episode_num":1,"container_extension":"mp4"},{"id":"32","title":"Second","season":1,"episode_num":2,"container_extension":"mp4"}],"2":[{"id":"41","title":"Return","season":2,"episode_num":1,"container_extension":"mp4"}]}}"""
-                        else -> "[]"
-                    })
-                }
-            }
-            server.start()
+        seriesServer().use { server ->
             var hooks: PlaybackHooks? = null
             setContent {
                 MaterialTheme {
@@ -478,6 +464,114 @@ class DesktopAppTest {
             onNodeWithTag("player").assertTextEquals("Now playing Second from 65000")
             onNodeWithText("S1 E2 · Second").performClick()
             onNodeWithTag("resume_continue").assertExists()
+        }
+    }
+
+    /**
+     * A server playlist that falls back to its login (get.php answers 404) with one live channel and one series:
+     * Pilot (S1 E1), Second (S1 E2) and Return (S2 E1).
+     */
+    private fun seriesServer() = mockwebserver3.MockWebServer().apply {
+        dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): mockwebserver3.MockResponse {
+                if (request.url.encodedPath.endsWith("get.php")) return mockwebserver3.MockResponse(code = 404)
+                return mockwebserver3.MockResponse(body = when (request.url.queryParameter("action")) {
+                    null -> """{"user_info":{"auth":"1","status":"Active","exp_date":null,"allowed_output_formats":["m3u8","ts"]}}"""
+                    "get_live_categories" -> """[{"category_id":"1","category_name":"Live group"}]"""
+                    "get_live_streams" -> """[{"stream_id":10,"name":"Live fixture","category_id":"1"}]"""
+                    "get_series_categories" -> """[{"category_id":"3","category_name":"Series group"}]"""
+                    "get_series" -> """[{"series_id":30,"name":"Series fixture","category_id":"3"}]"""
+                    "get_series_info" -> """{"episodes":{"1":[{"id":"31","title":"Pilot","season":1,"episode_num":1,"container_extension":"mp4"},{"id":"32","title":"Second","season":1,"episode_num":2,"container_extension":"mp4"}],"2":[{"id":"41","title":"Return","season":2,"episode_num":1,"container_extension":"mp4"}]}}"""
+                    else -> "[]"
+                })
+            }
+        }
+        start()
+    }
+
+    /**
+     * When an episode ends, the next one in its series starts after ten seconds, from where it stopped; Play now starts
+     * it at once, Cancel stays, and turning autoplay off in Settings stops at the end.
+     */
+    @Test fun theNextEpisodeStartsAfterACountdown() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        seriesServer().use { server ->
+            val settings = DesktopSettings(file = null)
+            var hooks: PlaybackHooks? = null
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = settings, saved = remember { library() }, openFile = { null },
+                        player = { entry, modifier, _, _ ->
+                            val current = LocalPlayback.current
+                            hooks = current
+                            Text("Now playing ${entry.channel.title} from ${current.startAtMs}", modifier.testTag("player"))
+                        })
+                }
+            }
+            onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
+            onNodeWithTag("open").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+            onNodeWithText("Series fixture").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episode").fetchSemanticsNodes().size == 2 }
+
+            // Return was watched part way; Second ends and Return follows it, from where it stopped.
+            onNodeWithTag("season_2").performClick()
+            onNodeWithText("S2 E1 · Return").performClick()
+            runOnIdle { hooks!!.onProgress(30_000, 1_200_000, false) }
+            onNodeWithTag("season_1").performClick()
+            onNodeWithText("S1 E2 · Second").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Second from 0")
+            mainClock.autoAdvance = false
+            runOnIdle { hooks!!.onEnded() }
+            mainClock.advanceTimeByFrame()
+            onNodeWithTag("up_next_title").assertTextEquals("S2 E1 · Return")
+            onNodeWithTag("up_next_countdown").assertTextEquals("Next episode in 10 s")
+            mainClock.advanceTimeBy(3_000)
+            onNodeWithTag("up_next_countdown").assertTextEquals("Next episode in 7 s")
+            mainClock.advanceTimeBy(7_500)
+            onNodeWithTag("player").assertTextEquals("Now playing Return from 30000")
+            onNodeWithTag("up_next").assertDoesNotExist()
+            mainClock.autoAdvance = true
+
+            // The last episode has nothing after it.
+            runOnIdle { hooks!!.onEnded() }
+            waitForIdle()
+            onNodeWithTag("up_next").assertDoesNotExist()
+
+            // Cancel stays on the episode that ended.
+            onNodeWithTag("season_1").performClick()
+            onNodeWithText("S1 E1 · Pilot").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Pilot from 0")
+            mainClock.autoAdvance = false
+            runOnIdle { hooks!!.onEnded() }
+            mainClock.advanceTimeByFrame()
+            onNodeWithTag("up_next_title").assertTextEquals("S1 E2 · Second")
+            onNodeWithTag("up_next_cancel").performClick()
+            mainClock.advanceTimeBy(11_000)
+            onNodeWithTag("up_next").assertDoesNotExist()
+            onNodeWithTag("player").assertTextEquals("Now playing Pilot from 0")
+            mainClock.autoAdvance = true
+
+            // Play now starts it at once.
+            onNodeWithText("S1 E1 · Pilot").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Pilot from 0")
+            runOnIdle { hooks!!.onEnded() }
+            onNodeWithTag("up_next_play").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Second from 0")
+
+            // With autoplay off in Settings, playback stops at the end.
+            onNodeWithTag("settings").performClick()
+            onNodeWithTag("settings_autoplay_off").performScrollTo().performClick()
+            onNodeWithTag("settings_close").performClick()
+            assertFalse(settings.choices.autoplayNext)
+            onNodeWithText("S1 E1 · Pilot").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Pilot from 0")
+            runOnIdle { hooks!!.onEnded() }
+            waitForIdle()
+            onNodeWithTag("up_next").assertDoesNotExist()
+            // Turned back on, the same ending offers the next episode again.
+            settings.setAutoplayNext(true)
+            waitForIdle()
+            onNodeWithTag("up_next_title").assertTextEquals("S1 E2 · Second")
         }
     }
 }

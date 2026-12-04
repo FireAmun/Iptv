@@ -1,9 +1,9 @@
 # IPTV development progress
 
-Last updated: 4 December 2026 (Asia/Riyadh)
-Overall status: 0.13.0 is published as a GitHub Release (signed APK, tag `v0.13.0` on `c6ce753`). The Play closed test is running and Play stays unchanged until its 14 days end. The Windows app is a preview on the shared core and now plays channels through libVLC and keeps an encrypted saved library with favourites, recently watched, watch progress and series lists ([Windows desktop app](docs/development/windows-desktop.md)).
+Last updated: 5 December 2026 (Asia/Riyadh)
+Overall status: 0.13.0 is published as a GitHub Release (signed APK, tag `v0.13.0` on `c6ce753`). The Play closed test is running and Play stays unchanged until its 14 days end. The Windows app is a preview on the shared core and now plays channels through libVLC and keeps an encrypted saved library with favourites, recently watched, watch progress, series lists and next-episode autoplay ([Windows desktop app](docs/development/windows-desktop.md)).
 Current phase: Play production after the closed test; Windows app.
-Next task: next-episode autoplay, a server-login form and Live/Films/Series sections in the Windows app (watch progress and series lists in PR #64). Any Windows release must attach VLC's matching source archive. After the 14-day closed test: upload to Play and apply for production. Owner actions: ask LG and Samsung the IPTV-player questions; create the free Amazon developer account for Fire TV.
+Next task: a server-login form and Live/Films/Series sections in the Windows app (next-episode autoplay in its own PR). Any Windows release must attach VLC's matching source archive. After the 14-day closed test: upload to Play and apply for production. Owner actions: ask LG and Samsung the IPTV-player questions; create the free Amazon developer account for Fire TV.
 
 Status recorded on 21 November 2026 (kept for its evidence):
 Overall status: Website slice PR #32 delivered on main `640d532c891f17bcb48208be57a8bd274be833a0` (squash of verified head `633ec62`, identical tree). Live at https://fireamun.github.io/Iptv/ (Website run [44846761350](https://github.com/FireAmun/Iptv/actions/runs/44846761350) built and published; all 8 pages, assets and fonts return 200, 404 page works; live check: fonts load, no CSP errors, download area shows the no-release message). PR run [44844487503](https://github.com/FireAmun/Iptv/actions/runs/44844487503) and separate main run [44846761395](https://github.com/FireAmun/Iptv/actions/runs/44846761395) each passed all five checks: 109 cases per profile with all 105 baseline identities, zero failures/errors/skips, three persistence PIDs and seed/verify/clear, 37 repository tests including 8 site-builder tests. The first PR run failed one TV case (PersistenceFlowTest awaitFocus threw while the settings list scrolled back to its header after a dialog); fixed in the test helper (also MultiSourceFlowTest). Previous slice: legal PR #31 on main `9940cbc`. Evidence: ignored `.tools/legal/pr32-633ec62` and `main-640d532`.
@@ -986,6 +986,7 @@ Maintenance/openlimits: compatibilitypatch shouldbe retired onlyafter reviewing/
 - Fix: `MobileFormDialog` rounds the scroll distance to whole pixels. New JVM test `WholePixelBringIntoViewSpecTest` (2) in `ui/mobile`. Phones are unaffected (their rule already lands on whole pixels).
 - Local on `AmarTest_TV_API36`: the worst case passed 3 of 3 (settled in 11 frames); `HttpNoticeTest` 10 of 10 runs (both layouts).
 - The first full TV run with the fix passed 147 of 148: `RemoteFlowTest.tvAsksBeforeAddingAPlaylistSentFromThePhone` asked for focus on **Add** before the request dialog gave its default button focus, so focus moved away. The test now asks again until focus stays, as `HttpNoticeTest` and `LegalGateTest` already do; assertions are unchanged.
+- PR #65 CI run 47412953553 (head `63806d3`): phone and TV 148/148 each, Windows 52 (3 opt-in skips); merged as `4b83292`.
 
 ## Windows preview — 3 December 2026
 
@@ -1016,6 +1017,13 @@ Maintenance/openlimits: compatibilitypatch shouldbe retired onlyafter reviewing/
 - CI: the Windows job's own VLC download step was removed; Gradle's pinned download replaces it. `AMAR_REQUIRE_VLC=true` stays.
 - Outcome: PR #59 passed CI (phone and TV 148/148 each; the Windows job built a 104 MB installer) and merged as `a228be0`.
 
+## Windows next-episode autoplay — 5 December 2026
+
+- Owner chose next-episode autoplay next. `:desktop` now follows the Android rule (`NextEpisode.kt`): the next episode in the series' list, of kind episode with something to play and, when numbered, later in the season or the start of the next one. When an episode of a server-playlist series ends, a card under the player counts down **Next episode in 10 s** with **Play now** and **Cancel**; the next episode starts from where it stopped if part-watched. The card sits under the player because VLC's video window covers Compose drawing.
+- The player reports the end once per start (`PlaybackHooks.onEnded`), and only after the video played. New setting **Next episode**: **Play it automatically** (default) or **Stop at the end** (`autoplay_next`). Not yet: plain M3U episodes, which carry no series.
+- Local checks: `:desktop:test --rerun -Ddesktop.window=true` passed 63 tests, 0 failures, 0 skipped. New: `NextEpisodeTest` (3); `DesktopAppTest.theNextEpisodeStartsAfterACountdown` (countdown, next season from where it stopped, nothing after the last, Cancel, Play now, setting off and on); `PlayerSettingsTest` setting kept and odd values falling back; `PlayerWindowTest` end reported exactly once for the real MP4. One earlier forced run failed `videoAppearsInTheWindow` (a screen-pixel check that runs before the new test); it passed alone and in the next full run.
+- Packaged app (`createDistributable`) with a local stand-in Xtream server on loopback: S1 E1 ended, the card counted down from 10 and S1 E2 started by itself; the last episode ended with no card; Cancel kept S1 E1 finished and nothing started. No Kernel-Power 41 events.
+
 ## Windows watch progress and series — 4 December 2026
 
 - Owner chose watch progress and series lists next. Films and episodes in `:desktop` now continue where they stopped: the player reports every 10 s, on pause, at the end and when it closes or moves on; choosing the video again asks **Continue watching?** (Continue / Start over), as on Android (ended = watched, under a second not kept). Rows show "Stopped at …" or "Watched". Plain M3U items also count when the address looks like a film or episode (`/movie/`, `/series/`, or a video file extension); live channels never.
@@ -1023,6 +1031,7 @@ Maintenance/openlimits: compatibilitypatch shouldbe retired onlyafter reviewing/
 - Two problems found in the real app and the new real-window test, both fixed: libVLC ignored a seek while the HLS stream was still opening (and `:start-time` too), so the player now seeks once the picture moves and repeats until it holds; and the closing report went to the next entry's handler, so each start now reports to its own hooks. Choosing Continue or Start over on the video already playing restarts it.
 - Local checks: `:desktop:test -Ddesktop.window=true` passed 58 tests, 0 failures, 0 skipped. New: `PlaylistMarksTest` resume rules, which items count, and the file format (v1 too); `DesktopAppTest` films continuing/starting over/watched/cleared and a mocked server's series by season with Continue; `PlayerWindowTest` starting the HLS fixture at 8 s and the closing report staying with the film (failed before both fixes). Packaged app with the fixture on loopback: "Continue watching?" at 0:09 resumed there; moving to another channel kept 0:19. No Kernel-Power 41 events.
 - PR #64 CI run 47391901196 (head `a61abe4`): everything passed except TV API 36, one test: `HttpNoticeTest.phoneSaysWhenAPlaylistIsNotEncrypted` (the open phone-form stall on the TV emulator; this PR changes only `:desktop` and docs). Not rerun: the owner chose to fix the stall first. Fixed and merged in PR #65 (`4b83292`, phone and TV 148/148); `main` merged into this branch for a fresh run.
+- PR #64 fresh run 47416791476 (head `5140823`, `main` merged in): phone and TV 148/148 each, Windows 58 (4 skips: the three opt-in real-window tests and `setsVolumeAndMute`, as on `main`); merged as `c34cb7f`.
 
 ## Windows favourites and recently watched — 4 December 2026
 

@@ -67,7 +67,8 @@ data class SubtitleStyle(
 
 /**
  * Choices kept for every video on this computer. Languages are what was last picked in the player: null means
- * automatic; [subtitlesOff] keeps subtitles off until a track is chosen again.
+ * automatic; [subtitlesOff] keeps subtitles off until a track is chosen again. [autoplayNext] starts a series' next
+ * episode after a countdown when one ends (on unless turned off, as on Android).
  */
 data class PlayerChoices(
     val picture: PictureMode = PictureMode.FIT,
@@ -75,6 +76,7 @@ data class PlayerChoices(
     val subtitleLanguage: String? = null,
     val subtitlesOff: Boolean = false,
     val subtitleStyle: SubtitleStyle = SubtitleStyle(),
+    val autoplayNext: Boolean = true,
 ) {
     /** libVLC media options that pick the remembered languages when a stream starts. */
     fun mediaOptions(): List<String> = buildList {
@@ -117,6 +119,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
                 enumOr(stored.getProperty(STYLE_BACKGROUND), SubtitleBackground.OUTLINE),
                 enumOr(stored.getProperty(STYLE_POSITION), SubtitlePosition.NORMAL),
             ),
+            stored.getProperty(AUTOPLAY_NEXT) != "false",
         )
     }
 
@@ -137,6 +140,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
             setProperty(STYLE_COLOUR, next.subtitleStyle.colour.name)
             setProperty(STYLE_BACKGROUND, next.subtitleStyle.background.name)
             setProperty(STYLE_POSITION, next.subtitleStyle.position.name)
+            setProperty(AUTOPLAY_NEXT, next.autoplayNext.toString())
         }
         try {
             target.parentFile?.mkdirs()
@@ -155,6 +159,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
 
     fun setPicture(mode: PictureMode) = save { it.copy(picture = mode) }
     fun setSubtitleStyle(change: (SubtitleStyle) -> SubtitleStyle) = save { it.copy(subtitleStyle = change(it.subtitleStyle)) }
+    fun setAutoplayNext(on: Boolean) = save { it.copy(autoplayNext = on) }
 
     /** A picked audio track's language. A track without a language, or "Disable", changes nothing. */
     fun audioChosen(track: Track) {
@@ -180,6 +185,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
         private const val STYLE_COLOUR = "subtitle_style_colour"
         private const val STYLE_BACKGROUND = "subtitle_style_background"
         private const val STYLE_POSITION = "subtitle_style_position"
+        private const val AUTOPLAY_NEXT = "autoplay_next"
 
         fun defaultFile(): File = File(SavedPlaylists.defaultFolder().parentFile, "settings.properties")
     }
