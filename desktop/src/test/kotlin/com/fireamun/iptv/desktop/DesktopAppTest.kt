@@ -293,4 +293,74 @@ class DesktopAppTest {
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 5_000) { sleep.endsAt == null }
     }
+
+    /** A star keeps a channel in Favourites; played channels show in Recently watched; both survive a restart and a refresh. */
+    @Test fun favouritesAndRecentlyWatchedAreKept() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        val folder = File(temporary.root, "marks")
+        val file = temporary.newFile("Family.m3u").apply { writeText(playlist) }
+        var launch by mutableStateOf(0)
+        setContent {
+            MaterialTheme {
+                key(launch) {
+                    DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library(folder) }, openFile = { file.path },
+                        player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
+                }
+            }
+        }
+        fun titles() = onAllNodesWithTag("channel").fetchSemanticsNodes().map { node ->
+            node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.joinToString { it.text }
+        }
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 3 }
+        onNodeWithTag("view_favourites").assertTextEquals("Favourites · 0").performClick()
+        onNodeWithTag("empty_view").assertExists()
+        onNodeWithText("All").performClick()
+
+        onAllNodesWithTag("favourite_toggle")[1].assertContentDescriptionEquals("Add to favourites").performClick()
+        onAllNodesWithTag("favourite_toggle")[1].assertContentDescriptionEquals("Remove from favourites")
+        onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1")
+        onNodeWithText("World News").performClick()
+        onNodeWithText("News One").performClick()
+        onNodeWithTag("player").assertTextEquals("Now playing News One")
+
+        // Restart: everything comes back from the saved library.
+        launch++
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 3 }
+        onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1").performClick()
+        assertEquals(listOf("Sport Live"), titles())
+        onNodeWithTag("view_recent").performClick()
+        assertEquals(listOf("News One", "World News"), titles())
+
+        // Reading the file again, with a new channel in front, keeps both on the same channels.
+        file.writeText(playlist.replace("#EXTM3U\n", "#EXTM3U\n#EXTINF:-1 group-title=\"Kids\",Cartoons\nhttps://example.invalid/kids\n"))
+        onNodeWithTag("saved_menu").performClick()
+        onNodeWithText("Read the file again").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 4 }
+        onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1")
+        onNodeWithTag("view_recent").performClick()
+        assertEquals(listOf("News One", "World News"), titles())
+        onNodeWithText("World News").performClick()
+        waitForIdle()
+        assertEquals(listOf("World News", "News One"), titles())
+
+        // Searching works inside the view; clearing empties it.
+        onNodeWithTag("search").performTextInput("one")
+        waitForIdle()
+        assertEquals(listOf("News One"), titles())
+        onNodeWithTag("search").performTextClearance()
+        onNodeWithTag("forget_recent").performClick()
+        waitForIdle()
+        onAllNodesWithTag("channel").assertCountEquals(0)
+        onNodeWithTag("empty_view").assertExists()
+        launch++
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 4 }
+        onNodeWithTag("view_recent").performClick()
+        onAllNodesWithTag("channel").assertCountEquals(0)
+
+        System.getProperty("desktop.screenshots")?.let { folder ->
+            onNodeWithTag("view_favourites").performClick()
+            File(folder).mkdirs()
+            ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(folder, "desktop-favourites.png"))
+        }
+    }
 }
