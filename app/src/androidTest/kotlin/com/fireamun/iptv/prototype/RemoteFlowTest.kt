@@ -369,8 +369,13 @@ class RemoteFlowTest {
         await(tag)
         val node = compose.onNodeWithTag(tag)
         if (tv) {
-            node.performSemanticsAction(SemanticsActions.RequestFocus)
-            compose.waitUntil(5000) { node.fetchSemanticsNode().config.getOrElse(SemanticsProperties.Focused) { false } }
+            // A dialog gives its default button focus once its window is focused, a frame or more after it appears;
+            // ask again until focus stays here.
+            compose.waitUntil(5000) {
+                val focused = node.fetchSemanticsNode().config.getOrElse(SemanticsProperties.Focused) { false }
+                if (!focused) node.performSemanticsAction(SemanticsActions.RequestFocus)
+                focused
+            }
             node.performKeyInput { pressKey(Key.DirectionCenter) }
         } else { runCatching { node.performScrollTo() }; node.performClick() }
     }
