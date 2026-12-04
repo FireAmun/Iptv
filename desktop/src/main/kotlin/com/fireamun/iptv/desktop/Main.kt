@@ -15,9 +15,12 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
@@ -28,8 +31,11 @@ import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.SourceKind
 import com.fireamun.iptv.core.model.normalizeSourceName
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
@@ -100,12 +106,49 @@ fun DesktopApp(
     var libraryBroken by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    // The open playlist's id in the saved library (null when it could not be saved), its favourites and history.
+    var openId by remember { mutableStateOf<String?>(null) }
+    var marks by remember { mutableStateOf(PlaylistMarks()) }
+    var view by remember { mutableStateOf<ChannelView?>(null) }
+    val keys by produceState(emptyMap(), entries) { value = withContext(Dispatchers.Default) { PlaylistMarks.keysOf(entries) } }
     val groups = remember(entries) { DesktopLibrary.groups(entries) }
-    val shown = remember(entries, group, query) { DesktopLibrary.browse(entries, group, query) }
+    val favouriteCount = remember(entries, keys, marks) { favouritesIn(entries, keys, marks).size }
+    val shown = remember(entries, group, query, view, marks, keys) {
+        when (view) {
+            null -> DesktopLibrary.browse(entries, group, query)
+            ChannelView.FAVOURITES -> DesktopLibrary.browse(favouritesIn(entries, keys, marks), null, query)
+            ChannelView.RECENT -> DesktopLibrary.browse(recentIn(entries, keys, marks), null, query)
+        }
+    }
 
-    fun show(list: List<PlaylistEntry>, cleartext: Boolean) {
+    fun show(list: List<PlaylistEntry>, cleartext: Boolean, id: String? = null, kept: PlaylistMarks? = PlaylistMarks()) {
         entries = list; group = null; query = ""; selected = null; unencrypted = cleartext
+        openId = id; marks = kept ?: PlaylistMarks(); view = null
         onFullScreen(false)
+        if (kept == null) error = "The favourites and recently watched channels of this playlist could not be read. New ones are saved from now on."
+    }
+    fun show(loaded: LoadedPlaylist) = show(loaded.entries, loaded.playlist.unencrypted, loaded.playlist.id, loaded.marks)
+
+    // Favourites and history change on screen at once and are written one after another, in the order they were made.
+    val markWrites = remember { Channel<Pair<String, (PlaylistMarks) -> PlaylistMarks>>(Channel.UNLIMITED) }
+    LaunchedEffect(saved) {
+        for ((id, change) in markWrites) {
+            try {
+                saved.updateMarks(id, change)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "Favourites and recently watched could not be saved on this computer."
+            }
+        }
+    }
+    fun mark(change: (PlaylistMarks) -> PlaylistMarks) {
+        marks = change(marks)
+        openId?.let { markWrites.trySend(it to change) }
+    }
+    fun play(entry: PlaylistEntry) {
+        selected = entry
+        keys[entry]?.let { key -> mark { it.watched(key) } }
     }
 
     /** Runs [work] with the progress bar, turning failures into the message under the address field. */
@@ -131,10 +174,10 @@ fun DesktopApp(
     suspend fun loadAndSave(origin: PlaylistOrigin) {
         val list = library.load(origin)
         try {
-            saved.save(origin, list)
+            val kept = saved.save(origin, list)
             directory = saved.directory()
             libraryBroken = false
-            show(list, origin.unencrypted)
+            show(kept)
         } catch (failure: ImportFailure) {
             show(list, origin.unencrypted)
             libraryBroken = failure.code == ImportError.STORAGE
@@ -143,7 +186,7 @@ fun DesktopApp(
     }
 
     fun open(input: String) = busy { loadAndSave(DesktopLibrary.originOf(input)) }
-    fun switchTo(id: String) = busy { saved.activate(id).let { show(it.entries, it.playlist.unencrypted) }; directory = saved.directory() }
+    fun switchTo(id: String) = busy { show(saved.activate(id)); directory = saved.directory() }
     fun refresh(id: String) = busy { loadAndSave(saved.origin(id)) }
 
     // The playlist that was open last time comes back from disk, without the network.
@@ -156,7 +199,7 @@ fun DesktopApp(
                 libraryBroken = failure.code == ImportError.STORAGE
                 throw failure
             }
-            saved.restore()?.let { show(it.entries, it.playlist.unencrypted) }
+            saved.restore()?.let(::show)
         }
     }
 
@@ -210,9 +253,12 @@ fun DesktopApp(
                                 }
                             }
                             if (entries.isNotEmpty()) {
+                                item { SectionTitle("Channels") }
+                                item { GroupRow("Favourites · $favouriteCount", view == ChannelView.FAVOURITES, "view_favourites") { view = ChannelView.FAVOURITES; group = null } }
+                                item { GroupRow("Recently watched", view == ChannelView.RECENT, "view_recent") { view = ChannelView.RECENT; group = null } }
                                 item { SectionTitle("Groups") }
-                                item { GroupRow("All", group == null) { group = null } }
-                                items(groups) { name -> GroupRow(name, group == name) { group = name } }
+                                item { GroupRow("All", view == null && group == null) { view = null; group = null } }
+                                items(groups) { name -> GroupRow(name, view == null && group == name) { view = null; group = name } }
                             }
                         }
                     }
@@ -223,9 +269,18 @@ fun DesktopApp(
                             }
                         }
                         if (!full) LazyColumn(Modifier.fillMaxWidth().weight(0.4f)) {
+                            if (view == ChannelView.RECENT && marks.recent.isNotEmpty()) item {
+                                TextButton(onClick = { mark(PlaylistMarks::forgetRecent) }, Modifier.testTag("forget_recent")) { Text("Clear recently watched") }
+                            }
                             items(shown) { entry ->
-                                Text(entry.channel.title.orEmpty(), Modifier.fillMaxWidth().testTag("channel").clickable { selected = entry }.padding(vertical = 10.dp, horizontal = 8.dp),
-                                    color = if (entry == selected) Saffron else Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                val key = keys[entry]
+                                ChannelRow(entry, entry == selected, favourite = key != null && key in marks.favourites, canMark = key != null,
+                                    onPlay = { play(entry) }, onFavourite = { on -> key?.let { k -> mark { it.favourite(k, on) } } })
+                            }
+                            if (shown.isEmpty() && view != null && query.isBlank()) item {
+                                Text(if (view == ChannelView.FAVOURITES) "No favourites yet. Choose ☆ next to a channel to add it here."
+                                    else "Channels you watch from this playlist show here, newest first.",
+                                    Modifier.padding(8.dp).testTag("empty_view"), color = Sand)
                             }
                         }
                     }
@@ -249,7 +304,7 @@ fun DesktopApp(
             confirmButton = {
                 Button(onClick = {
                     clearing = false
-                    busy { saved.clear(); directory = PlaylistDirectory(); libraryBroken = false }
+                    busy { saved.clear(); directory = PlaylistDirectory(); libraryBroken = false; openId = null }
                 }, Modifier.testTag("library_reset_confirm")) { Text("Clear") }
             },
             dismissButton = { TextButton(onClick = { clearing = false }) { Text("Cancel") } },
@@ -267,7 +322,7 @@ fun DesktopApp(
                         val wasOpen = playlist.id == directory.activeId
                         val next = saved.remove(playlist.id)
                         directory = saved.directory()
-                        if (wasOpen) next?.let { show(it.entries, it.playlist.unencrypted) } ?: show(emptyList(), false)
+                        if (wasOpen) next?.let(::show) ?: show(emptyList(), false)
                     }
                 }, Modifier.testTag("remove_confirm")) { Text("Remove") }
             },
@@ -321,8 +376,26 @@ internal const val HTTP_NOTICE_SOURCE = "Not encrypted (http://): your provider 
 /** True for a plain http:// address, as on Android; the app still accepts it. */
 internal fun isUnencrypted(text: String): Boolean = text.trim().startsWith("http://", ignoreCase = true)
 
+/** What the channel list shows besides a group: the open playlist's favourites or recently watched. */
+enum class ChannelView { FAVOURITES, RECENT }
+
+/** A channel: its name plays it; the star adds it to or removes it from favourites. */
 @Composable
-private fun GroupRow(name: String, current: Boolean, onClick: () -> Unit) {
-    Text(name, Modifier.fillMaxWidth().testTag("group").clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
+private fun ChannelRow(entry: PlaylistEntry, current: Boolean, favourite: Boolean, canMark: Boolean, onPlay: () -> Unit, onFavourite: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag("channel").clickable(onClick = onPlay), verticalAlignment = Alignment.CenterVertically) {
+        Text(entry.channel.title.orEmpty(), Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 8.dp),
+            color = if (current) Saffron else Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (canMark) {
+            val label = if (favourite) "Remove from favourites" else "Add to favourites"
+            TextButton(onClick = { onFavourite(!favourite) }, Modifier.testTag("favourite_toggle").semantics { contentDescription = label }) {
+                Text(if (favourite) "★" else "☆", color = if (favourite) Saffron else Sand, fontSize = 20.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupRow(name: String, current: Boolean, tag: String = "group", onClick: () -> Unit) {
+    Text(name, Modifier.fillMaxWidth().testTag(tag).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
         color = if (current) Saffron else Cream, fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }

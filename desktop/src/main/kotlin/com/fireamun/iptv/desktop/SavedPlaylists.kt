@@ -47,7 +47,8 @@ data class PlaylistDirectory(val playlists: List<SavedPlaylist> = emptyList(), v
     override fun toString() = "[saved playlist directory]"
 }
 
-class LoadedPlaylist(val playlist: SavedPlaylist, val entries: List<PlaylistEntry>) {
+/** [marks] is null when the playlist's favourites and history could not be read; new ones then replace them. */
+class LoadedPlaylist(val playlist: SavedPlaylist, val entries: List<PlaylistEntry>, val marks: PlaylistMarks? = PlaylistMarks()) {
     override fun toString() = "[protected saved playlist]"
 }
 
@@ -91,7 +92,8 @@ class SavedPlaylists(
         writeSealed(playlistFile(id), "playlist:$id", encodeEntries(entries))
         val records = if (previous == null) index.records + record else index.records.map { if (it.id == id) record else it }
         writeIndex(Index(records, id))
-        LoadedPlaylist(record.shown(), entries)
+        // Favourites and history are kept by channel identity, so a refresh keeps them.
+        LoadedPlaylist(record.shown(), entries, marksOrNull(id))
     }
 
     /** Opens a saved playlist from disk (no network) and remembers it as the open one. */
@@ -122,8 +124,20 @@ class SavedPlaylists(
         val next = if (index.activeId == id) records.getOrNull(position.coerceAtMost(records.lastIndex)) else records.firstOrNull { it.id == index.activeId }
         writeIndex(Index(records, next?.id))
         playlistFile(id).delete()
+        marksFile(id).delete()
         // The removal stands even if the next playlist cannot be read; it then shows its own error when chosen.
         if (index.activeId == id) next?.let { runCatching { load(it) }.getOrNull() } else null
+    }
+
+    /**
+     * Changes [id]'s favourites and history on disk with [change] and returns the result. Changes are applied in the
+     * order they are made. Marks that could not be read are replaced.
+     */
+    suspend fun updateMarks(id: String, change: (PlaylistMarks) -> PlaylistMarks): PlaylistMarks = locked {
+        if (readIndex().records.none { it.id == id }) throw ImportFailure(ImportError.STORAGE)
+        val next = change(marksOrNull(id) ?: PlaylistMarks())
+        writeMarks(id, next)
+        next
     }
 
     /**
@@ -132,7 +146,7 @@ class SavedPlaylists(
      */
     suspend fun clear() = locked {
         key = null
-        folder.listFiles()?.filter { it.name == INDEX || it.name == KEY || it.name.startsWith("playlist-") || it.name.endsWith(".tmp") }
+        folder.listFiles()?.filter { it.name == INDEX || it.name == KEY || it.name.startsWith("playlist-") || it.name.startsWith("marks-") || it.name.endsWith(".tmp") }
             ?.forEach { if (!it.delete() && it.exists()) throw IOException("A saved playlist file could not be deleted") }
         Unit
     }
@@ -148,7 +162,34 @@ class SavedPlaylists(
         }
     }
 
-    private fun load(record: Record): LoadedPlaylist = LoadedPlaylist(record.shown(), decodeEntries(readSealed(playlistFile(record.id), "playlist:${record.id}")))
+    private fun load(record: Record): LoadedPlaylist =
+        LoadedPlaylist(record.shown(), decodeEntries(readSealed(playlistFile(record.id), "playlist:${record.id}")), marksOrNull(record.id))
+
+    /** [id]'s favourites and history: empty when none are saved, null when they cannot be read. */
+    private fun marksOrNull(id: String): PlaylistMarks? {
+        val file = marksFile(id)
+        if (!file.isFile) return PlaylistMarks()
+        return try {
+            DataInputStream(ByteArrayInputStream(readSealed(file, "marks:$id"))).use { input ->
+                require(input.readUnsignedByte() == VERSION)
+                fun keys() = List(input.readInt().also { require(it in 0..MAX_CATALOGUE_ENTRIES) }) { input.readText().also { require(it.matches(PlaylistMarks.KEY)) } }
+                val favourites = keys().toCollection(LinkedHashSet())
+                val recent = keys().distinct().take(PlaylistMarks.MAX_RECENT)
+                require(input.available() == 0)
+                PlaylistMarks(favourites, recent)
+            }
+        } catch (_: IOException) { null } catch (_: GeneralSecurityException) { null } catch (_: IllegalArgumentException) { null } catch (_: IllegalStateException) { null }
+    }
+
+    private fun writeMarks(id: String, marks: PlaylistMarks) {
+        val bytes = ByteArrayOutputStream().also { out ->
+            DataOutputStream(out).use { output ->
+                output.writeByte(VERSION)
+                for (keys in listOf(marks.favourites, marks.recent)) { output.writeInt(keys.size); keys.forEach { output.writeText(it) } }
+            }
+        }.toByteArray()
+        writeSealed(marksFile(id), "marks:$id", bytes)
+    }
 
     private fun readIndex(): Index {
         val file = File(folder, INDEX)
@@ -236,6 +277,7 @@ class SavedPlaylists(
     }
 
     private fun playlistFile(id: String) = File(folder, "playlist-$id.bin")
+    private fun marksFile(id: String) = File(folder, "marks-$id.bin")
     private fun newId() = ByteArray(12).also(SecureRandom()::nextBytes).joinToString("") { "%02x".format(it) }
 
     companion object {

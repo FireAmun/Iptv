@@ -152,4 +152,47 @@ class SavedPlaylistsTest {
         assertEquals(PlaylistDirectory(listOf(a.playlist.copy(savedAtMillis = 1_000)), a.playlist.id), store().directory())
         assertEquals(ImportError.STORAGE, assertThrows(ImportFailure::class.java) { runBlocking { store().restore() } }.code)
     }
+
+    /** Favourites and history are kept per playlist, survive a refresh and a restart, and go with the playlist. */
+    @Test fun favouritesAndHistoryAreKeptWithThePlaylist() = runBlocking {
+        val first = store().save(web, entries("One", "Two"))
+        assertEquals(PlaylistMarks(), first.marks)
+        val keys = PlaylistMarks.keysOf(first.entries)
+        val two = keys.getValue(first.entries[1])
+        store().updateMarks(first.playlist.id) { it.favourite(two, true) }
+        assertEquals(PlaylistMarks(setOf(two), listOf(two)), store().updateMarks(first.playlist.id) { it.watched(two) })
+
+        // A refresh with a new channel in front keeps the marks on the same channel.
+        val refreshed = store().save(web, listOf(PlaylistEntry(Channel(1, "New", "News"), MediaAddress.parse("https://stream.example/live/new.ts"))) + entries("One", "Two"))
+        val again = PlaylistMarks.keysOf(refreshed.entries)
+        assertEquals(listOf("Two"), favouritesIn(refreshed.entries, again, refreshed.marks!!).map { it.channel.title })
+        val restored = store().restore()!!
+        assertEquals(listOf("Two"), recentIn(restored.entries, PlaylistMarks.keysOf(restored.entries), restored.marks!!).map { it.channel.title })
+
+        // Another playlist has its own.
+        val other = store().save(PlaylistOrigin.Web(MediaAddress.parse("https://other.example/list.m3u")!!), entries("One", "Two"))
+        assertEquals(PlaylistMarks(), other.marks)
+        assertEquals(PlaylistMarks(setOf(two), listOf(two)), store().activate(first.playlist.id).marks)
+
+        store().remove(first.playlist.id)
+        assertFalse(File(temporary.root, "marks-${first.playlist.id}.bin").exists())
+        assertEquals(ImportError.STORAGE, assertThrows(ImportFailure::class.java) { runBlocking { store().updateMarks(first.playlist.id) { it.watched(two) } } }.code)
+    }
+
+    @Test fun damagedMarksDoNotStopThePlaylistAndAreReplaced() = runBlocking {
+        val saved = store().save(web, entries("One"))
+        val key = PlaylistMarks.keysOf(saved.entries).values.single()
+        store().updateMarks(saved.playlist.id) { it.favourite(key, true) }
+        val file = File(temporary.root, "marks-${saved.playlist.id}.bin")
+        assertFalse("nothing readable on disk", file.readBytes().toString(Charsets.ISO_8859_1).contains(key))
+        file.writeBytes(byteArrayOf(1, 2, 3))
+        val restored = store().restore()!!
+        assertEquals(1, restored.entries.size)
+        assertNull(restored.marks)
+        assertEquals(PlaylistMarks(recent = listOf(key)), store().updateMarks(saved.playlist.id) { it.watched(key) })
+        assertEquals(PlaylistMarks(recent = listOf(key)), store().restore()!!.marks)
+
+        store().clear()
+        assertEquals(emptyList<String>(), temporary.root.list()!!.toList())
+    }
 }
