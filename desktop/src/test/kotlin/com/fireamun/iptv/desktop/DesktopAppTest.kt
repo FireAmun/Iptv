@@ -363,4 +363,121 @@ class DesktopAppTest {
             ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(folder, "desktop-favourites.png"))
         }
     }
+
+    /** A film remembers where it stopped and asks to continue; live channels never do; a finished film shows as watched. */
+    @Test fun filmsContinueWhereTheyStopped() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        val folder = File(temporary.root, "progress")
+        val file = temporary.newFile("Films.m3u").apply {
+            writeText("#EXTM3U\n#EXTINF:-1 group-title=\"Films\",Film Seven\nhttps://example.invalid/movie/u/p/7.mkv\n#EXTINF:-1 group-title=\"News\",News One\nhttps://example.invalid/live/u/p/1.ts\n")
+        }
+        var hooks: PlaybackHooks? = null
+        var launch by mutableStateOf(0)
+        setContent {
+            MaterialTheme {
+                key(launch) {
+                    DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library(folder) }, openFile = { file.path },
+                        player = { entry, modifier, _, _ ->
+                            val current = LocalPlayback.current
+                            hooks = current
+                            Text("Now playing ${entry.channel.title} from ${current.startAtMs}", modifier.testTag("player"))
+                        })
+                }
+            }
+        }
+        fun details() = onAllNodesWithTag("channel_detail", useUnmergedTree = true).fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { t -> t.text } }
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 2 }
+
+        onNodeWithText("Film Seven").performClick()
+        onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 0")
+        runOnIdle { hooks!!.onProgress(754_000, 6_000_000, false) }
+        onNodeWithText("News One").performClick()
+        runOnIdle { hooks!!.onProgress(30_000, 60_000, false) } // live: not kept
+        waitForIdle()
+        assertEquals(listOf("Stopped at 12:34"), details())
+
+        // Restart: choosing the film asks first.
+        launch++
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel_detail", useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
+        onNodeWithText("Film Seven").performClick()
+        onNodeWithTag("resume_continue").performClick()
+        onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 754000")
+        onNodeWithText("News One").performClick()
+        onNodeWithText("Film Seven").performClick()
+        onNodeWithTag("resume_start_over").performClick()
+        onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 0")
+
+        // Played to the end: watched, and the next time it starts at the beginning without asking.
+        runOnIdle { hooks!!.onProgress(6_000_000, 6_000_000, true) }
+        waitForIdle()
+        assertEquals(listOf("Watched"), details())
+        onNodeWithText("News One").performClick()
+        onNodeWithText("Film Seven").performClick()
+        onAllNodesWithTag("resume_continue").assertCountEquals(0)
+        onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 0")
+
+        // Clearing recently watched forgets where films stopped.
+        onNodeWithTag("view_recent").performClick()
+        onNodeWithTag("forget_recent").performClick()
+        onNodeWithText("All").performClick()
+        waitForIdle()
+        assertEquals(emptyList<String>(), details())
+    }
+
+    /** A series from a server playlist opens its episodes by season; an episode continues where it stopped. */
+    @Test fun seriesOpenTheirEpisodes() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        mockwebserver3.MockWebServer().use { server ->
+            server.dispatcher = object : mockwebserver3.Dispatcher() {
+                override fun dispatch(request: mockwebserver3.RecordedRequest): mockwebserver3.MockResponse {
+                    if (request.url.encodedPath.endsWith("get.php")) return mockwebserver3.MockResponse(code = 404)
+                    return mockwebserver3.MockResponse(body = when (request.url.queryParameter("action")) {
+                        null -> """{"user_info":{"auth":"1","status":"Active","exp_date":null,"allowed_output_formats":["m3u8","ts"]}}"""
+                        "get_live_categories" -> """[{"category_id":"1","category_name":"Live group"}]"""
+                        "get_live_streams" -> """[{"stream_id":10,"name":"Live fixture","category_id":"1"}]"""
+                        "get_series_categories" -> """[{"category_id":"3","category_name":"Series group"}]"""
+                        "get_series" -> """[{"series_id":30,"name":"Series fixture","category_id":"3"}]"""
+                        "get_series_info" -> """{"episodes":{"1":[{"id":"31","title":"Pilot","season":1,"episode_num":1,"container_extension":"mp4"},{"id":"32","title":"Second","season":1,"episode_num":2,"container_extension":"mp4"}],"2":[{"id":"41","title":"Return","season":2,"episode_num":1,"container_extension":"mp4"}]}}"""
+                        else -> "[]"
+                    })
+                }
+            }
+            server.start()
+            var hooks: PlaybackHooks? = null
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null },
+                        player = { entry, modifier, _, _ ->
+                            val current = LocalPlayback.current
+                            hooks = current
+                            Text("Now playing ${entry.channel.title} from ${current.startAtMs}", modifier.testTag("player"))
+                        })
+                }
+            }
+            onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
+            onNodeWithTag("open").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+            onNodeWithTag("channel_detail", useUnmergedTree = true).assertTextEquals("Series")
+
+            onNodeWithText("Series fixture").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episode").fetchSemanticsNodes().size == 2 }
+            onNodeWithText("S1 E2 · Second").assertExists()
+            onNodeWithTag("season_2").performClick()
+            onNodeWithText("S2 E1 · Return").assertExists()
+            onNodeWithTag("season_1").performClick()
+            onNodeWithText("S1 E2 · Second").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Second from 0")
+            runOnIdle { hooks!!.onProgress(65_000, 1_200_000, false) }
+            waitForIdle()
+            onNodeWithTag("episode_detail", useUnmergedTree = true).assertTextEquals("Stopped at 1:05")
+
+            // Back to the channels: the series is in Recently watched, and opening it offers to continue.
+            onNodeWithTag("series_back").performClick()
+            onNodeWithTag("view_recent").performClick()
+            onNodeWithText("Series fixture").performClick()
+            onNodeWithTag("series_continue").assertTextEquals("Continue S1 E2 · Second from 1:05").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Second from 65000")
+            onNodeWithText("S1 E2 · Second").performClick()
+            onNodeWithTag("resume_continue").assertExists()
+        }
+    }
 }

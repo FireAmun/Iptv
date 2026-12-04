@@ -4,6 +4,8 @@ import com.fireamun.iptv.core.data.HttpPlaylistLoader
 import com.fireamun.iptv.core.data.ImportFailure
 import com.fireamun.iptv.core.data.M3uParser
 import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.data.XtreamConnection
+import com.fireamun.iptv.core.data.XtreamLoader
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.MediaAddress
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +18,7 @@ import java.util.Locale
 class DesktopLibrary(
     private val parser: M3uParser = M3uParser(),
     private val loader: HttpPlaylistLoader = HttpPlaylistLoader(parser),
+    private val xtream: XtreamLoader = XtreamLoader(),
 ) {
     /** [input] is a web address (M3U export or server playlist link) or the path of a playlist file on this computer. */
     suspend fun open(input: String): List<PlaylistEntry> = load(originOf(input))
@@ -30,6 +33,15 @@ class DesktopLibrary(
             catch (failure: ImportFailure) { throw failure }
             catch (_: IOException) { throw ImportFailure(ImportError.READ_FAILED) }
         }
+    }
+
+    /**
+     * The episodes of a series from a server playlist ([origin] is its playlist address, holding the server login), as
+     * the Android app loads them when a series opens. Other playlists list episodes as items of their own.
+     */
+    suspend fun episodes(origin: PlaylistOrigin, seriesId: Long): List<PlaylistEntry> {
+        val connection = (origin as? PlaylistOrigin.Web)?.let { XtreamConnection.fromPlaylistUrl(it.address) } ?: throw ImportFailure(ImportError.NO_CONTENT)
+        return xtream.episodes(connection, seriesId)
     }
 
     companion object {

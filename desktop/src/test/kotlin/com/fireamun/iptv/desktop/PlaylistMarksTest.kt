@@ -1,6 +1,8 @@
 package com.fireamun.iptv.desktop
 
 import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.data.WatchProgress
+import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.Channel
 import com.fireamun.iptv.core.model.MediaAddress
 import org.junit.Assert.*
@@ -53,5 +55,59 @@ class PlaylistMarksTest {
             recent = listOf(keys.getValue(entries[3]), "0".repeat(64) + ":0", keys.getValue(entries[1])))
         assertEquals(listOf(1, 3), favouritesIn(entries, keys, marks).map { it.channel.id })
         assertEquals(listOf(4, 2), recentIn(entries, keys, marks).map { it.channel.id })
+    }
+
+    @Test fun progressResumesAsOnAndroid() {
+        var marks = PlaylistMarks(favourites = setOf("f"), recent = listOf("r"))
+        marks = marks.progressed("film", WatchProgress(754_000, 6_000_000, false, 1))
+            .progressed("short", WatchProgress(900, 6_000_000, false, 2))
+            .progressed("done", WatchProgress(6_000_000, 6_000_000, true, 3))
+            .progressed("past", WatchProgress(9_000, 5_000, false, 4))
+        assertEquals(754_000L, marks.resumeAt("film"))
+        assertNull("under a second", marks.resumeAt("short"))
+        assertNull("finished", marks.resumeAt("done"))
+        assertEquals("never past the end", 4_999L, marks.resumeAt("past"))
+        assertNull(marks.resumeAt(null))
+
+        // Forgetting what was watched keeps favourites.
+        assertEquals(PlaylistMarks(favourites = setOf("f")), marks.forgetRecent())
+
+        // Only the most recently watched are kept.
+        var many = PlaylistMarks()
+        repeat(PlaylistMarks.MAX_PROGRESS + 3) { many = many.progressed("k$it", WatchProgress(5_000, null, false, it.toLong())) }
+        assertEquals(PlaylistMarks.MAX_PROGRESS, many.progress.size)
+        assertFalse("k0" in many.progress); assertTrue("k${PlaylistMarks.MAX_PROGRESS + 2}" in many.progress)
+        // Watching again moves it to the newest.
+        assertEquals(listOf("k3"), many.progressed("k3", WatchProgress(6_000, null, false, 10_000)).progress.keys.toList().takeLast(1))
+    }
+
+    @Test fun progressIsKeptForFilmsAndEpisodesOnly() {
+        fun kind(kind: ContentKind, address: String?) = tracksProgress(PlaylistEntry(Channel(1, "x", null, kind), address?.let(MediaAddress::parse)))
+        assertTrue(kind(ContentKind.MOVIE, "https://s.example/a"))
+        assertTrue(kind(ContentKind.EPISODE, "https://s.example/a"))
+        assertFalse(kind(ContentKind.LIVE, "https://s.example/movie/u/p/1.mkv"))
+        assertFalse(kind(ContentKind.SERIES, null))
+        // Plain M3U items count when the address looks like a film or episode.
+        assertTrue(kind(ContentKind.UNKNOWN, "https://s.example/movie/u/p/1.mkv"))
+        assertTrue(kind(ContentKind.UNKNOWN, "https://s.example/series/u/p/31.mp4"))
+        assertTrue(kind(ContentKind.UNKNOWN, "https://files.example/films/Holiday.MP4?token=1"))
+        assertFalse(kind(ContentKind.UNKNOWN, "https://s.example/live/u/p/10.ts"))
+        assertFalse(kind(ContentKind.UNKNOWN, "https://s.example/news/index.m3u8"))
+        assertFalse(kind(ContentKind.UNKNOWN, "https://s.example/movies-channel"))
+    }
+
+    @Test fun marksKeepTheirFormat() {
+        val key = "a".repeat(64) + ":0"
+        val marks = PlaylistMarks(setOf(key), listOf(key), mapOf(key to WatchProgress(5_000, null, false, 7), "b".repeat(64) + ":1" to WatchProgress(9, 10, true, 8)))
+        assertEquals(marks, SavedPlaylists.decodeMarks(SavedPlaylists.encodeMarks(marks)))
+        // A file from the first Windows preview (version 1, no progress) still opens.
+        val first = java.io.ByteArrayOutputStream().also { out ->
+            java.io.DataOutputStream(out).use { data ->
+                data.writeByte(1)
+                repeat(2) { data.writeInt(1); key.toByteArray().let { data.writeInt(it.size); data.write(it) } }
+            }
+        }.toByteArray()
+        assertEquals(PlaylistMarks(setOf(key), listOf(key)), SavedPlaylists.decodeMarks(first))
+        assertThrows(IllegalArgumentException::class.java) { SavedPlaylists.decodeMarks(byteArrayOf(3)) }
     }
 }

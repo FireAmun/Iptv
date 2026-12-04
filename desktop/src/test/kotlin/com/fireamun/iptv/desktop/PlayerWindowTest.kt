@@ -150,4 +150,54 @@ class PlayerWindowTest {
             }
         }
     }
+
+    /**
+     * Continue starts the real video where it stopped, and the report when the player moves to another entry belongs
+     * to the entry that was playing, never to the next one.
+     */
+    @Test fun playbackStartsWhereAskedAndReportsToItsOwnEntry() {
+        assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
+        assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
+        served { server ->
+            val film = PlaylistEntry(Channel(1, "Film", "Tests"), address(server, "/player-tracks/master.m3u8"))
+            val other = PlaylistEntry(Channel(2, "Other", "Tests"), address(server, "/synthetic-test.mp4"))
+            val reports = java.util.concurrent.CopyOnWriteArrayList<Triple<String, Long, Boolean>>()
+            val current = androidx.compose.runtime.mutableStateOf(film)
+            lateinit var window: ComposeWindow
+            SwingUtilities.invokeAndWait {
+                window = ComposeWindow().apply {
+                    title = "Amar Iptv resume check"
+                    setSize(960, 640)
+                    setLocation(80, 80)
+                    setContent {
+                        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) {
+                            val entry = current.value
+                            val name = entry.channel.title!!
+                            val hooks = androidx.compose.runtime.remember(entry) {
+                                PlaybackHooks(if (entry === film) 8_000 else 0) { position, _, ended -> reports += Triple(name, position, ended) }
+                            }
+                            CompositionLocalProvider(LocalPlayback provides hooks) { PlayerPane(entry, Modifier.fillMaxSize()) }
+                        }
+                    }
+                    isVisible = true
+                }
+            }
+            try {
+                // The first periodic report comes ten seconds after the film is where it should start.
+                val deadline = System.currentTimeMillis() + 25_000
+                while (reports.none { it.first == "Film" } && System.currentTimeMillis() < deadline) Thread.sleep(100)
+                val periodic = reports.filter { it.first == "Film" }
+                assertTrue("No report while the film played: $reports", periodic.isNotEmpty())
+                assertTrue("The film did not start near 8 s: $periodic", periodic.first().second in 15_000..31_000 && !periodic.first().third)
+                Thread.sleep(1_000)
+                SwingUtilities.invokeAndWait { current.value = other }
+                Thread.sleep(2_000)
+                val closing = reports.filter { it.first == "Film" }.last()
+                assertTrue("The closing report did not keep the film's place: $reports", closing.second >= periodic.last().second && !closing.third)
+                assertTrue("Other reported before it could have played ten seconds: $reports", reports.none { it.first == "Other" })
+            } finally {
+                SwingUtilities.invokeAndWait { window.dispose() }
+            }
+        }
+    }
 }
