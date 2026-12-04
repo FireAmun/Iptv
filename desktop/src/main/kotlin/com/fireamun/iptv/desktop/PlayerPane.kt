@@ -25,6 +25,19 @@ import java.awt.event.MouseEvent
 import java.util.Locale
 
 /**
+ * Where the player starts the entry it is given, and where it tells the window how far playback got: every few
+ * seconds while a video that can seek plays, when it pauses, when it ends and when the player closes. Streams that
+ * cannot seek or have no length (live channels) are never reported.
+ */
+class PlaybackHooks(val startAtMs: Long = 0, val onProgress: (positionMs: Long, lengthMs: Long, ended: Boolean) -> Unit = { _, _, _ -> })
+
+/** Without a window's own (a player on its own, in a test), playback starts at the beginning and reports nowhere. */
+val LocalPlayback = compositionLocalOf { PlaybackHooks() }
+
+/** Where playback was last seen, for the report when the player closes. */
+private class LastSeen { var positionMs = -1L; var lengthMs = 0L; var ended = false }
+
+/**
  * Plays [entry] with libVLC in a native video area, with its title, state, Pause/Play, seeking (when the stream
  * allows it), audio and subtitle tracks, volume and full screen. Double-clicking the video also toggles full screen.
  */
@@ -41,6 +54,9 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         return
     }
     val setup = LocalPlayerSetup.current
+    // Each start has its own hooks: new hooks start playback again (Continue or Start over), and a report never lands
+    // on the next entry.
+    val hooks = LocalPlayback.current
     val choices = setup.settings.choices
     val toggleFullScreen by rememberUpdatedState { onFullScreen(!fullScreen) }
     // The video area's size in pixels, for Fill and Stretch.
@@ -72,20 +88,47 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     var outcome by remember(address) { mutableStateOf(PlaybackOutcome.LOADING) }
     var snapshot by remember(address) { mutableStateOf(PlayerSnapshot.Closed) }
     // Where a seekable video was, so a new player (after a new subtitle look) carries on from there.
-    var resumeAt by remember(address) { mutableStateOf(0L) }
-    LaunchedEffect(address, attempt, player) {
+    // It starts where the window asks (Continue), then follows playback.
+    var resumeAt by remember(address, hooks) { mutableStateOf(hooks.startAtMs) }
+    val seen = remember(address, hooks) { LastSeen() }
+    LaunchedEffect(address, hooks, attempt, player) {
+        val report = hooks.onProgress
         outcome = PlaybackOutcome.LOADING
         while (!canvas.isDisplayable) delay(20)
         player.attach(Native.getComponentPointer(canvas))
         if (!player.play(address, setup.settings.choices.mediaOptions())) { outcome = PlaybackOutcome.FAILED; return@LaunchedEffect }
         var played = false
-        var resumed = resumeAt <= 0
+        // Where to start: libVLC ignores a seek while a stream is still opening (HLS especially), so the seek waits
+        // until the picture moves and is repeated until it holds. Nothing is reported before that.
+        val target = resumeAt
+        var resumed = target <= 0
+        var seeks = 0
         var subtitlesChecked = false
+        // The first report waits a while, so a position from before the resume seek is never kept.
+        var reportedAt = System.nanoTime() / 1_000_000
+        var lastState = PlaybackState.IDLE
         while (isActive) {
             val now = player.snapshot()
+            // Progress is only known for a video that can seek, once it is where it should start.
+            if (!resumed && now.state == PlaybackState.PLAYING && now.seekable && now.timeMs > 0) {
+                if (now.timeMs >= target - RESUME_SLACK_MS || seeks >= 5) { resumed = true; reportedAt = System.nanoTime() / 1_000_000 }
+                else { player.seek(target); seeks++; delay(500); continue }
+            }
+            if (played && resumed && now.seekable && now.lengthMs > 0 && !seen.ended) {
+                val clock = System.nanoTime() / 1_000_000
+                when {
+                    now.state == PlaybackState.ENDED -> { seen.ended = true; report(now.lengthMs, now.lengthMs, true) }
+                    now.state == PlaybackState.PLAYING || now.state == PlaybackState.PAUSED -> {
+                        seen.positionMs = now.timeMs; seen.lengthMs = now.lengthMs
+                        if (clock - reportedAt >= PROGRESS_EVERY_MS || now.state == PlaybackState.PAUSED && lastState != PlaybackState.PAUSED) {
+                            reportedAt = clock; report(now.timeMs, now.lengthMs, false)
+                        }
+                    }
+                }
+            }
+            lastState = now.state
             if (now.state == PlaybackState.PLAYING) {
                 played = true
-                if (!resumed && now.seekable) { player.seek(resumeAt); resumed = true }
                 // Subtitles chosen "off" stay off, even when a stream marks a track as its default.
                 if (!subtitlesChecked && now.subtitleTracks.isNotEmpty()) {
                     subtitlesChecked = true
@@ -139,9 +182,17 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
             }
         }
     }
+    // Closing the player (or moving to another entry) keeps where it got to.
+    DisposableEffect(address, hooks) {
+        val report = hooks.onProgress
+        onDispose { if (!seen.ended && seen.positionMs >= 0) report(seen.positionMs, seen.lengthMs, false) }
+    }
     // Declared after the SwingPanel so it is disposed first: playback stops before the video window goes away.
     DisposableEffect(player) { onDispose { player.closeAndWait() } }
 }
+
+private const val PROGRESS_EVERY_MS = 10_000L
+private const val RESUME_SLACK_MS = 3_000L
 
 /** Position and length with a slider when the stream can seek; "Live" otherwise. */
 @Composable

@@ -2,6 +2,7 @@ package com.fireamun.iptv.desktop
 
 import com.fireamun.iptv.core.data.ImportFailure
 import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.data.WatchProgress
 import com.fireamun.iptv.core.model.Channel
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
@@ -170,26 +171,11 @@ class SavedPlaylists(
         val file = marksFile(id)
         if (!file.isFile) return PlaylistMarks()
         return try {
-            DataInputStream(ByteArrayInputStream(readSealed(file, "marks:$id"))).use { input ->
-                require(input.readUnsignedByte() == VERSION)
-                fun keys() = List(input.readInt().also { require(it in 0..MAX_CATALOGUE_ENTRIES) }) { input.readText().also { require(it.matches(PlaylistMarks.KEY)) } }
-                val favourites = keys().toCollection(LinkedHashSet())
-                val recent = keys().distinct().take(PlaylistMarks.MAX_RECENT)
-                require(input.available() == 0)
-                PlaylistMarks(favourites, recent)
-            }
+            decodeMarks(readSealed(file, "marks:$id"))
         } catch (_: IOException) { null } catch (_: GeneralSecurityException) { null } catch (_: IllegalArgumentException) { null } catch (_: IllegalStateException) { null }
     }
 
-    private fun writeMarks(id: String, marks: PlaylistMarks) {
-        val bytes = ByteArrayOutputStream().also { out ->
-            DataOutputStream(out).use { output ->
-                output.writeByte(VERSION)
-                for (keys in listOf(marks.favourites, marks.recent)) { output.writeInt(keys.size); keys.forEach { output.writeText(it) } }
-            }
-        }.toByteArray()
-        writeSealed(marksFile(id), "marks:$id", bytes)
-    }
+    private fun writeMarks(id: String, marks: PlaylistMarks) = writeSealed(marksFile(id), "marks:$id", encodeMarks(marks))
 
     private fun readIndex(): Index {
         val file = File(folder, INDEX)
@@ -283,6 +269,7 @@ class SavedPlaylists(
     companion object {
         private const val VERSION = 1
         private const val SEALED = 1
+        private const val MARKS_VERSION = 2
         private const val INDEX = "library.bin"
         private const val KEY = "key.bin"
         private const val KEY_CONTEXT = "amar-iptv-desktop-library-key-v1"
@@ -334,6 +321,34 @@ class SavedPlaylists(
             }
             require(input.available() == 0)
             entries
+        }
+
+        internal fun encodeMarks(marks: PlaylistMarks): ByteArray = ByteArrayOutputStream().also { out ->
+            DataOutputStream(out).use { output ->
+                output.writeByte(MARKS_VERSION)
+                for (keys in listOf(marks.favourites, marks.recent)) { output.writeInt(keys.size); keys.forEach { output.writeText(it) } }
+                output.writeInt(marks.progress.size)
+                marks.progress.forEach { (key, value) ->
+                    output.writeText(key); output.writeLong(value.positionMs); output.writeLong(value.durationMs ?: -1)
+                    output.writeBoolean(value.completed); output.writeLong(value.watchedAtMs)
+                }
+            }
+        }.toByteArray()
+
+        internal fun decodeMarks(bytes: ByteArray): PlaylistMarks = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
+            // Version 1 (the first Windows preview) had no progress.
+            val version = input.readUnsignedByte().also { require(it == 1 || it == MARKS_VERSION) }
+            fun key() = input.readText().also { require(it.matches(PlaylistMarks.KEY)) }
+            fun keys() = List(input.readInt().also { require(it in 0..MAX_CATALOGUE_ENTRIES) }) { key() }
+            val favourites = keys().toCollection(LinkedHashSet())
+            val recent = keys().distinct().take(PlaylistMarks.MAX_RECENT)
+            val progress = LinkedHashMap<String, WatchProgress>()
+            if (version >= 2) repeat(input.readInt().also { require(it in 0..PlaylistMarks.MAX_PROGRESS) }) {
+                val key = key()
+                progress[key] = WatchProgress(input.readLong(), input.readLong().takeIf { it >= 0 }, input.readBoolean(), input.readLong())
+            }
+            require(input.available() == 0)
+            PlaylistMarks(favourites, recent, progress)
         }
 
         // Strings as an int length and UTF-8 bytes (writeUTF stops at 64 KB).

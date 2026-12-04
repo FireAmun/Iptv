@@ -27,6 +27,8 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.fireamun.iptv.core.data.ImportFailure
 import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.data.WatchProgress
+import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.SourceKind
 import com.fireamun.iptv.core.model.normalizeSourceName
@@ -110,7 +112,19 @@ fun DesktopApp(
     var openId by remember { mutableStateOf<String?>(null) }
     var marks by remember { mutableStateOf(PlaylistMarks()) }
     var view by remember { mutableStateOf<ChannelView?>(null) }
+    // Where the open playlist came from when it could not be saved (a saved one is asked from the library).
+    var openOrigin by remember { mutableStateOf<PlaylistOrigin?>(null) }
     val keys by produceState(emptyMap(), entries) { value = withContext(Dispatchers.Default) { PlaylistMarks.keysOf(entries) } }
+    // A series that is open shows its episodes, loaded from the server when it opens (kept while the playlist is open).
+    var series by remember { mutableStateOf<PlaylistEntry?>(null) }
+    var episodes by remember { mutableStateOf<List<PlaylistEntry>>(emptyList()) }
+    var season by remember { mutableStateOf<Int?>(null) }
+    val episodeCache = remember { HashMap<Long, List<PlaylistEntry>>() }
+    val episodeKeys = remember(episodes) { PlaylistMarks.keysOf(episodes) }
+    // Where the player starts the selected entry, and the entry waiting for "Continue or start over".
+    var startAt by remember { mutableStateOf(0L) }
+    var starts by remember { mutableStateOf(0) }
+    var asking by remember { mutableStateOf<Resume?>(null) }
     val groups = remember(entries) { DesktopLibrary.groups(entries) }
     val favouriteCount = remember(entries, keys, marks) { favouritesIn(entries, keys, marks).size }
     val shown = remember(entries, group, query, view, marks, keys) {
@@ -121,9 +135,10 @@ fun DesktopApp(
         }
     }
 
-    fun show(list: List<PlaylistEntry>, cleartext: Boolean, id: String? = null, kept: PlaylistMarks? = PlaylistMarks()) {
+    fun show(list: List<PlaylistEntry>, cleartext: Boolean, id: String? = null, kept: PlaylistMarks? = PlaylistMarks(), origin: PlaylistOrigin? = null) {
         entries = list; group = null; query = ""; selected = null; unencrypted = cleartext
-        openId = id; marks = kept ?: PlaylistMarks(); view = null
+        openId = id; marks = kept ?: PlaylistMarks(); view = null; openOrigin = origin
+        series = null; episodes = emptyList(); season = null; episodeCache.clear(); asking = null
         onFullScreen(false)
         if (kept == null) error = "The favourites and recently watched channels of this playlist could not be read. New ones are saved from now on."
     }
@@ -142,14 +157,35 @@ fun DesktopApp(
             }
         }
     }
-    fun mark(change: (PlaylistMarks) -> PlaylistMarks) {
-        marks = change(marks)
-        openId?.let { markWrites.trySend(it to change) }
+    /** Changes the marks of playlist [id]: on screen when it is still the open one, and on disk. */
+    fun mark(id: String?, change: (PlaylistMarks) -> PlaylistMarks) {
+        if (id == openId) marks = change(marks)
+        id?.let { markWrites.trySend(it to change) }
     }
-    fun play(entry: PlaylistEntry) {
-        selected = entry
-        keys[entry]?.let { key -> mark { it.watched(key) } }
+    fun mark(change: (PlaylistMarks) -> PlaylistMarks) = mark(openId, change)
+    fun keyOf(entry: PlaylistEntry): String? = keys[entry] ?: episodeKeys[entry]
+
+    /** Plays [entry] from [at]; [root] is the series an episode belongs to, which goes into Recently watched. */
+    fun start(entry: PlaylistEntry, at: Long, root: PlaylistEntry? = null) {
+        asking = null; startAt = at; selected = entry; starts++
+        keyOf(root ?: entry)?.let { key -> mark { it.watched(key) } }
     }
+    /** A film or episode stopped part way asks first, as on Android: continue, or start over. */
+    fun play(entry: PlaylistEntry, root: PlaylistEntry? = null) {
+        val resume = if (tracksProgress(entry)) marks.resumeAt(keyOf(entry)) else null
+        if (resume == null) start(entry, 0, root) else asking = Resume(entry, root, resume)
+    }
+    /** What the player reports about [entry]; kept against the playlist it was started from. */
+    fun hooksFor(entry: PlaylistEntry, at: Long): PlaybackHooks {
+        val id = openId
+        val key = keyOf(entry)?.takeIf { tracksProgress(entry) } ?: return PlaybackHooks(at)
+        return PlaybackHooks(at) { position, length, ended ->
+            // As on Android, a position under a second is not kept unless the video ended.
+            if (ended || position >= 1_000) mark(id) { it.progressed(key, WatchProgress(position, length.takeIf { it > 0 }, ended, System.currentTimeMillis())) }
+        }
+    }
+
+    suspend fun originOfOpen(): PlaylistOrigin = openOrigin ?: openId?.let { saved.origin(it) } ?: throw ImportFailure(ImportError.STORAGE)
 
     /** Runs [work] with the progress bar, turning failures into the message under the address field. */
     fun busy(work: suspend () -> Unit) {
@@ -179,7 +215,7 @@ fun DesktopApp(
             libraryBroken = false
             show(kept)
         } catch (failure: ImportFailure) {
-            show(list, origin.unencrypted)
+            show(list, origin.unencrypted, origin = origin)
             libraryBroken = failure.code == ImportError.STORAGE
             error = "The playlist opened, but it could not be saved on this computer."
         }
@@ -188,6 +224,30 @@ fun DesktopApp(
     fun open(input: String) = busy { loadAndSave(DesktopLibrary.originOf(input)) }
     fun switchTo(id: String) = busy { show(saved.activate(id)); directory = saved.directory() }
     fun refresh(id: String) = busy { loadAndSave(saved.origin(id)) }
+
+    /** Opens a series: its episodes come from the server playlist's login, once per series while the playlist is open. */
+    fun openSeries(entry: PlaylistEntry) {
+        val seriesId = entry.seriesId ?: return
+        series = entry; season = null; episodes = episodeCache[seriesId].orEmpty()
+        if (episodeCache.containsKey(seriesId)) return
+        loading = true; error = null
+        scope.launch {
+            try {
+                val list = library.episodes(originOfOpen(), seriesId)
+                episodeCache[seriesId] = list
+                if (series === entry) episodes = list
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: ImportFailure) {
+                error = if (failure.code == ImportError.NO_CONTENT) "This series has no episodes to play." else DesktopLibrary.message(failure.code)
+            } catch (_: Exception) {
+                error = "The episodes could not be loaded."
+            } finally {
+                loading = false
+            }
+        }
+    }
+    fun choose(entry: PlaylistEntry) = if (isSeries(entry)) openSeries(entry) else play(entry)
 
     // The playlist that was open last time comes back from disk, without the network.
     LaunchedEffect(saved) {
@@ -254,28 +314,36 @@ fun DesktopApp(
                             }
                             if (entries.isNotEmpty()) {
                                 item { SectionTitle("Channels") }
-                                item { GroupRow("Favourites · $favouriteCount", view == ChannelView.FAVOURITES, "view_favourites") { view = ChannelView.FAVOURITES; group = null } }
-                                item { GroupRow("Recently watched", view == ChannelView.RECENT, "view_recent") { view = ChannelView.RECENT; group = null } }
+                                item { GroupRow("Favourites · $favouriteCount", view == ChannelView.FAVOURITES, "view_favourites") { view = ChannelView.FAVOURITES; group = null; series = null } }
+                                item { GroupRow("Recently watched", view == ChannelView.RECENT, "view_recent") { view = ChannelView.RECENT; group = null; series = null } }
                                 item { SectionTitle("Groups") }
-                                item { GroupRow("All", view == null && group == null) { view = null; group = null } }
-                                items(groups) { name -> GroupRow(name, view == null && group == name) { view = null; group = name } }
+                                item { GroupRow("All", view == null && group == null) { view = null; group = null; series = null } }
+                                items(groups) { name -> GroupRow(name, view == null && group == name) { view = null; group = name; series = null } }
                             }
                         }
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         selected?.let { entry ->
-                            CompositionLocalProvider(LocalPlayerSetup provides remember(settings, sleep) { PlayerSetup(settings, sleep) }) {
+                            CompositionLocalProvider(
+                                LocalPlayerSetup provides remember(settings, sleep) { PlayerSetup(settings, sleep) },
+                                LocalPlayback provides remember(entry, startAt, starts) { hooksFor(entry, startAt) },
+                            ) {
                                 player(entry, Modifier.fillMaxWidth().weight(if (full) 1f else 0.6f), full, onFullScreen)
                             }
                         }
-                        if (!full) LazyColumn(Modifier.fillMaxWidth().weight(0.4f)) {
+                        val seriesShown = series
+                        if (!full && seriesShown != null) SeriesList(seriesShown, episodes, season, query, selected, marks, episodeKeys,
+                            Modifier.fillMaxWidth().weight(0.4f), onSeason = { season = it }, onBack = { series = null },
+                            onPlay = { episode -> play(episode, seriesShown) },
+                            onContinue = { episode, at -> start(episode, at, seriesShown) })
+                        if (!full && seriesShown == null) LazyColumn(Modifier.fillMaxWidth().weight(0.4f)) {
                             if (view == ChannelView.RECENT && marks.recent.isNotEmpty()) item {
                                 TextButton(onClick = { mark(PlaylistMarks::forgetRecent) }, Modifier.testTag("forget_recent")) { Text("Clear recently watched") }
                             }
                             items(shown) { entry ->
                                 val key = keys[entry]
                                 ChannelRow(entry, entry == selected, favourite = key != null && key in marks.favourites, canMark = key != null,
-                                    onPlay = { play(entry) }, onFavourite = { on -> key?.let { k -> mark { it.favourite(k, on) } } })
+                                    detail = progressLabel(entry, key, marks), onPlay = { choose(entry) }, onFavourite = { on -> key?.let { k -> mark { it.favourite(k, on) } } })
                             }
                             if (shown.isEmpty() && view != null && query.isBlank()) item {
                                 Text(if (view == ChannelView.FAVOURITES) "No favourites yet. Choose ☆ next to a channel to add it here."
@@ -287,6 +355,15 @@ fun DesktopApp(
                 }
             }
         }
+    }
+    asking?.let { resume ->
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = { Text("Continue watching?") },
+            text = { Text("${resume.entry.channel.title.orEmpty()} stopped at ${clock(resume.atMs)}.") },
+            confirmButton = { Button(onClick = { start(resume.entry, resume.atMs, resume.root) }, Modifier.testTag("resume_continue")) { Text("Continue") } },
+            dismissButton = { TextButton(onClick = { start(resume.entry, 0, resume.root) }, Modifier.testTag("resume_start_over")) { Text("Start over") } },
+        )
     }
     if (licences) LicencesDialog { licences = false }
     if (settingsOpen) SettingsDialog(settings) { settingsOpen = false }
@@ -379,12 +456,74 @@ internal fun isUnencrypted(text: String): Boolean = text.trim().startsWith("http
 /** What the channel list shows besides a group: the open playlist's favourites or recently watched. */
 enum class ChannelView { FAVOURITES, RECENT }
 
+/** A film or episode waiting for "Continue or start over". */
+private class Resume(val entry: PlaylistEntry, val root: PlaylistEntry?, val atMs: Long)
+
+/** A series row from a server playlist: it has no address of its own, and opens its episodes. */
+internal fun isSeries(entry: PlaylistEntry) = entry.channel.kind == ContentKind.SERIES && entry.address == null && entry.seriesId != null
+
+/** "Stopped at 12:34" or "Watched" for a film or episode with kept progress; "Series" for a series. */
+private fun progressLabel(entry: PlaylistEntry, key: String?, marks: PlaylistMarks): String? {
+    if (isSeries(entry)) return "Series"
+    val progress = key?.let { marks.progress[it] }?.takeIf { tracksProgress(entry) } ?: return null
+    return if (progress.completed) "Watched" else if (progress.positionMs >= 1_000) "Stopped at ${clock(progress.positionMs)}" else null
+}
+
+/** A series' episodes, by season, with Continue for the one watched last when it stopped part way. */
+@Composable
+private fun SeriesList(series: PlaylistEntry, episodes: List<PlaylistEntry>, season: Int?, query: String, selected: PlaylistEntry?, marks: PlaylistMarks,
+    keys: Map<PlaylistEntry, String>, modifier: Modifier, onSeason: (Int?) -> Unit, onBack: () -> Unit, onPlay: (PlaylistEntry) -> Unit,
+    onContinue: (PlaylistEntry, Long) -> Unit) {
+    val seasons = remember(episodes) { episodes.mapNotNull { it.channel.season }.distinct().sorted() }
+    val current = season?.takeIf { it in seasons } ?: seasons.firstOrNull()
+    val shown = remember(episodes, current, query) { DesktopLibrary.browse(episodes.filter { current == null || it.channel.season == current }, null, query) }
+    val last = remember(episodes, marks, keys) {
+        episodes.mapNotNull { episode -> keys[episode]?.let { marks.progress[it] }?.let { episode to it } }.maxByOrNull { it.second.watchedAtMs }
+            ?.let { (episode, _) -> keys[episode]?.let(marks::resumeAt)?.let { episode to it } }
+    }
+    LazyColumn(modifier.testTag("series")) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack, Modifier.testTag("series_back")) { Text("← Back") }
+                Text(series.channel.title.orEmpty(), Modifier.weight(1f), color = Saffron, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        last?.let { (episode, at) ->
+            item {
+                Button(onClick = { onContinue(episode, at) }, Modifier.padding(8.dp).testTag("series_continue")) {
+                    Text("Continue ${episodeName(episode)} from ${clock(at)}", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (seasons.size > 1) item {
+            Row(Modifier.padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                seasons.forEach { number ->
+                    FilterChip(number == current, onClick = { onSeason(number) }, label = { Text("Season $number") }, modifier = Modifier.testTag("season_$number"))
+                }
+            }
+        }
+        items(shown) { episode ->
+            ChannelRow(episode, episode == selected, favourite = false, canMark = false, detail = progressLabel(episode, keys[episode], marks),
+                title = episodeName(episode), tag = "episode", onPlay = { onPlay(episode) }, onFavourite = {})
+        }
+    }
+}
+
+/** "S1 E2 · Title", as the Android episode list names them. */
+private fun episodeName(episode: PlaylistEntry): String {
+    val channel = episode.channel
+    val number = listOfNotNull(channel.season?.let { "S$it" }, channel.episode?.let { "E$it" }).joinToString(" ")
+    return listOf(number, channel.title.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
+}
+
 /** A channel: its name plays it; the star adds it to or removes it from favourites. */
 @Composable
-private fun ChannelRow(entry: PlaylistEntry, current: Boolean, favourite: Boolean, canMark: Boolean, onPlay: () -> Unit, onFavourite: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().testTag("channel").clickable(onClick = onPlay), verticalAlignment = Alignment.CenterVertically) {
-        Text(entry.channel.title.orEmpty(), Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 8.dp),
+private fun ChannelRow(entry: PlaylistEntry, current: Boolean, favourite: Boolean, canMark: Boolean, detail: String? = null,
+    title: String = entry.channel.title.orEmpty(), tag: String = "channel", onPlay: () -> Unit, onFavourite: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().testTag(tag).clickable(onClick = onPlay), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f).padding(vertical = 10.dp, horizontal = 8.dp),
             color = if (current) Saffron else Cream, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        detail?.let { Text(it, Modifier.padding(horizontal = 8.dp).testTag("${tag}_detail"), color = Sand, style = MaterialTheme.typography.bodySmall, maxLines = 1) }
         if (canMark) {
             val label = if (favourite) "Remove from favourites" else "Add to favourites"
             TextButton(onClick = { onFavourite(!favourite) }, Modifier.testTag("favourite_toggle").semantics { contentDescription = label }) {
