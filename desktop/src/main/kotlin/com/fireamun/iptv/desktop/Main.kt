@@ -125,6 +125,13 @@ fun DesktopApp(
     var startAt by remember { mutableStateOf(0L) }
     var starts by remember { mutableStateOf(0) }
     var asking by remember { mutableStateOf<Resume?>(null) }
+    // The series the playing episode was started from (its list decides the next episode), the entry that has just
+    // ended, and whether its next-episode countdown was cancelled.
+    var playingSeries by remember { mutableStateOf<PlaylistEntry?>(null) }
+    var finished by remember { mutableStateOf<PlaylistEntry?>(null) }
+    var upNextCancelled by remember { mutableStateOf(false) }
+    val playingEpisodes = remember(playingSeries, episodes) { playingSeries?.seriesId?.let { episodeCache[it] }.orEmpty() }
+    val playingKeys = remember(playingEpisodes) { PlaylistMarks.keysOf(playingEpisodes) }
     val groups = remember(entries) { DesktopLibrary.groups(entries) }
     val favouriteCount = remember(entries, keys, marks) { favouritesIn(entries, keys, marks).size }
     val shown = remember(entries, group, query, view, marks, keys) {
@@ -139,6 +146,7 @@ fun DesktopApp(
         entries = list; group = null; query = ""; selected = null; unencrypted = cleartext
         openId = id; marks = kept ?: PlaylistMarks(); view = null; openOrigin = origin
         series = null; episodes = emptyList(); season = null; episodeCache.clear(); asking = null
+        playingSeries = null; finished = null
         onFullScreen(false)
         if (kept == null) error = "The favourites and recently watched channels of this playlist could not be read. New ones are saved from now on."
     }
@@ -163,11 +171,12 @@ fun DesktopApp(
         id?.let { markWrites.trySend(it to change) }
     }
     fun mark(change: (PlaylistMarks) -> PlaylistMarks) = mark(openId, change)
-    fun keyOf(entry: PlaylistEntry): String? = keys[entry] ?: episodeKeys[entry]
+    fun keyOf(entry: PlaylistEntry): String? = keys[entry] ?: episodeKeys[entry] ?: playingKeys[entry]
 
     /** Plays [entry] from [at]; [root] is the series an episode belongs to, which goes into Recently watched. */
     fun start(entry: PlaylistEntry, at: Long, root: PlaylistEntry? = null) {
         asking = null; startAt = at; selected = entry; starts++
+        playingSeries = root?.takeIf(::isSeries); finished = null; upNextCancelled = false
         keyOf(root ?: entry)?.let { key -> mark { it.watched(key) } }
     }
     /** A film or episode stopped part way asks first, as on Android: continue, or start over. */
@@ -178,12 +187,16 @@ fun DesktopApp(
     /** What the player reports about [entry]; kept against the playlist it was started from. */
     fun hooksFor(entry: PlaylistEntry, at: Long): PlaybackHooks {
         val id = openId
-        val key = keyOf(entry)?.takeIf { tracksProgress(entry) } ?: return PlaybackHooks(at)
-        return PlaybackHooks(at) { position, length, ended ->
+        val onEnd = { finished = entry }
+        val key = keyOf(entry)?.takeIf { tracksProgress(entry) } ?: return PlaybackHooks(at, onEnd)
+        return PlaybackHooks(at, onEnd) { position, length, ended ->
             // As on Android, a position under a second is not kept unless the video ended.
             if (ended || position >= 1_000) mark(id) { it.progressed(key, WatchProgress(position, length.takeIf { it > 0 }, ended, System.currentTimeMillis())) }
         }
     }
+
+    /** The next episode starts where it stopped, if it was watched part way, without asking: the countdown was the question. */
+    fun playNext(next: PlaylistEntry) = start(next, (if (tracksProgress(next)) marks.resumeAt(keyOf(next)) else null) ?: 0, playingSeries)
 
     suspend fun originOfOpen(): PlaylistOrigin = openOrigin ?: openId?.let { saved.origin(it) } ?: throw ImportFailure(ImportError.STORAGE)
 
@@ -330,6 +343,14 @@ fun DesktopApp(
                             ) {
                                 player(entry, Modifier.fillMaxWidth().weight(if (full) 1f else 0.6f), full, onFullScreen)
                             }
+                        }
+                        // At the end of an episode the next one in its series starts after a countdown, unless turned off
+                        // or cancelled. The card sits under the player: nothing can be drawn over VLC's video window.
+                        val upNext = selected?.takeIf { it === finished && settings.choices.autoplayNext && !upNextCancelled }
+                            ?.let { nextEpisode(playingEpisodes, it) }
+                        if (upNext != null) {
+                            val seconds = rememberUpNextCountdown(upNext) { playNext(upNext) }
+                            UpNextCard(upNext, seconds, onPlay = { playNext(upNext) }, onCancel = { upNextCancelled = true }, Modifier.fillMaxWidth())
                         }
                         val seriesShown = series
                         if (!full && seriesShown != null) SeriesList(seriesShown, episodes, season, query, selected, marks, episodeKeys,
@@ -510,7 +531,7 @@ private fun SeriesList(series: PlaylistEntry, episodes: List<PlaylistEntry>, sea
 }
 
 /** "S1 E2 · Title", as the Android episode list names them. */
-private fun episodeName(episode: PlaylistEntry): String {
+internal fun episodeName(episode: PlaylistEntry): String {
     val channel = episode.channel
     val number = listOfNotNull(channel.season?.let { "S$it" }, channel.episode?.let { "E$it" }).joinToString(" ")
     return listOf(number, channel.title.orEmpty()).filter(String::isNotBlank).joinToString(" · ")

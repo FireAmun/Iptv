@@ -200,4 +200,41 @@ class PlayerWindowTest {
             }
         }
     }
+
+    /** A real video that plays to its end says so once (what starts the next episode), with a last "watched" report. */
+    @Test fun theEndOfAVideoIsReportedOnce() {
+        assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
+        assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
+        served { server ->
+            val clip = PlaylistEntry(Channel(1, "Clip", "Tests"), address(server, "/synthetic-test.mp4"))
+            val ends = java.util.concurrent.atomic.AtomicInteger()
+            val reports = java.util.concurrent.CopyOnWriteArrayList<Triple<Long, Long, Boolean>>()
+            // The 30-second clip starts 5 seconds before its end.
+            val hooks = PlaybackHooks(25_000, onEnded = { ends.incrementAndGet() }) { position, length, ended -> reports += Triple(position, length, ended) }
+            lateinit var window: ComposeWindow
+            SwingUtilities.invokeAndWait {
+                window = ComposeWindow().apply {
+                    title = "Amar Iptv end check"
+                    setSize(960, 640)
+                    setLocation(80, 80)
+                    setContent {
+                        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) {
+                            CompositionLocalProvider(LocalPlayback provides hooks) { PlayerPane(clip, Modifier.fillMaxSize()) }
+                        }
+                    }
+                    isVisible = true
+                }
+            }
+            try {
+                val deadline = System.currentTimeMillis() + 25_000
+                while (ends.get() == 0 && System.currentTimeMillis() < deadline) Thread.sleep(100)
+                assertTrue("The end was not reported: $reports", ends.get() == 1)
+                Thread.sleep(2_000)
+                assertTrue("The end was reported more than once", ends.get() == 1)
+                assertTrue("No watched report at the end: $reports", reports.lastOrNull()?.third == true)
+            } finally {
+                SwingUtilities.invokeAndWait { window.dispose() }
+            }
+        }
+    }
 }
