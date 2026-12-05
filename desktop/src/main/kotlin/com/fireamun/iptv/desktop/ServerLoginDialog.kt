@@ -13,16 +13,22 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.fireamun.iptv.core.model.normalizeSourceName
 
+/** A saved server login to edit: its playlist name and login, filled in so nothing has to be typed again. */
+class LoginDraft(val name: String, val origin: PlaylistOrigin.Server) {
+    override fun toString() = "[protected server login]"
+}
+
 /**
  * The Android app's Server login form: a playlist name, the server address, user name and password of an
- * Xtream-compatible provider. The login stays in this form until Connect hands it over; Cancel forgets it.
+ * Xtream-compatible provider. The login stays in this form until Connect hands it over; Cancel forgets it. With
+ * [editing], the form starts from a saved login (the password stays hidden) and Connect updates that playlist.
  */
 @Composable
-fun ServerLoginDialog(onConnect: (name: String, origin: PlaylistOrigin.Server) -> Unit, onDismiss: () -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var server by remember { mutableStateOf("") }
-    var username by remember { mutableStateOf("") }
-    var password by remember { mutableStateOf("") }
+fun ServerLoginDialog(onConnect: (name: String, origin: PlaylistOrigin.Server) -> Unit, onDismiss: () -> Unit, editing: LoginDraft? = null) {
+    var name by remember { mutableStateOf(editing?.name.orEmpty()) }
+    var server by remember { mutableStateOf(editing?.origin?.server.orEmpty()) }
+    var username by remember { mutableStateOf(editing?.origin?.username.orEmpty()) }
+    var password by remember { mutableStateOf(editing?.origin?.password.orEmpty()) }
     var refused by remember { mutableStateOf(false) }
     val valid = normalizeSourceName(name) != null && server.isNotBlank() && username.isNotEmpty() && password.isNotEmpty()
     fun clear() { name = ""; server = ""; username = ""; password = "" }
@@ -37,10 +43,12 @@ fun ServerLoginDialog(onConnect: (name: String, origin: PlaylistOrigin.Server) -
     fun dismiss() { clear(); onDismiss() }
     AlertDialog(
         onDismissRequest = ::dismiss,
-        title = { Text("Server login") },
+        title = { Text(if (editing == null) "Server login" else "Edit login") },
         text = {
             Column(Modifier.width(460.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Use your Xtream-compatible provider details. Your playlist is saved on this computer.", color = Sand, style = MaterialTheme.typography.bodyMedium)
+                Text(if (editing == null) "Use your Xtream-compatible provider details. Your playlist is saved on this computer."
+                    else "Change what your provider gave you. The playlist keeps its favourites and recently watched.",
+                    color = Sand, style = MaterialTheme.typography.bodyMedium)
                 LoginField(name, { if (it.length <= 128) name = it }, "Playlist name", "playlist_name")
                 LoginField(server, { if (it.length <= 2048) { server = it; refused = false } }, "Server address", "server_url")
                 if (isUnencrypted(server)) Text(HTTP_NOTICE_TYPING, Modifier.testTag("login_http_notice"), color = Sand, style = MaterialTheme.typography.bodySmall)

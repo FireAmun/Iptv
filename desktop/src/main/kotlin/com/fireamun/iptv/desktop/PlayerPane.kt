@@ -44,7 +44,8 @@ private class LastSeen { var positionMs = -1L; var lengthMs = 0L; var ended = fa
 
 /**
  * Plays [entry] with libVLC in a native video area, with its title, state, Pause/Play, seeking (when the stream
- * allows it), audio and subtitle tracks, volume and full screen. Double-clicking the video also toggles full screen.
+ * allows it), audio and subtitle tracks, volume and full screen. Double-clicking the video also toggles full screen, and
+ * the window's keyboard shortcuts work it while it shows.
  */
 @Composable
 fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: Boolean = false, onFullScreen: (Boolean) -> Unit = {}) {
@@ -151,6 +152,69 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     }
     LaunchedEffect(player, choices.picture, area) { player.setPicture(choices.picture, area.first, area.second) }
 
+    // Pause and Play, from the button or Space. libVLC can drop a play asked for just after a seek made while paused,
+    // so a play is asked again, once a second up to three times, while the player still says it is paused and nothing
+    // newer was asked.
+    val pauseRequest = remember(player) { arrayOfNulls<Pair<Boolean, Long>>(1) }
+    fun requestPause(pause: Boolean) {
+        val request = pause to System.nanoTime() / 1_000_000
+        pauseRequest[0] = request
+        scope.launch {
+            player.setPaused(pause)
+            if (!pause) repeat(3) {
+                delay(1_000)
+                if (pauseRequest[0] !== request || player.snapshot().state != PlaybackState.PAUSED) return@launch
+                player.setPaused(false)
+            }
+        }
+    }
+
+    // The window's keys (see PlayerShortcuts). Snapshots arrive every quarter second, so quick presses build on the
+    // last thing asked for rather than on a state, position or volume the player has not reported yet.
+    val latest by rememberUpdatedState(snapshot to outcome)
+    DisposableEffect(player, setup.shortcuts) {
+        var muteTo: Pair<Boolean, Long>? = null
+        var seekTo: Pair<Long, Long>? = null
+        var volumeTo: Pair<Int, Long>? = null
+        fun now() = System.nanoTime() / 1_000_000
+        fun <T> Pair<T, Long>?.pending(within: Long = PENDING_MS): T? = this?.takeIf { now() - it.second < within }?.first
+        val detach = setup.shortcuts.attach { command ->
+            val (shown, state) = latest
+            when (command) {
+                PlayerCommand.PLAY_PAUSE -> {
+                    if (state != PlaybackOutcome.PLAYING && state != PlaybackOutcome.PAUSED) return@attach false
+                    // A quick second press undoes the first; after that, what the player reports decides.
+                    requestPause(!(pauseRequest[0].pending(within = TOGGLE_PENDING_MS) ?: (state == PlaybackOutcome.PAUSED)))
+                    true
+                }
+                PlayerCommand.BACK, PlayerCommand.FORWARD -> {
+                    if (!shown.seekable || shown.lengthMs <= 0) return@attach false
+                    val from = seekTo.pending() ?: shown.timeMs
+                    val step = if (command == PlayerCommand.FORWARD) SEEK_STEP_MS else -SEEK_STEP_MS
+                    val target = (from + step).coerceIn(0, shown.lengthMs)
+                    seekTo = target to now()
+                    scope.launch { player.seek(target) }
+                    true
+                }
+                PlayerCommand.LOUDER, PlayerCommand.QUIETER -> {
+                    val from = volumeTo.pending() ?: shown.volume.coerceIn(0, 100)
+                    val target = (from + if (command == PlayerCommand.LOUDER) VOLUME_STEP else -VOLUME_STEP).coerceIn(0, 100)
+                    volumeTo = target to now()
+                    scope.launch { player.setVolume(target) }
+                    true
+                }
+                PlayerCommand.MUTE -> {
+                    val mute = !(muteTo.pending(within = TOGGLE_PENDING_MS) ?: shown.muted)
+                    muteTo = mute to now()
+                    scope.launch { player.setMuted(mute) }
+                    true
+                }
+                PlayerCommand.FULL_SCREEN -> { toggleFullScreen(); true }
+            }
+        }
+        onDispose(detach)
+    }
+
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
             SwingPanel(background = Color.Black, factory = { canvas }, modifier = Modifier.fillMaxSize())
@@ -166,7 +230,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         SeekBar(snapshot, Modifier.fillMaxWidth()) { target -> scope.launch { player.seek(target) } }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val playing = outcome == PlaybackOutcome.PLAYING
-            OutlinedButton(onClick = { scope.launch { player.setPaused(playing) } }, Modifier.testTag("player_pause"),
+            OutlinedButton(onClick = { requestPause(playing) }, Modifier.testTag("player_pause"),
                 enabled = playing || outcome == PlaybackOutcome.PAUSED) {
                 Text(if (outcome == PlaybackOutcome.PAUSED) "Play" else "Pause")
             }
@@ -201,6 +265,9 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
 
 private const val PROGRESS_EVERY_MS = 10_000L
 private const val RESUME_SLACK_MS = 3_000L
+private const val PENDING_MS = 1_500L
+/** Long enough for the next snapshot to show a pause or mute; a press after that goes by what the player reports. */
+private const val TOGGLE_PENDING_MS = 600L
 
 /** Position and length with a slider when the stream can seek; "Live" otherwise. */
 @Composable

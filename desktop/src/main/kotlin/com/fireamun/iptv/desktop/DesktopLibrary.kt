@@ -4,12 +4,12 @@ import com.fireamun.iptv.core.data.HttpPlaylistLoader
 import com.fireamun.iptv.core.data.ImportFailure
 import com.fireamun.iptv.core.data.M3uParser
 import com.fireamun.iptv.core.data.PlaylistEntry
-import com.fireamun.iptv.core.data.XtreamConnection
 import com.fireamun.iptv.core.data.XtreamLoader
 import com.fireamun.iptv.core.model.CategoryLocks
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.MediaAddress
+import com.fireamun.iptv.core.model.ProviderAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -60,13 +60,16 @@ class DesktopLibrary(
      * loads them when a series opens. Other playlists list episodes as items of their own.
      */
     suspend fun episodes(origin: PlaylistOrigin, seriesId: Long): List<PlaylistEntry> {
-        val connection = when (origin) {
-            is PlaylistOrigin.Server -> origin.connection
-            is PlaylistOrigin.Web -> XtreamConnection.fromPlaylistUrl(origin.address)
-            is PlaylistOrigin.LocalFile -> null
-        } ?: throw ImportFailure(ImportError.NO_CONTENT)
+        val connection = origin.xtream ?: throw ImportFailure(ImportError.NO_CONTENT)
         return xtream.episodes(connection, seriesId)
     }
+
+    /**
+     * The subscription details [origin]'s provider reports, in one short request, as the Android app asks when Check is
+     * pressed. Only a server login or a server playlist address has a provider to ask.
+     */
+    suspend fun account(origin: PlaylistOrigin): ProviderAccount =
+        xtream.account(origin.xtream ?: throw ImportFailure(ImportError.NO_CONTENT))
 
     companion object {
         /** A web address, or an existing file on this computer; anything else is not a playlist location. */
@@ -84,9 +87,14 @@ class DesktopLibrary(
             return LibrarySection.entries.mapNotNull { section -> counts[section]?.let { section to it } }
         }
 
-        /** Group names in playlist order, without blanks or repeats. */
-        fun groups(entries: List<PlaylistEntry>): List<String> =
-            entries.mapNotNull { it.channel.group?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+        /**
+         * Group names without blanks or repeats: from A to Z, as the Android app lists categories (ignoring case here), or
+         * in the order the playlist gives them.
+         */
+        fun groups(entries: List<PlaylistEntry>, order: GroupOrder = GroupOrder.A_TO_Z): List<String> {
+            val names = entries.mapNotNull { it.channel.group?.trim()?.takeIf(String::isNotEmpty) }.distinct()
+            return if (order == GroupOrder.PLAYLIST) names else names.sortedWith(String.CASE_INSENSITIVE_ORDER.thenBy { it })
+        }
 
         /** Entries in [group] (all when null) whose title contains [query], ignoring case. */
         fun browse(entries: List<PlaylistEntry>, group: String?, query: String): List<PlaylistEntry> {

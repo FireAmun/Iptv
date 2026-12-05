@@ -53,7 +53,7 @@ class SavedPlaylistsTest {
         assertEquals(77L, a.seriesId); assertEquals("series:77", a.providerKey)
         assertEquals("https://images.example/77.jpg", a.artwork!!.reveal()); assertEquals("films.example", a.guideId)
         assertEquals(bare.channel, b.channel); assertNull(b.address); assertNull(b.artwork); assertNull(b.guideId)
-        assertEquals(SavedPlaylist(restored.playlist.id, "provider.example", SourceKind.URL, 1_000, 2, unencrypted = false), restored.playlist)
+        assertEquals(SavedPlaylist(restored.playlist.id, "provider.example", SourceKind.URL, 1_000, 2, unencrypted = false, account = true), restored.playlist)
     }
 
     @Test fun openingTheSameAddressAgainUpdatesItAndKeepsItsName() = runBlocking {
@@ -72,7 +72,7 @@ class SavedPlaylistsTest {
     @Test fun aServerLoginIsKeptAndUpdated() = runBlocking {
         val login = PlaylistOrigin.Server.create("https://tv.provider.example:8443/base", "amar", "secret-password")!!
         val first = store().save(login, entries("One"), name = "My provider")
-        assertEquals(SavedPlaylist(first.playlist.id, "My provider", SourceKind.XTREAM, 1_000, 1, unencrypted = false), first.playlist)
+        assertEquals(SavedPlaylist(first.playlist.id, "My provider", SourceKind.XTREAM, 1_000, 1, unencrypted = false, account = true), first.playlist)
 
         val origin = store().origin(first.playlist.id) as PlaylistOrigin.Server
         assertEquals("https://tv.provider.example:8443/base/", origin.server)
@@ -89,6 +89,48 @@ class SavedPlaylistsTest {
         val shown = store().directory().playlists
         assertEquals(listOf("Renamed", "tv.provider.example"), shown.map { it.name })
         assertEquals(listOf(false, true), shown.map { it.unencrypted })
+    }
+
+    /** Only a server login or a server playlist address (get.php) has a provider to ask for the subscription. */
+    @Test fun playlistsWithAProviderLoginCanBeAskedAboutTheirSubscription() = runBlocking {
+        val file = temporary.newFile("Family list.m3u")
+        store().save(PlaylistOrigin.LocalFile(file.path), entries("A"))
+        store().save(PlaylistOrigin.Web(MediaAddress.parse("https://plain.example/list.m3u")!!), entries("B"))
+        store().save(web, entries("C"))
+        store().save(PlaylistOrigin.Server.create("https://tv.provider.example", "amar", "secret")!!, entries("D"))
+        assertEquals(listOf(false, false, true, true), store().directory().playlists.map { it.account })
+        assertNull(PlaylistOrigin.LocalFile(file.path).xtream)
+        assertNotNull(web.xtream)
+    }
+
+    /**
+     * An edited login replaces the playlist it was edited from, keeping its place, favourites and history, even with
+     * another user name; a login another saved playlist already has is refused and changes nothing.
+     */
+    @Test fun anEditedLoginReplacesItsPlaylist() = runBlocking {
+        val first = store().save(PlaylistOrigin.Server.create("https://tv.provider.example", "amar", "secret")!!, entries("One"), name = "Mine")
+        val key = PlaylistMarks.keysOf(entries("One")).values.single()
+        store().updateMarks(first.playlist.id) { it.favourite(key, true) }
+        val other = store().save(PlaylistOrigin.Server.create("https://tv.provider.example", "guest", "pass")!!, entries("Two"), name = "Guest")
+
+        val edited = PlaylistOrigin.Server.create("https://new.provider.example", "amar2", "new")!!
+        store().checkLoginFree(edited, first.playlist.id)
+        val saved = store(now = 2_000).save(edited, entries("One", "Three"), name = "Mine", replacing = first.playlist.id)
+        assertEquals(first.playlist.id, saved.playlist.id)
+        assertEquals(setOf(key), saved.marks!!.favourites)
+        assertEquals(listOf("Mine", "Guest"), store().directory().playlists.map { it.name })
+        assertEquals(listOf(2, 1), store().directory().playlists.map { it.count })
+        val origin = store().origin(first.playlist.id) as PlaylistOrigin.Server
+        assertEquals("https://new.provider.example/" to "amar2", origin.server to origin.username)
+
+        // The guest login is taken by the other playlist.
+        val taken = PlaylistOrigin.Server.create("https://tv.provider.example", "guest", "other")!!
+        assertThrows(LoginInUse::class.java) { runBlocking { store().checkLoginFree(taken, first.playlist.id) } }
+        assertThrows(LoginInUse::class.java) { runBlocking { store().save(taken, entries("X"), replacing = first.playlist.id) } }
+        assertEquals("amar2", (store().origin(first.playlist.id) as PlaylistOrigin.Server).username)
+        // Its own login is free for it, and a playlist that is gone cannot be replaced.
+        store().checkLoginFree(taken, other.playlist.id)
+        assertEquals(ImportError.STORAGE, assertThrows(ImportFailure::class.java) { runBlocking { store().save(edited, entries("X"), replacing = "missing") } }.code)
     }
 
     @Test fun loginsTheAndroidAppRefusesAreRefused() {

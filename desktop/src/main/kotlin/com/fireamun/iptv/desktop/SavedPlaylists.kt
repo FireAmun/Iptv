@@ -52,10 +52,16 @@ sealed interface PlaylistOrigin {
         is Server -> "server:$server\u0000$username"
     }
     val unencrypted: Boolean get() = when (this) { is Web -> address.isCleartext; is LocalFile -> false; is Server -> connection.address.isCleartext }
+    /** The provider login behind a server login or a server playlist address (get.php), as the Android app finds it. */
+    val xtream: XtreamConnection? get() = when (this) { is Server -> connection; is Web -> XtreamConnection.fromPlaylistUrl(address); is LocalFile -> null }
 }
 
-/** A saved playlist as the list shows it. */
-data class SavedPlaylist(val id: String, val name: String, val kind: SourceKind, val savedAtMillis: Long, val count: Int, val unencrypted: Boolean) {
+/** Another saved playlist already has the server and user name an edited login was given. */
+class LoginInUse : Exception("Another saved playlist has this login")
+
+/** A saved playlist as the list shows it. [account] is true when its provider can be asked for the subscription details. */
+data class SavedPlaylist(val id: String, val name: String, val kind: SourceKind, val savedAtMillis: Long, val count: Int, val unencrypted: Boolean,
+    val account: Boolean = false) {
     override fun toString() = "[saved playlist]"
 }
 
@@ -83,7 +89,7 @@ class SavedPlaylists(
     private var key: SecretKeySpec? = null
 
     private class Record(val id: String, val name: String, val savedAtMillis: Long, val count: Int, val origin: PlaylistOrigin) {
-        fun shown() = SavedPlaylist(id, name, origin.kind, savedAtMillis, count, origin.unencrypted)
+        fun shown() = SavedPlaylist(id, name, origin.kind, savedAtMillis, count, origin.unencrypted, origin.xtream != null)
     }
     private class Index(val records: List<Record>, val activeId: String?)
 
@@ -98,12 +104,15 @@ class SavedPlaylists(
     /**
      * Saves [entries] from [origin] and makes it the open playlist. Opening the same address, file or login again
      * replaces its channels and keeps its name unless [name] gives a new one; a new playlist takes [name] or a name from
-     * the address, file or server.
+     * the address, file or server. [replacing] is a saved playlist whose login was edited: it takes the new login and
+     * keeps its favourites and history, unless another saved playlist already has that login ([LoginInUse]).
      */
-    suspend fun save(origin: PlaylistOrigin, entries: List<PlaylistEntry>, name: String? = null): LoadedPlaylist = locked {
+    suspend fun save(origin: PlaylistOrigin, entries: List<PlaylistEntry>, name: String? = null, replacing: String? = null): LoadedPlaylist = locked {
         if (entries.size > MAX_CATALOGUE_ENTRIES) throw ImportFailure(ImportError.TOO_MANY_ENTRIES)
         val index = readIndex()
-        val previous = index.records.firstOrNull { it.origin.identity == origin.identity }
+        val previous = replacing?.let { id -> index.records.firstOrNull { it.id == id } ?: throw ImportFailure(ImportError.STORAGE) }
+            ?: index.records.firstOrNull { it.origin.identity == origin.identity }
+        if (replacing != null) checkLoginFree(index, origin, replacing)
         val id = previous?.id ?: newId()
         val record = Record(id, name?.let(::normalizeSourceName) ?: previous?.name ?: defaultName(origin), clock(), entries.size, origin)
         writeSealed(playlistFile(id), "playlist:$id", encodeEntries(entries))
@@ -120,6 +129,13 @@ class SavedPlaylists(
         val loaded = load(record)
         if (index.activeId != id) writeIndex(Index(index.records, id))
         loaded
+    }
+
+    /** Throws [LoginInUse] when a saved playlist other than [replacing] already has [origin]'s login; asked before loading. */
+    suspend fun checkLoginFree(origin: PlaylistOrigin, replacing: String) = locked { checkLoginFree(readIndex(), origin, replacing) }
+
+    private fun checkLoginFree(index: Index, origin: PlaylistOrigin, replacing: String) {
+        if (index.records.any { it.id != replacing && it.origin.identity == origin.identity }) throw LoginInUse()
     }
 
     /** Where [id] came from, to load it again. */

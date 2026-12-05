@@ -8,6 +8,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
 import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.model.Channel
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -232,6 +233,68 @@ class PlayerWindowTest {
                 Thread.sleep(2_000)
                 assertTrue("The end was reported more than once", ends.get() == 1)
                 assertTrue("No watched report at the end: $reports", reports.lastOrNull()?.third == true)
+            } finally {
+                SwingUtilities.invokeAndWait { window.dispose() }
+            }
+        }
+    }
+
+    /**
+     * The window's keys work the real player: Space pauses (which reports where it stopped), two quick presses of Left
+     * go back twenty seconds rather than ten, Space plays again and F asks for full screen.
+     */
+    @Test fun keysWorkTheRealPlayer() {
+        assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
+        assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
+        served { server ->
+            val clip = PlaylistEntry(Channel(1, "Clip", "Tests"), address(server, "/synthetic-test.mp4"))
+            val reports = java.util.concurrent.CopyOnWriteArrayList<Long>()
+            val fullScreen = java.util.concurrent.atomic.AtomicInteger()
+            val shortcuts = PlayerShortcuts()
+            val hooks = PlaybackHooks(15_000) { position, _, _ -> reports += position }
+            lateinit var window: ComposeWindow
+            SwingUtilities.invokeAndWait {
+                window = ComposeWindow().apply {
+                    title = "Amar Iptv keys check"
+                    setSize(960, 640)
+                    setLocation(80, 80)
+                    setContent {
+                        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) {
+                            CompositionLocalProvider(LocalPlayback provides hooks, LocalPlayerSetup provides PlayerSetup(DesktopSettings(file = null), SleepTimer(), shortcuts)) {
+                                PlayerPane(clip, Modifier.fillMaxSize(), onFullScreen = { if (it) fullScreen.incrementAndGet() })
+                            }
+                        }
+                    }
+                    isVisible = true
+                }
+            }
+            fun press(key: androidx.compose.ui.input.key.Key): Boolean { var used = false; SwingUtilities.invokeAndWait { used = shortcuts.handle(key, down = true); shortcuts.released(key) }; return used }
+            fun nextReport(within: Long): Long {
+                val before = reports.size
+                val deadline = System.currentTimeMillis() + within
+                while (reports.size == before && System.currentTimeMillis() < deadline) Thread.sleep(50)
+                assertTrue("No report: $reports", reports.size > before)
+                return reports.last()
+            }
+            try {
+                // The first regular report (ten seconds after the 30-second clip reached 15 s) shows it really plays.
+                nextReport(within = 25_000)
+                assertTrue(press(androidx.compose.ui.input.key.Key.Spacebar))
+                val paused = nextReport(within = 3_000)
+                assertTrue("Did not pause between 21 and 29 s: $reports", paused in 21_000..29_000)
+                assertTrue(press(androidx.compose.ui.input.key.Key.DirectionLeft))
+                assertTrue(press(androidx.compose.ui.input.key.Key.DirectionLeft))
+                // Played straight after the seeks: libVLC may drop that play, and the player asks again.
+                Thread.sleep(800)
+                assertTrue(press(androidx.compose.ui.input.key.Key.Spacebar))
+                Thread.sleep(2_500)
+                assertTrue(press(androidx.compose.ui.input.key.Key.Spacebar))
+                val back = nextReport(within = 3_000)
+                // It played again for a second or two; one press of Left would leave it about ten seconds later.
+                assertTrue("Two presses of Left did not go back 20 s from $paused: $reports", back in (paused - 20_000)..(paused - 16_500))
+                assertTrue(press(androidx.compose.ui.input.key.Key.F))
+                SwingUtilities.invokeAndWait { }
+                assertEquals(1, fullScreen.get())
             } finally {
                 SwingUtilities.invokeAndWait { window.dispose() }
             }

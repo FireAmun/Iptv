@@ -11,6 +11,14 @@ import org.junit.runners.model.Statement
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.Dispatchers
 
+/**
+ * A test that does a lot of real work (such as a 100,000-item catalogue) may need longer than CI's stall limit on a slow
+ * emulator. It gets [seconds] instead, when that is longer; every other test keeps the limit CI gives.
+ */
+@Retention(AnnotationRetention.RUNTIME)
+@Target(AnnotationTarget.FUNCTION)
+annotation class DiagnosticTimeout(val seconds: Long)
+
 /** Test APK only. CI can bound a stalled test and retain safe Java stacks in its report. */
 class TestDiagnostics : TestRule {
     enum class Phase { TEST_START, BEFORE_LIBRARY_RESET, AFTER_LIBRARY_RESET, BEFORE_LOCALE_RESET, AFTER_LOCALE_RESET, BEFORE_COMPOSE_IDLE, AFTER_COMPOSE_IDLE, BEFORE_SCENARIO_CLOSE, AFTER_SCENARIO_CLOSE, COMPLETE }
@@ -23,6 +31,7 @@ class TestDiagnostics : TestRule {
         override fun evaluate() {
             val finished = AtomicBoolean(false)
             val seconds = InstrumentationRegistry.getArguments().getString("diagnosticTimeoutSeconds")?.toLongOrNull()?.takeIf { it in 1..600 }
+                ?.let { limit -> maxOf(limit, description.getAnnotation(DiagnosticTimeout::class.java)?.seconds?.coerceIn(1, 600) ?: 0) }
             val watchdog = seconds?.let {
                 Thread({
                     try { Thread.sleep(it * 1000) } catch (_: InterruptedException) { return@Thread }

@@ -20,6 +20,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
@@ -588,12 +589,13 @@ class DesktopAppTest {
      * A server playlist that falls back to its login (get.php answers 404) with one live channel, one film and one series:
      * Pilot (S1 E1), Second (S1 E2) and Return (S2 E1).
      */
-    private fun seriesServer() = mockwebserver3.MockWebServer().apply {
+    private fun seriesServer(userInfo: () -> String = { """{"user_info":{"auth":"1","status":"Active","exp_date":null,"allowed_output_formats":["m3u8","ts"]}}""" }) =
+        mockwebserver3.MockWebServer().apply {
         dispatcher = object : mockwebserver3.Dispatcher() {
             override fun dispatch(request: mockwebserver3.RecordedRequest): mockwebserver3.MockResponse {
                 if (request.url.encodedPath.endsWith("get.php")) return mockwebserver3.MockResponse(code = 404)
                 return mockwebserver3.MockResponse(body = when (request.url.queryParameter("action")) {
-                    null -> """{"user_info":{"auth":"1","status":"Active","exp_date":null,"allowed_output_formats":["m3u8","ts"]}}"""
+                    null -> userInfo()
                     "get_live_categories" -> """[{"category_id":"1","category_name":"Live group"}]"""
                     "get_live_streams" -> """[{"stream_id":10,"name":"Live fixture","category_id":"1"}]"""
                     "get_vod_categories" -> """[{"category_id":"2","category_name":"Film group"}]"""
@@ -693,5 +695,211 @@ class DesktopAppTest {
             waitForIdle()
             onNodeWithTag("up_next_title").assertTextEquals("S1 E2 · Second")
         }
+    }
+
+
+    /**
+     * As on Android, the subscription is asked for only when Check is pressed: opening the dialog sends nothing, the
+     * answer stays while the app runs, and a login the provider refuses says so.
+     */
+    @Test fun theSubscriptionIsCheckedOnlyWhenAsked() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        val expires = System.currentTimeMillis() / 1000 + 3 * 86_400 + 3_600
+        val info = java.util.concurrent.atomic.AtomicReference("""{"user_info":{"auth":"1","status":"Active","exp_date":"$expires","is_trial":"0","active_cons":"1","max_connections":"2"}}""")
+        val asked = java.util.concurrent.atomic.AtomicInteger()
+        seriesServer(userInfo = { asked.incrementAndGet(); info.get() }).use { server ->
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null },
+                        player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
+                }
+            }
+            onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
+            onNodeWithTag("open").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_live").fetchSemanticsNodes().isNotEmpty() }
+            val opened = asked.get()
+
+            onNodeWithTag("saved_menu").performClick()
+            // A playlist address has no login form to edit, but its provider can be asked.
+            onNodeWithTag("saved_edit_login").assertDoesNotExist()
+            onNodeWithTag("saved_subscription").performClick()
+            onNodeWithTag("account_line").assertTextEquals("Press Check to ask your provider. The app only asks when you do.")
+            onNodeWithTag("account_check").assertTextEquals("Check subscription")
+            assertEquals(opened, asked.get())
+
+            onNodeWithTag("account_check").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Active").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals(opened + 1, asked.get())
+            onNodeWithTag("account_expiry").assertTextContains("· 3 days left", substring = true)
+            onNodeWithTag("account_connections").assertTextEquals("Connections in use: 1 of 2")
+            onNodeWithTag("account_check").assertTextEquals("Check again")
+
+            // Closed and opened again, the answer is still there; nothing more is asked.
+            onNodeWithTag("account_close").performClick()
+            onNodeWithTag("saved_menu").performClick()
+            onNodeWithTag("saved_subscription").performClick()
+            onNodeWithTag("account_line").assertTextEquals("Active")
+            assertEquals(opened + 1, asked.get())
+
+            // A login the provider no longer accepts.
+            info.set("""{"user_info":{"auth":"0"}}""")
+            onNodeWithTag("account_check").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Your provider refused this login.").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("account_expiry").assertDoesNotExist()
+            onNodeWithTag("account_close").performClick()
+        }
+    }
+
+    /**
+     * Edit login opens the form filled in from the saved login. The edited login replaces that playlist and keeps its
+     * favourites; a server and user name another saved playlist has is refused.
+     */
+    @Test fun aSavedLoginIsEditedWithoutTypingItAgain() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        seriesServer().use { server ->
+            val saved = library()
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { saved }, openFile = { null },
+                        player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
+                }
+            }
+            fun login(name: String, user: String) {
+                onNodeWithTag("server_login").performClick()
+                onNodeWithTag("playlist_name").performTextInput(name)
+                onNodeWithTag("server_url").performTextInput(server.url("/").toString())
+                onNodeWithTag("server_username").performTextInput(user)
+                onNodeWithTag("server_password").performTextInput("secret")
+                onNodeWithTag("submit_login").performClick()
+            }
+            login("My provider", "amar")
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Live fixture").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("favourite_toggle").performClick()
+            onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1")
+
+            onNodeWithTag("saved_menu").performClick()
+            onNodeWithTag("saved_edit_login").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("submit_login").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithText("Edit login").assertExists()
+            fun editable(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+            assertEquals("My provider", editable("playlist_name"))
+            assertEquals(server.url("/").toString(), editable("server_url"))
+            assertEquals("amar", editable("server_username"))
+            onNodeWithTag("submit_login").assertIsEnabled()
+            onNodeWithTag("playlist_name").performTextReplacement("Renamed provider")
+            onNodeWithTag("server_username").performTextReplacement("amar2")
+            onNodeWithTag("submit_login").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Renamed provider").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithTag("saved_playlist").assertCountEquals(1)
+            onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1")
+            onNodeWithTag("error").assertDoesNotExist()
+            val id = runBlocking { saved.directory() }.playlists.single().id
+            assertEquals("amar2", (runBlocking { saved.origin(id) } as PlaylistOrigin.Server).username)
+
+            // A second login may not be edited into the first one's server and user name.
+            login("Second", "other")
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("saved_playlist").fetchSemanticsNodes().size == 2 }
+            onAllNodesWithTag("saved_menu")[1].performClick()
+            onNodeWithTag("saved_edit_login").performClick()
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("submit_login").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("server_username").performTextReplacement("amar2")
+            onNodeWithTag("submit_login").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("error").assertTextEquals("Another saved playlist already uses this server and user name.")
+            assertEquals(listOf("Renamed provider", "Second"), runBlocking { saved.directory() }.playlists.map { it.name })
+        }
+    }
+
+    /** A playlist opens on the page chosen in Settings, and the groups follow the chosen order. */
+    @Test fun playlistsOpenOnTheChosenPage() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        val settings = DesktopSettings(file = null).apply { setStartPage(StartPage.MOVIES) }
+        seriesServer().use { server ->
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = settings, saved = remember { library() }, openFile = { null },
+                        player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
+                }
+            }
+            onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
+            onNodeWithTag("open").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_movies").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("section_movies").assertIsSelected()
+            onNodeWithText("Film fixture").assertExists()
+            onNodeWithTag("favourite_toggle").performClick()
+
+            // Favourites: the playlist opens on them when it is opened again.
+            onNodeWithTag("settings").performClick()
+            onNodeWithTag("settings_start_favourites").performClick()
+            onNodeWithTag("settings_close").performClick()
+            assertEquals(StartPage.FAVOURITES, settings.choices.startPage)
+            onNodeWithTag("saved_menu").performClick()
+            onNodeWithTag("saved_refresh").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Search favourites").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithTag("channel").assertCountEquals(1)
+            onNodeWithText("Film fixture").assertExists()
+            onNodeWithTag("section_movies").assertIsNotSelected()
+        }
+    }
+
+    @Test fun groupsGoFromAToZOrInPlaylistOrder() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        val file = File.createTempFile("desktop-fixture", ".m3u").apply {
+            deleteOnExit()
+            writeText("#EXTM3U\n#EXTINF:-1 group-title=\"Sport\",Sport Live\nhttps://example.invalid/sport\n#EXTINF:-1 group-title=\"News\",News One\nhttps://example.invalid/news\n")
+        }
+        val settings = DesktopSettings(file = null).apply { setStartPage(StartPage.SERIES) }
+        setContent { MaterialTheme { DesktopApp(settings = settings, saved = remember { library() }, openFile = { file.path }) } }
+        fun groups() = onAllNodesWithTag("group").fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { text -> text.text } }
+        onNodeWithTag("choose_file").performClick()
+        // A playlist with only live channels opens on them, whatever page was chosen.
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+        assertEquals(listOf("All", "News", "Sport"), groups())
+        settings.setGroupOrder(GroupOrder.PLAYLIST)
+        waitForIdle()
+        assertEquals(listOf("All", "Sport", "News"), groups())
+    }
+
+    /**
+     * The window's keys go to the player that shows, but not while the address or search has focus; starting a channel
+     * takes the focus out of the search box.
+     */
+    @Test fun keysGoToThePlayerUnlessTyping() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
+        val shortcuts = PlayerShortcuts()
+        val commands = mutableListOf<PlayerCommand>()
+        setContent {
+            MaterialTheme {
+                DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { file.path }, shortcuts = shortcuts,
+                    player = { entry, modifier, _, _ ->
+                        val setup = LocalPlayerSetup.current
+                        androidx.compose.runtime.DisposableEffect(setup.shortcuts) { onDispose(setup.shortcuts.attach { commands += it; true }) }
+                        Text("Now playing ${entry.channel.title}", modifier.testTag("player"))
+                    })
+            }
+        }
+        onNodeWithTag("choose_file").performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
+        assertFalse("nothing plays yet", shortcuts.handle(androidx.compose.ui.input.key.Key.Spacebar, down = true))
+        shortcuts.released(androidx.compose.ui.input.key.Key.Spacebar)
+
+        onNodeWithTag("search").performClick()
+        waitForIdle()
+        assertTrue(shortcuts.typing)
+        onNodeWithText("Sport Live").performClick()
+        onNodeWithTag("player").assertTextEquals("Now playing Sport Live")
+        assertFalse(shortcuts.typing)
+        assertTrue(shortcuts.handle(androidx.compose.ui.input.key.Key.Spacebar, down = true))
+        assertTrue(shortcuts.handle(androidx.compose.ui.input.key.Key.DirectionRight, down = true))
+        assertEquals(listOf(PlayerCommand.PLAY_PAUSE, PlayerCommand.FORWARD), commands)
+
+        // An open dialog keeps its keys.
+        onNodeWithTag("settings").performClick()
+        waitForIdle()
+        assertFalse("a dialog is open", shortcuts.handle(androidx.compose.ui.input.key.Key.M, down = true))
+        onNodeWithTag("settings_close").performClick()
+        waitForIdle()
+        assertTrue(shortcuts.handle(androidx.compose.ui.input.key.Key.M, down = true))
+
+        onNodeWithTag("search").performClick()
+        waitForIdle()
+        assertFalse("typing in search", shortcuts.handle(androidx.compose.ui.input.key.Key.M, down = true))
+        assertEquals(3, commands.size)
     }
 }

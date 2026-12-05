@@ -118,6 +118,8 @@ class RoomLibraryStoreTest {
         } finally { store.close() }
     }
 
+    // Saves, refreshes and reopens 100,000 encrypted rows: about 30 s on CI's phone emulator, but up to 90 s on a slow one.
+    @DiagnosticTimeout(240)
     @Test fun largeCatalogueSurvivesEncryptedSaveRefreshAndReopen() = fixture { name, protector ->
         val input = (0 until 100_000).map { index ->
             PlaylistEntry(Channel(index, "Large fixture $index", "Synthetic", ContentKind.LIVE),

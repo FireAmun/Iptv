@@ -69,6 +69,12 @@ class PlayerSettingsTest {
         assertFalse(DesktopSettings(file).choices.autoplayNext)
         settings.setAutoplayNext(true)
         assertTrue(DesktopSettings(file).choices.autoplayNext)
+
+        // Playlists open on Live TV with groups from A to Z, as on Android, until chosen otherwise.
+        assertEquals(StartPage.LIVE to GroupOrder.A_TO_Z, DesktopSettings(file).choices.let { it.startPage to it.groupOrder })
+        settings.setStartPage(StartPage.FAVOURITES)
+        settings.setGroupOrder(GroupOrder.PLAYLIST)
+        assertEquals(StartPage.FAVOURITES to GroupOrder.PLAYLIST, DesktopSettings(file).choices.let { it.startPage to it.groupOrder })
         assertEquals(listOf("settings.properties"), file.parentFile.list()!!.toList())
     }
 
