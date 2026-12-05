@@ -65,8 +65,14 @@ data class SubtitleStyle(
     }
 }
 
+/** The page a playlist opens on, as the Android app's "Open on" choice. A page the playlist lacks opens its first section. */
+enum class StartPage { LIVE, MOVIES, SERIES, FAVOURITES }
+
+/** How the group list is ordered: from A to Z, as on Android, or as the playlist gives them. */
+enum class GroupOrder { A_TO_Z, PLAYLIST }
+
 /**
- * Choices kept for every video on this computer. Languages are what was last picked in the player: null means
+ * Choices kept for every video on this computer, and how the library opens ([startPage], [groupOrder]). Languages are what was last picked in the player: null means
  * automatic; [subtitlesOff] keeps subtitles off until a track is chosen again. [autoplayNext] starts a series' next
  * episode after a countdown when one ends (on unless turned off, as on Android).
  */
@@ -77,6 +83,8 @@ data class PlayerChoices(
     val subtitlesOff: Boolean = false,
     val subtitleStyle: SubtitleStyle = SubtitleStyle(),
     val autoplayNext: Boolean = true,
+    val startPage: StartPage = StartPage.LIVE,
+    val groupOrder: GroupOrder = GroupOrder.A_TO_Z,
 ) {
     /** libVLC media options that pick the remembered languages when a stream starts. */
     fun mediaOptions(): List<String> = buildList {
@@ -120,6 +128,8 @@ class DesktopSettings(private val file: File? = defaultFile()) {
                 enumOr(stored.getProperty(STYLE_POSITION), SubtitlePosition.NORMAL),
             ),
             stored.getProperty(AUTOPLAY_NEXT) != "false",
+            enumOr(stored.getProperty(START_PAGE), StartPage.LIVE),
+            enumOr(stored.getProperty(GROUP_ORDER), GroupOrder.A_TO_Z),
         )
     }
 
@@ -141,6 +151,8 @@ class DesktopSettings(private val file: File? = defaultFile()) {
             setProperty(STYLE_BACKGROUND, next.subtitleStyle.background.name)
             setProperty(STYLE_POSITION, next.subtitleStyle.position.name)
             setProperty(AUTOPLAY_NEXT, next.autoplayNext.toString())
+            setProperty(START_PAGE, next.startPage.name)
+            setProperty(GROUP_ORDER, next.groupOrder.name)
         }
         try {
             target.parentFile?.mkdirs()
@@ -160,6 +172,8 @@ class DesktopSettings(private val file: File? = defaultFile()) {
     fun setPicture(mode: PictureMode) = save { it.copy(picture = mode) }
     fun setSubtitleStyle(change: (SubtitleStyle) -> SubtitleStyle) = save { it.copy(subtitleStyle = change(it.subtitleStyle)) }
     fun setAutoplayNext(on: Boolean) = save { it.copy(autoplayNext = on) }
+    fun setStartPage(page: StartPage) = save { it.copy(startPage = page) }
+    fun setGroupOrder(order: GroupOrder) = save { it.copy(groupOrder = order) }
 
     /** A picked audio track's language. A track without a language, or "Disable", changes nothing. */
     fun audioChosen(track: Track) {
@@ -186,6 +200,8 @@ class DesktopSettings(private val file: File? = defaultFile()) {
         private const val STYLE_BACKGROUND = "subtitle_style_background"
         private const val STYLE_POSITION = "subtitle_style_position"
         private const val AUTOPLAY_NEXT = "autoplay_next"
+        private const val START_PAGE = "start_page"
+        private const val GROUP_ORDER = "group_order"
 
         fun defaultFile(): File = File(SavedPlaylists.defaultFolder().parentFile, "settings.properties")
     }
@@ -213,8 +229,8 @@ class SleepTimer(private val now: () -> Long = { System.nanoTime() / 1_000_000 }
     }
 }
 
-/** What the player needs from its window: the kept choices and the sleep timer. */
-class PlayerSetup(val settings: DesktopSettings, val sleep: SleepTimer)
+/** What the player needs from its window: the kept choices, the sleep timer and the window's keyboard shortcuts. */
+class PlayerSetup(val settings: DesktopSettings, val sleep: SleepTimer, val shortcuts: PlayerShortcuts = PlayerShortcuts())
 
 /** Without a window's own (a player on its own, in a test), choices are kept in memory only. */
 val LocalPlayerSetup = staticCompositionLocalOf { PlayerSetup(DesktopSettings(file = null), SleepTimer()) }

@@ -24,19 +24,29 @@ import androidx.compose.ui.unit.sp
 import java.util.Locale
 
 /**
- * The Android app's Player settings for Windows: picture size for every video, the languages the player remembers,
- * how subtitles look and whether the next episode starts by itself. Changes apply at once and are kept for the next
- * launch.
+ * The Android app's Display and Player settings for Windows: the page a playlist opens on and the group order, picture
+ * size for every video, the languages the player remembers, how subtitles look and whether the next episode starts by
+ * itself, with the player's keyboard shortcuts. Changes apply at once and are kept for the next launch.
  */
 @Composable
 fun SettingsDialog(settings: DesktopSettings, onClose: () -> Unit) {
     val choices = settings.choices
     AlertDialog(
         onDismissRequest = onClose,
-        title = { Text("Player settings") },
+        title = { Text("Settings") },
         text = {
             Column(Modifier.widthIn(min = 520.dp).verticalScroll(rememberScrollState()).testTag("player_settings"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Used for every video on this computer.", color = Sand, style = MaterialTheme.typography.bodyMedium)
+                Text("Used for every playlist and video on this computer.", color = Sand, style = MaterialTheme.typography.bodyMedium)
+
+                Heading("Library")
+                Labelled("Open on") {
+                    Chips("settings_start", listOf(StartPage.LIVE to "Live TV", StartPage.MOVIES to "Movies", StartPage.SERIES to "Series",
+                        StartPage.FAVOURITES to "Favourites"), choices.startPage, settings::setStartPage)
+                }
+                Text("A playlist without that section opens on its first one.", color = Sand, style = MaterialTheme.typography.bodySmall)
+                Labelled("Groups") {
+                    Chips("settings_groups", listOf(GroupOrder.A_TO_Z to "A to Z", GroupOrder.PLAYLIST to "Playlist order"), choices.groupOrder, settings::setGroupOrder)
+                }
 
                 Heading("Picture")
                 PictureMode.entries.forEach { mode ->
@@ -62,6 +72,17 @@ fun SettingsDialog(settings: DesktopSettings, onClose: () -> Unit) {
                 OptionRow("Play it automatically", "When an episode ends, the next one in its series starts after 10 seconds.",
                     choices.autoplayNext, "settings_autoplay_on") { settings.setAutoplayNext(true) }
                 OptionRow("Stop at the end", null, !choices.autoplayNext, "settings_autoplay_off") { settings.setAutoplayNext(false) }
+
+                Heading("Keyboard")
+                Column(Modifier.testTag("settings_shortcuts"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SHORTCUT_HELP.forEach { (keys, action) ->
+                        Row {
+                            Text(keys, Modifier.width(96.dp), color = Cream, fontWeight = FontWeight.SemiBold)
+                            Text(action, color = Sand)
+                        }
+                    }
+                    Text("They work while a video shows, unless you are typing in the address or search.", color = Sand, style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
         confirmButton = { Button(onClick = onClose, Modifier.testTag("settings_close")) { Text("Done") } },

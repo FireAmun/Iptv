@@ -10,10 +10,15 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -65,16 +70,20 @@ private fun app() = application {
         if (on == fullScreen) return
         if (on) { before = state.placement; state.placement = WindowPlacement.Fullscreen } else state.placement = before
     }
+    val shortcuts = remember { PlayerShortcuts() }
+    // Keys reach the player before any button: Space pauses rather than pressing the button that has focus. Dialogs and
+    // menus are windows of their own, so their keys never come here.
     Window(onCloseRequest = ::exitApplication, title = "Amar Iptv", state = state, onPreviewKeyEvent = { event ->
-        val leave = fullScreen && event.type == KeyEventType.KeyDown && event.key == Key.Escape
-        if (leave) setFullScreen(false)
-        leave
+        val down = event.type == KeyEventType.KeyDown
+        if (event.type == KeyEventType.KeyUp) shortcuts.released(event.key)
+        if (fullScreen && down && event.key == Key.Escape) { setFullScreen(false); true }
+        else shortcuts.handle(event.key, down, event.isCtrlPressed, event.isAltPressed, event.isMetaPressed)
     }) {
         MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, onPrimary = Night, background = Night, surface = Panel, onSurface = Cream, onBackground = Cream)) {
             DesktopApp(openFile = {
                 FileDialog(null as Frame?, "Choose a playlist", FileDialog.LOAD).apply { isVisible = true }
                     .let { dialog -> dialog.file?.let { File(dialog.directory, it).path } }
-            }, fullScreen = fullScreen, onFullScreen = ::setFullScreen)
+            }, fullScreen = fullScreen, onFullScreen = ::setFullScreen, shortcuts = shortcuts)
         }
     }
 }
@@ -85,6 +94,7 @@ fun DesktopApp(
     saved: SavedPlaylists = remember { SavedPlaylists() },
     settings: DesktopSettings = remember { DesktopSettings() },
     sleep: SleepTimer = remember { SleepTimer() },
+    shortcuts: PlayerShortcuts = remember { PlayerShortcuts() },
     openFile: () -> String?,
     fullScreen: Boolean = false,
     onFullScreen: (Boolean) -> Unit = {},
@@ -111,6 +121,12 @@ fun DesktopApp(
     var clearing by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
     var loggingIn by remember { mutableStateOf(false) }
+    // A saved server login being edited, and the saved playlist whose subscription is shown.
+    var editingLogin by remember { mutableStateOf<Pair<String, LoginDraft>?>(null) }
+    var subscription by remember { mutableStateOf<SavedPlaylist?>(null) }
+    // Subscription checks by saved playlist id: in memory for this run only, as on Android.
+    val accountChecks = remember { mutableStateMapOf<String, AccountCheck>() }
+    val focus = LocalFocusManager.current
     // The open playlist's id in the saved library (null when it could not be saved), its favourites and history.
     var openId by remember { mutableStateOf<String?>(null) }
     var marks by remember { mutableStateOf(PlaylistMarks()) }
@@ -140,7 +156,8 @@ fun DesktopApp(
     val split = sections.size > 1
     val current = section?.takeIf { chosen -> sections.any { it.first == chosen } } ?: sections.firstOrNull()?.first
     val inSection = remember(entries, current, split) { if (split) entries.filter { LibrarySection.of(it) == current } else entries }
-    val groups = remember(inSection) { DesktopLibrary.groups(inSection) }
+    val groupOrder = settings.choices.groupOrder
+    val groups = remember(inSection, groupOrder) { DesktopLibrary.groups(inSection, groupOrder) }
     val favouriteCount = remember(entries, keys, marks) { favouritesIn(entries, keys, marks).size }
     val shown = remember(entries, inSection, group, query, view, marks, keys) {
         when (view) {
@@ -151,8 +168,12 @@ fun DesktopApp(
     }
 
     fun show(list: List<PlaylistEntry>, cleartext: Boolean, id: String? = null, kept: PlaylistMarks? = PlaylistMarks(), origin: PlaylistOrigin? = null) {
-        entries = list; group = null; section = null; query = ""; selected = null; unencrypted = cleartext
-        openId = id; marks = kept ?: PlaylistMarks(); view = null; openOrigin = origin
+        // A playlist opens on the page chosen in Settings, as on Android; a section it lacks gives way to its first one.
+        val start = settings.choices.startPage
+        section = when (start) { StartPage.MOVIES -> LibrarySection.MOVIES; StartPage.SERIES -> LibrarySection.SERIES; else -> LibrarySection.LIVE }
+        view = if (start == StartPage.FAVOURITES && list.isNotEmpty()) ChannelView.FAVOURITES else null
+        entries = list; group = null; query = ""; selected = null; unencrypted = cleartext
+        openId = id; marks = kept ?: PlaylistMarks(); openOrigin = origin
         series = null; episodes = emptyList(); season = null; episodeCache.clear(); asking = null
         playingSeries = null; finished = null
         onFullScreen(false)
@@ -183,6 +204,8 @@ fun DesktopApp(
 
     /** Plays [entry] from [at]; [root] is the series an episode belongs to, which goes into Recently watched. */
     fun start(entry: PlaylistEntry, at: Long, root: PlaylistEntry? = null) {
+        // The keyboard goes to the player: a search box keeps no focus once something plays.
+        focus.clearFocus()
         asking = null; startAt = at; selected = entry; starts++
         playingSeries = root?.takeIf(::isSeries); finished = null; upNextCancelled = false
         keyOf(root ?: entry)?.let { key -> mark { it.watched(key) } }
@@ -216,6 +239,8 @@ fun DesktopApp(
                 work()
             } catch (failure: ImportFailure) {
                 error = DesktopLibrary.message(failure.code)
+            } catch (_: LoginInUse) {
+                error = "Another saved playlist already uses this server and user name."
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -227,11 +252,16 @@ fun DesktopApp(
         }
     }
 
-    /** Loads [origin] and saves it (as [name], if given); if only the saving fails, the channels still show, with a message. */
-    suspend fun loadAndSave(origin: PlaylistOrigin, name: String? = null) {
+    /**
+     * Loads [origin] and saves it (as [name], if given; in place of saved playlist [replacing] when its login was
+     * edited); if only the saving fails, the channels still show, with a message.
+     */
+    suspend fun loadAndSave(origin: PlaylistOrigin, name: String? = null, replacing: String? = null) {
+        // An edited login that another saved playlist already has is refused before anything is downloaded.
+        replacing?.let { saved.checkLoginFree(origin, it) }
         val list = library.load(origin)
         try {
-            val kept = saved.save(origin, list, name)
+            val kept = saved.save(origin, list, name, replacing)
             directory = saved.directory()
             libraryBroken = false
             show(kept)
@@ -245,6 +275,32 @@ fun DesktopApp(
     fun open(input: String) = busy { loadAndSave(DesktopLibrary.originOf(input)) }
     fun switchTo(id: String) = busy { show(saved.activate(id)); directory = saved.directory() }
     fun refresh(id: String) = busy { loadAndSave(saved.origin(id)) }
+    /** Opens the login form filled in with saved playlist [playlist]'s login. */
+    fun editLogin(playlist: SavedPlaylist) = busy {
+        val origin = saved.origin(playlist.id) as? PlaylistOrigin.Server ?: throw ImportFailure(ImportError.STORAGE)
+        editingLogin = playlist.id to LoginDraft(playlist.name, origin)
+    }
+
+    /** Asks saved playlist [id]'s provider for the subscription details; one check at a time per playlist. */
+    fun checkAccount(id: String) {
+        val before = accountChecks[id] ?: AccountCheck()
+        if (before.checking) return
+        val asking = before.copy(checking = true, refused = false, failed = false)
+        accountChecks[id] = asking
+        scope.launch {
+            val result = try {
+                AccountCheck(account = library.account(saved.origin(id)))
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: ImportFailure) {
+                AccountCheck(refused = failure.code == ImportError.AUTH_FAILED, failed = failure.code != ImportError.AUTH_FAILED)
+            } catch (_: Exception) {
+                AccountCheck(failed = true)
+            }
+            // A playlist removed or edited meanwhile (which may have started a newer check) keeps no result from this one.
+            if (accountChecks[id] === asking) accountChecks[id] = result.copy(checkedAtMs = System.currentTimeMillis())
+        }
+    }
 
     /** Opens a series: its episodes come from the server playlist's login, once per series while the playlist is open. */
     fun openSeries(entry: PlaylistEntry) {
@@ -308,7 +364,7 @@ fun DesktopApp(
                     TextButton(onClick = { licences = true }, Modifier.testTag("licences")) { Text("About and licences") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedTextField(address, { address = it }, Modifier.weight(1f).testTag("address"), singleLine = true,
+                    OutlinedTextField(address, { address = it }, Modifier.weight(1f).typing(shortcuts, "address").testTag("address"), singleLine = true,
                         label = { Text("Playlist web address or file") })
                     Button(onClick = { open(address) }, Modifier.testTag("open"), enabled = !loading) { Text("Open") }
                     OutlinedButton(onClick = { openFile()?.let { address = it; open(it) } }, Modifier.testTag("choose_file"), enabled = !loading) { Text("Choose file") }
@@ -336,7 +392,7 @@ fun DesktopApp(
                             split && current != null -> "Search ${current.label}"
                             else -> "Search ${entries.size} channels"
                         }
-                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("search"), singleLine = true, label = { Text(searching) })
+                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().typing(shortcuts, "search").testTag("search"), singleLine = true, label = { Text(searching) })
                     }
                 }
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(if (full) 0.dp else 16.dp)) {
@@ -346,7 +402,8 @@ fun DesktopApp(
                                 item { SectionTitle("Playlists") }
                                 items(directory.playlists, key = { it.id }) { playlist ->
                                     PlaylistRow(playlist, playlist.id == directory.activeId, enabled = !loading, onOpen = { switchTo(playlist.id) },
-                                        onRefresh = { refresh(playlist.id) }, onRename = { renaming = playlist }, onRemove = { removing = playlist })
+                                        onRefresh = { refresh(playlist.id) }, onRename = { renaming = playlist }, onRemove = { removing = playlist },
+                                        onEditLogin = { editLogin(playlist) }, onSubscription = { subscription = playlist })
                                 }
                             }
                             if (entries.isNotEmpty()) {
@@ -362,7 +419,7 @@ fun DesktopApp(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         selected?.let { entry ->
                             CompositionLocalProvider(
-                                LocalPlayerSetup provides remember(settings, sleep) { PlayerSetup(settings, sleep) },
+                                LocalPlayerSetup provides remember(settings, sleep, shortcuts) { PlayerSetup(settings, sleep, shortcuts) },
                                 LocalPlayback provides remember(entry, startAt, starts) { hooksFor(entry, startAt) },
                             ) {
                                 player(entry, Modifier.fillMaxWidth().weight(if (full) 1f else 0.6f), full, onFullScreen)
@@ -410,9 +467,27 @@ fun DesktopApp(
             dismissButton = { TextButton(onClick = { start(resume.entry, 0, resume.root) }, Modifier.testTag("resume_start_over")) { Text("Start over") } },
         )
     }
+    // While a dialog is open its keys are its own, never the player's.
+    val dialogOpen = asking != null || licences || settingsOpen || loggingIn || editingLogin != null || subscription != null ||
+        renaming != null || clearing || removing != null
+    DisposableEffect(shortcuts, dialogOpen) {
+        shortcuts.typing("dialog", dialogOpen)
+        onDispose { shortcuts.typing("dialog", false) }
+    }
     if (licences) LicencesDialog { licences = false }
     if (settingsOpen) SettingsDialog(settings) { settingsOpen = false }
     if (loggingIn) ServerLoginDialog(onConnect = { name, origin -> loggingIn = false; busy { loadAndSave(origin, name) } }, onDismiss = { loggingIn = false })
+    editingLogin?.let { (id, draft) ->
+        ServerLoginDialog(editing = draft, onDismiss = { editingLogin = null }, onConnect = { name, origin ->
+            editingLogin = null
+            // The old check no longer says anything about the new login.
+            accountChecks.remove(id)
+            busy { loadAndSave(origin, name, replacing = id) }
+        })
+    }
+    subscription?.let { playlist ->
+        SubscriptionDialog(playlist, accountChecks[playlist.id], onCheck = { checkAccount(playlist.id) }, onClose = { subscription = null })
+    }
     renaming?.let { playlist ->
         RenameDialog(playlist, onDismiss = { renaming = null }) { name ->
             renaming = null
@@ -444,6 +519,7 @@ fun DesktopApp(
                     busy {
                         val wasOpen = playlist.id == directory.activeId
                         val next = saved.remove(playlist.id)
+                        accountChecks.remove(playlist.id)
                         directory = saved.directory()
                         if (wasOpen) next?.let(::show) ?: show(emptyList(), false)
                     }
@@ -459,9 +535,13 @@ private fun SectionTitle(text: String) {
     Text(text, Modifier.padding(start = 12.dp, top = 14.dp, bottom = 4.dp), color = Sand, style = MaterialTheme.typography.labelLarge)
 }
 
-/** A saved playlist: its name opens it; the menu refreshes, renames or removes it. */
+/**
+ * A saved playlist: its name opens it; the menu refreshes, renames or removes it, edits a server login and shows the
+ * subscription of a playlist with a provider login.
+ */
 @Composable
-private fun PlaylistRow(playlist: SavedPlaylist, current: Boolean, enabled: Boolean, onOpen: () -> Unit, onRefresh: () -> Unit, onRename: () -> Unit, onRemove: () -> Unit) {
+private fun PlaylistRow(playlist: SavedPlaylist, current: Boolean, enabled: Boolean, onOpen: () -> Unit, onRefresh: () -> Unit, onRename: () -> Unit,
+    onRemove: () -> Unit, onEditLogin: () -> Unit, onSubscription: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().testTag("saved_playlist"), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).clickable(enabled = enabled, onClick = onOpen).padding(start = 12.dp, top = 8.dp, bottom = 8.dp)) {
@@ -473,6 +553,8 @@ private fun PlaylistRow(playlist: SavedPlaylist, current: Boolean, enabled: Bool
             DropdownMenu(menu, { menu = false }) {
                 DropdownMenuItem(text = { Text(if (playlist.kind == SourceKind.FILE) "Read the file again" else "Refresh") }, onClick = { menu = false; onRefresh() }, modifier = Modifier.testTag("saved_refresh"))
                 DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; onRename() }, modifier = Modifier.testTag("saved_rename"))
+                if (playlist.kind == SourceKind.XTREAM) DropdownMenuItem(text = { Text("Edit login") }, onClick = { menu = false; onEditLogin() }, modifier = Modifier.testTag("saved_edit_login"))
+                if (playlist.account) DropdownMenuItem(text = { Text("Subscription") }, onClick = { menu = false; onSubscription() }, modifier = Modifier.testTag("saved_subscription"))
                 DropdownMenuItem(text = { Text("Remove") }, onClick = { menu = false; onRemove() }, modifier = Modifier.testTag("saved_remove"))
             }
         }
@@ -495,6 +577,13 @@ private fun RenameDialog(playlist: SavedPlaylist, onDismiss: () -> Unit, onSave:
 // The Android app's wording (core:designsystem security.xml).
 internal const val HTTP_NOTICE_TYPING = "This address starts with http://, so it is not encrypted. People on your network, or along the way to your provider, could see your provider login and what you watch. Use https:// if your provider offers it."
 internal const val HTTP_NOTICE_SOURCE = "Not encrypted (http://): your provider login and what you watch can be seen on the network."
+
+/** Tells [shortcuts] while this text field has focus (and that it no longer has when it leaves the screen). */
+@Composable
+private fun Modifier.typing(shortcuts: PlayerShortcuts, field: String): Modifier {
+    DisposableEffect(shortcuts, field) { onDispose { shortcuts.typing(field, false) } }
+    return onFocusChanged { shortcuts.typing(field, it.isFocused) }
+}
 
 /** True for a plain http:// address, as on Android; the app still accepts it. */
 internal fun isUnencrypted(text: String): Boolean = text.trim().startsWith("http://", ignoreCase = true)

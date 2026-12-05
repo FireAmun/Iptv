@@ -30,9 +30,26 @@ class DesktopLibraryTest {
         val entries = DesktopLibrary().open(file.path)
         assertEquals(4, entries.size)
         assertEquals(listOf("News", "Sport"), DesktopLibrary.groups(entries))
+        assertEquals(listOf("News", "Sport"), DesktopLibrary.groups(entries, GroupOrder.PLAYLIST))
         assertEquals(listOf("News One", "World News"), DesktopLibrary.browse(entries, "News", "").map { it.channel.title })
         assertEquals(listOf("World News"), DesktopLibrary.browse(entries, null, "WORLD").map { it.channel.title })
         assertEquals(4, DesktopLibrary.browse(entries, null, "  ").size)
+    }
+
+    /** Groups go from A to Z, as on Android, ignoring case; or as the playlist gives them. */
+    @Test fun groupsAreSortedOrKeptInPlaylistOrder() {
+        val entries = listOf("Zeta", "alpha", " Beta ", "", "alpha", "Alpha").mapIndexed { index, group ->
+            PlaylistEntry(Channel(index, "Item $index", group), null)
+        }
+        assertEquals(listOf("Alpha", "alpha", "Beta", "Zeta"), DesktopLibrary.groups(entries))
+        assertEquals(listOf("Zeta", "alpha", "Beta", "Alpha"), DesktopLibrary.groups(entries, GroupOrder.PLAYLIST))
+    }
+
+    /** Only a playlist with a provider login has a subscription to ask about. */
+    @Test fun aPlaylistFileHasNoSubscription() = runBlocking {
+        val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
+        val failure = assertThrows(ImportFailure::class.java) { runBlocking { DesktopLibrary().account(PlaylistOrigin.LocalFile(file.path)) } }
+        assertEquals(ImportError.NO_CONTENT, failure.code)
     }
 
     @Test fun opensAPlaylistAddress() = runBlocking {
