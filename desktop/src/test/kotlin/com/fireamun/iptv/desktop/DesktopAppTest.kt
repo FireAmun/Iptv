@@ -468,6 +468,66 @@ class DesktopAppTest {
     }
 
     /**
+     * The Server login form, as on Android: Connect waits for every field, a login the app refuses stays in the form
+     * with a message, http:// shows the notice, and the playlist opens under its name with its series. Cancel forgets
+     * what was typed.
+     */
+    @Test fun aServerLoginOpensItsCatalogue() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        seriesServer().use { server ->
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null },
+                        player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
+                }
+            }
+            onNodeWithTag("server_login").performClick()
+            onNodeWithTag("submit_login").assertIsNotEnabled()
+            onNodeWithTag("playlist_name").performTextInput("My provider")
+            onNodeWithTag("server_url").performTextInput("not a server")
+            onNodeWithTag("server_username").performTextInput("amar")
+            onNodeWithTag("submit_login").assertIsNotEnabled()
+            onNodeWithTag("server_password").performTextInput("secret")
+            onNodeWithTag("login_http_notice").assertDoesNotExist()
+            onNodeWithTag("submit_login").assertIsEnabled().performClick()
+            onNodeWithTag("login_error").assertExists()
+            onAllNodesWithTag("channel").assertCountEquals(0)
+
+            // http:// is accepted with the Android notice; correcting the address clears the message.
+            onNodeWithTag("server_url").performTextReplacement(server.url("/").toString())
+            onNodeWithTag("login_error").assertDoesNotExist()
+            onNodeWithTag("login_http_notice").assertTextEquals(HTTP_NOTICE_TYPING)
+            onNodeWithTag("submit_login").performClick()
+            onNodeWithTag("submit_login").assertDoesNotExist()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+            onNodeWithText("My provider").assertExists()
+            onNodeWithTag("http_source_notice").assertExists()
+            onNodeWithTag("error").assertDoesNotExist()
+
+            // Its series open from the login, and refreshing loads it again from the server.
+            onNodeWithText("Series fixture").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episode").fetchSemanticsNodes().size == 2 }
+            onNodeWithText("S1 E1 · Pilot").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Pilot")
+            onNodeWithTag("series_back").performClick()
+            onNodeWithTag("saved_menu").performClick()
+            onNodeWithTag("saved_refresh").assertTextEquals("Refresh").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+            onNodeWithTag("error").assertDoesNotExist()
+            onAllNodesWithTag("saved_playlist").assertCountEquals(1)
+
+            // Cancel forgets what was typed.
+            onNodeWithTag("server_login").performClick()
+            onNodeWithTag("server_username").performTextInput("someone")
+            onNodeWithTag("login_cancel").performClick()
+            onNodeWithTag("server_login").performClick()
+            for (field in listOf("playlist_name", "server_url", "server_username", "server_password")) {
+                assertEquals(field, "", onNodeWithTag(field).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
+            }
+            onNodeWithTag("login_cancel").performClick()
+        }
+    }
+
+    /**
      * A server playlist that falls back to its login (get.php answers 404) with one live channel and one series:
      * Pilot (S1 E1), Second (S1 E2) and Return (S2 E1).
      */

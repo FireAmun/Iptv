@@ -41,6 +41,38 @@ class DesktopLibraryTest {
         }
     }
 
+    /** A server login asks the server's API for its catalogue and a series' episodes, never a playlist export. */
+    @Test fun opensAServerLogin() = runBlocking {
+        MockWebServer().use { server ->
+            server.dispatcher = object : mockwebserver3.Dispatcher() {
+                override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                    if (!request.url.encodedPath.endsWith("/base/player_api.php")) return MockResponse(code = 404)
+                    if (request.url.queryParameter("password") != "secret") return MockResponse(body = """{"user_info":{"auth":0}}""")
+                    return MockResponse(body = when (request.url.queryParameter("action")) {
+                        null -> """{"user_info":{"auth":"1","status":"Active","exp_date":null}}"""
+                        "get_live_categories" -> """[{"category_id":"1","category_name":"Live group"}]"""
+                        "get_live_streams" -> """[{"stream_id":10,"name":"Live fixture","category_id":"1"}]"""
+                        "get_series" -> """[{"series_id":30,"name":"Series fixture","category_id":"3"}]"""
+                        "get_series_categories" -> """[{"category_id":"3","category_name":"Series group"}]"""
+                        "get_series_info" -> """{"episodes":{"1":[{"id":"31","title":"Pilot","season":1,"episode_num":1,"container_extension":"mp4"}]}}"""
+                        else -> "[]"
+                    })
+                }
+            }
+            server.start()
+            val login = PlaylistOrigin.Server.create(server.url("/base").toString(), "amar", "secret")!!
+            val entries = DesktopLibrary().load(login)
+            assertEquals(listOf("Live fixture", "Series fixture"), entries.map { it.channel.title })
+            assertTrue(entries[0].address!!.reveal().endsWith("/base/live/amar/secret/10.ts"))
+            val episodes = DesktopLibrary().episodes(login, entries[1].seriesId!!)
+            assertEquals(listOf("Pilot"), episodes.map { it.channel.title })
+            assertTrue(episodes[0].address!!.reveal().endsWith("/base/series/amar/secret/31.mp4"))
+
+            val refused = runCatching { DesktopLibrary().load(PlaylistOrigin.Server.create(server.url("/base").toString(), "amar", "wrong")!!) }.exceptionOrNull()
+            assertEquals(ImportError.AUTH_FAILED, (refused as ImportFailure).code)
+        }
+    }
+
     @Test fun refusesTextThatIsNeitherAnAddressNorAFile() = runBlocking {
         for (input in listOf("", "   ", "not a playlist", "ftp://example.invalid/list.m3u")) {
             val failure = runCatching { DesktopLibrary().open(input) }.exceptionOrNull()

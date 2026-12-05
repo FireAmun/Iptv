@@ -3,6 +3,7 @@ package com.fireamun.iptv.desktop
 import com.fireamun.iptv.core.data.ImportFailure
 import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.data.WatchProgress
+import com.fireamun.iptv.core.data.XtreamConnection
 import com.fireamun.iptv.core.model.Channel
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
@@ -25,18 +26,32 @@ import javax.crypto.Cipher
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** Where a saved playlist came from, so it can be refreshed. Both can carry a provider login: never log them. */
+/** Where a saved playlist came from, so it can be refreshed. Each can carry a provider login: never log them. */
 sealed interface PlaylistOrigin {
     class Web(val address: MediaAddress) : PlaylistOrigin { override fun toString() = "[protected playlist address]" }
     class LocalFile(val path: String) : PlaylistOrigin { override fun toString() = "[protected playlist file]" }
 
-    val kind: SourceKind get() = if (this is Web) SourceKind.URL else SourceKind.FILE
-    /** The same address or file gives the same identity, so opening it again updates the saved copy. */
+    /** A server login (Xtream-compatible), as the Android app's Server login form takes it. */
+    class Server private constructor(val server: String, val username: String, val password: String, val connection: XtreamConnection) : PlaylistOrigin {
+        override fun toString() = "[protected server login]"
+        companion object {
+            /** Null when the Android app would refuse the login: no web address, an empty name or password, and so on. */
+            fun create(server: String, username: String, password: String): Server? =
+                XtreamConnection.create(server, username, password)?.let { Server(it.address.reveal(), username, password, it) }
+        }
+    }
+
+    val kind: SourceKind get() = when (this) { is Web -> SourceKind.URL; is LocalFile -> SourceKind.FILE; is Server -> SourceKind.XTREAM }
+    /**
+     * The same address or file gives the same identity, so opening it again updates the saved copy. A server login is
+     * the server and user name, so a new password updates the same playlist.
+     */
     val identity: String get() = when (this) {
         is Web -> "web:" + address.reveal()
         is LocalFile -> "file:" + runCatching { File(path).canonicalPath }.getOrDefault(path).lowercase()
+        is Server -> "server:$server\u0000$username"
     }
-    val unencrypted: Boolean get() = this is Web && address.isCleartext
+    val unencrypted: Boolean get() = when (this) { is Web -> address.isCleartext; is LocalFile -> false; is Server -> connection.address.isCleartext }
 }
 
 /** A saved playlist as the list shows it. */
@@ -81,15 +96,16 @@ class SavedPlaylists(
     }
 
     /**
-     * Saves [entries] from [origin] and makes it the open playlist. Opening the same address or file again replaces its
-     * channels and keeps its name; otherwise [name] (or a name from the address or file) is used.
+     * Saves [entries] from [origin] and makes it the open playlist. Opening the same address, file or login again
+     * replaces its channels and keeps its name unless [name] gives a new one; a new playlist takes [name] or a name from
+     * the address, file or server.
      */
     suspend fun save(origin: PlaylistOrigin, entries: List<PlaylistEntry>, name: String? = null): LoadedPlaylist = locked {
         if (entries.size > MAX_CATALOGUE_ENTRIES) throw ImportFailure(ImportError.TOO_MANY_ENTRIES)
         val index = readIndex()
         val previous = index.records.firstOrNull { it.origin.identity == origin.identity }
         val id = previous?.id ?: newId()
-        val record = Record(id, previous?.name ?: name?.let(::normalizeSourceName) ?: defaultName(origin), clock(), entries.size, origin)
+        val record = Record(id, name?.let(::normalizeSourceName) ?: previous?.name ?: defaultName(origin), clock(), entries.size, origin)
         writeSealed(playlistFile(id), "playlist:$id", encodeEntries(entries))
         val records = if (previous == null) index.records + record else index.records.map { if (it.id == id) record else it }
         writeIndex(Index(records, id))
@@ -191,6 +207,7 @@ class SavedPlaylists(
                 val origin = when (input.readUnsignedByte()) {
                     1 -> PlaylistOrigin.Web(MediaAddress.parse(input.readText()) ?: error("Invalid saved address"))
                     2 -> PlaylistOrigin.LocalFile(input.readText())
+                    3 -> PlaylistOrigin.Server.create(input.readText(), input.readText(), input.readText()) ?: error("Invalid saved login")
                     else -> error("Unknown origin")
                 }
                 Record(id, name, savedAt, count, origin)
@@ -211,6 +228,7 @@ class SavedPlaylists(
                     when (val origin = record.origin) {
                         is PlaylistOrigin.Web -> { output.writeByte(1); output.writeText(origin.address.reveal()) }
                         is PlaylistOrigin.LocalFile -> { output.writeByte(2); output.writeText(origin.path) }
+                        is PlaylistOrigin.Server -> { output.writeByte(3); output.writeText(origin.server); output.writeText(origin.username); output.writeText(origin.password) }
                     }
                 }
             }
@@ -278,9 +296,10 @@ class SavedPlaylists(
         /** %LOCALAPPDATA%\Amar Iptv\Library: per user and per computer, like the DPAPI key that guards it. */
         fun defaultFolder(): File = File(System.getenv("LOCALAPPDATA")?.takeIf(String::isNotBlank) ?: System.getProperty("user.home"), "Amar Iptv/Library")
 
-        /** The host of a web address, or a file's name without its extension. */
+        /** The host of a web address or server, or a file's name without its extension. */
         fun defaultName(origin: PlaylistOrigin): String = when (origin) {
             is PlaylistOrigin.Web -> runCatching { java.net.URI(origin.address.reveal()).host }.getOrNull()
+            is PlaylistOrigin.Server -> runCatching { java.net.URI(origin.server).host }.getOrNull()
             is PlaylistOrigin.LocalFile -> File(origin.path).nameWithoutExtension
         }?.let(::normalizeSourceName) ?: "Playlist"
 

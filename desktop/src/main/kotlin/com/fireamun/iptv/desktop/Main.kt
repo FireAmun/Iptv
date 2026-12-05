@@ -108,6 +108,7 @@ fun DesktopApp(
     var libraryBroken by remember { mutableStateOf(false) }
     var clearing by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var loggingIn by remember { mutableStateOf(false) }
     // The open playlist's id in the saved library (null when it could not be saved), its favourites and history.
     var openId by remember { mutableStateOf<String?>(null) }
     var marks by remember { mutableStateOf(PlaylistMarks()) }
@@ -219,11 +220,11 @@ fun DesktopApp(
         }
     }
 
-    /** Loads [origin] and saves it; if only the saving fails, the channels still show, with a message. */
-    suspend fun loadAndSave(origin: PlaylistOrigin) {
+    /** Loads [origin] and saves it (as [name], if given); if only the saving fails, the channels still show, with a message. */
+    suspend fun loadAndSave(origin: PlaylistOrigin, name: String? = null) {
         val list = library.load(origin)
         try {
-            val kept = saved.save(origin, list)
+            val kept = saved.save(origin, list, name)
             directory = saved.directory()
             libraryBroken = false
             show(kept)
@@ -304,6 +305,7 @@ fun DesktopApp(
                         label = { Text("Playlist web address or file") })
                     Button(onClick = { open(address) }, Modifier.testTag("open"), enabled = !loading) { Text("Open") }
                     OutlinedButton(onClick = { openFile()?.let { address = it; open(it) } }, Modifier.testTag("choose_file"), enabled = !loading) { Text("Choose file") }
+                    OutlinedButton(onClick = { loggingIn = true }, Modifier.testTag("server_login"), enabled = !loading) { Text("Server login") }
                 }
                 if (isUnencrypted(address)) Text(HTTP_NOTICE_TYPING, Modifier.testTag("http_notice"), color = Sand, style = MaterialTheme.typography.bodySmall)
                 if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -388,6 +390,7 @@ fun DesktopApp(
     }
     if (licences) LicencesDialog { licences = false }
     if (settingsOpen) SettingsDialog(settings) { settingsOpen = false }
+    if (loggingIn) ServerLoginDialog(onConnect = { name, origin -> loggingIn = false; busy { loadAndSave(origin, name) } }, onDismiss = { loggingIn = false })
     renaming?.let { playlist ->
         RenameDialog(playlist, onDismiss = { renaming = null }) { name ->
             renaming = null
