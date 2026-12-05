@@ -97,6 +97,8 @@ fun DesktopApp(
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var group by remember { mutableStateOf<String?>(null) }
+    // The Live TV, Movies or Series section chosen (null: the first that holds something).
+    var section by remember { mutableStateOf<LibrarySection?>(null) }
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf<PlaylistEntry?>(null) }
     var unencrypted by remember { mutableStateOf(false) }
@@ -133,18 +135,23 @@ fun DesktopApp(
     var upNextCancelled by remember { mutableStateOf(false) }
     val playingEpisodes = remember(playingSeries, episodes) { playingSeries?.seriesId?.let { episodeCache[it] }.orEmpty() }
     val playingKeys = remember(playingEpisodes) { PlaylistMarks.keysOf(playingEpisodes) }
-    val groups = remember(entries) { DesktopLibrary.groups(entries) }
+    // A playlist with more than one kind of item is split into the Android app's sections; groups follow the section.
+    val sections = remember(entries) { DesktopLibrary.sections(entries) }
+    val split = sections.size > 1
+    val current = section?.takeIf { chosen -> sections.any { it.first == chosen } } ?: sections.firstOrNull()?.first
+    val inSection = remember(entries, current, split) { if (split) entries.filter { LibrarySection.of(it) == current } else entries }
+    val groups = remember(inSection) { DesktopLibrary.groups(inSection) }
     val favouriteCount = remember(entries, keys, marks) { favouritesIn(entries, keys, marks).size }
-    val shown = remember(entries, group, query, view, marks, keys) {
+    val shown = remember(entries, inSection, group, query, view, marks, keys) {
         when (view) {
-            null -> DesktopLibrary.browse(entries, group, query)
+            null -> DesktopLibrary.browse(inSection, group, query)
             ChannelView.FAVOURITES -> DesktopLibrary.browse(favouritesIn(entries, keys, marks), null, query)
             ChannelView.RECENT -> DesktopLibrary.browse(recentIn(entries, keys, marks), null, query)
         }
     }
 
     fun show(list: List<PlaylistEntry>, cleartext: Boolean, id: String? = null, kept: PlaylistMarks? = PlaylistMarks(), origin: PlaylistOrigin? = null) {
-        entries = list; group = null; query = ""; selected = null; unencrypted = cleartext
+        entries = list; group = null; section = null; query = ""; selected = null; unencrypted = cleartext
         openId = id; marks = kept ?: PlaylistMarks(); view = null; openOrigin = origin
         series = null; episodes = emptyList(); season = null; episodeCache.clear(); asking = null
         playingSeries = null; finished = null
@@ -315,7 +322,22 @@ fun DesktopApp(
             if (entries.isNotEmpty() || directory.playlists.isNotEmpty()) {
                 if (!full) {
                     if (unencrypted) Text(HTTP_NOTICE_SOURCE, Modifier.testTag("http_source_notice"), color = Sand, style = MaterialTheme.typography.bodySmall)
-                    if (entries.isNotEmpty()) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("search"), singleLine = true, label = { Text("Search ${entries.size} channels") })
+                    if (split) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        sections.forEach { (each, count) ->
+                            FilterChip(selected = view == null && each == current, onClick = { section = each; view = null; group = null; series = null },
+                                label = { Text("${each.label} · $count") }, modifier = Modifier.testTag(each.tag))
+                        }
+                    }
+                    if (entries.isNotEmpty()) {
+                        // Search looks through what the list shows: the section (or the favourites or history) and its group.
+                        val searching = when {
+                            view == ChannelView.FAVOURITES -> "Search favourites"
+                            view == ChannelView.RECENT -> "Search recently watched"
+                            split && current != null -> "Search ${current.label}"
+                            else -> "Search ${entries.size} channels"
+                        }
+                        OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth().testTag("search"), singleLine = true, label = { Text(searching) })
+                    }
                 }
                 Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(if (full) 0.dp else 16.dp)) {
                     if (!full) {
