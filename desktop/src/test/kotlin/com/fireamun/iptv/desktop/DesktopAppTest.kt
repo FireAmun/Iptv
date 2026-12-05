@@ -51,6 +51,8 @@ class DesktopAppTest {
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
         onAllNodesWithTag("group").assertCountEquals(3) // All, News, Sport
+        // A plain M3U playlist says nothing about kinds: everything is Live TV, so there are no sections to choose.
+        onNodeWithTag("section_live").assertDoesNotExist()
 
         onNodeWithText("Sport").performClick()
         waitForIdle()
@@ -426,7 +428,7 @@ class DesktopAppTest {
     }
 
     /** A series from a server playlist opens its episodes by season; an episode continues where it stopped. */
-    @Test fun seriesOpenTheirEpisodes() = runDesktopComposeUiTest(width = 1100, height = 900) {
+    @Test fun seriesOpenTheirEpisodes() = runDesktopComposeUiTest(width = 1100, height = 1000) {
         seriesServer().use { server ->
             var hooks: PlaybackHooks? = null
             setContent {
@@ -441,7 +443,8 @@ class DesktopAppTest {
             }
             onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
             onNodeWithTag("open").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_series").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("section_series").performClick()
             onNodeWithTag("channel_detail", useUnmergedTree = true).assertTextEquals("Series")
 
             onNodeWithText("Series fixture").performClick()
@@ -464,6 +467,57 @@ class DesktopAppTest {
             onNodeWithTag("player").assertTextEquals("Now playing Second from 65000")
             onNodeWithText("S1 E2 · Second").performClick()
             onNodeWithTag("resume_continue").assertExists()
+        }
+    }
+
+    /**
+     * A playlist with live channels, films and series is split into the Android app's Live TV, Movies and Series
+     * sections; the groups and search follow the section, and Favourites and Recently watched cover them all.
+     */
+    @Test fun sectionsSplitAServerPlaylist() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        seriesServer().use { server ->
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null },
+                        player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
+                }
+            }
+            // A row's first text is its title (a series row also says "Series").
+            fun titles() = onAllNodesWithTag("channel").fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text }
+            fun groups() = onAllNodesWithTag("group").fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { text -> text.text } }
+            onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
+            onNodeWithTag("open").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_live").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("section_live").assertTextEquals("Live TV · 1").assertIsSelected()
+            onNodeWithTag("section_movies").assertTextEquals("Movies · 1").assertIsNotSelected()
+            onNodeWithTag("section_series").assertTextEquals("Series · 1")
+            assertEquals(listOf("Live fixture"), titles())
+            assertEquals(listOf("All", "Live group"), groups())
+            onNodeWithTag("search").assertTextEquals("Search Live TV", includeEditableText = false)
+
+            onNodeWithTag("section_movies").performClick()
+            assertEquals(listOf("Film fixture"), titles())
+            assertEquals(listOf("All", "Film group"), groups())
+            onNodeWithText("Film group").performClick()
+            onNodeWithText("Film fixture").performClick()
+            onNodeWithTag("player").assertTextEquals("Now playing Film fixture")
+
+            // Another section starts from All; search looks inside the section shown.
+            onNodeWithTag("section_series").performClick()
+            assertEquals(listOf("Series fixture"), titles())
+            assertEquals(listOf("All", "Series group"), groups())
+            onNodeWithTag("search").performTextInput("fixture")
+            waitForIdle()
+            assertEquals(listOf("Series fixture"), titles())
+            onNodeWithTag("search").performTextClearance()
+
+            // Recently watched holds the film whatever section is chosen, and no section is selected meanwhile.
+            onNodeWithTag("view_recent").performClick()
+            assertEquals(listOf("Film fixture"), titles())
+            onNodeWithTag("section_series").assertIsNotSelected()
+            onNodeWithTag("search").assertTextEquals("Search recently watched", includeEditableText = false)
+            onNodeWithTag("section_live").performClick()
+            assertEquals(listOf("Live fixture"), titles())
         }
     }
 
@@ -498,7 +552,8 @@ class DesktopAppTest {
             onNodeWithTag("login_http_notice").assertTextEquals(HTTP_NOTICE_TYPING)
             onNodeWithTag("submit_login").performClick()
             onNodeWithTag("submit_login").assertDoesNotExist()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_series").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("section_series").performClick()
             onNodeWithText("My provider").assertExists()
             onNodeWithTag("http_source_notice").assertExists()
             onNodeWithTag("error").assertDoesNotExist()
@@ -511,7 +566,9 @@ class DesktopAppTest {
             onNodeWithTag("series_back").performClick()
             onNodeWithTag("saved_menu").performClick()
             onNodeWithTag("saved_refresh").assertTextEquals("Refresh").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+            // A refreshed playlist opens again on its first section, Live TV.
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Live fixture").fetchSemanticsNodes().isNotEmpty() }
+            onAllNodesWithTag("channel").assertCountEquals(1)
             onNodeWithTag("error").assertDoesNotExist()
             onAllNodesWithTag("saved_playlist").assertCountEquals(1)
 
@@ -528,7 +585,7 @@ class DesktopAppTest {
     }
 
     /**
-     * A server playlist that falls back to its login (get.php answers 404) with one live channel and one series:
+     * A server playlist that falls back to its login (get.php answers 404) with one live channel, one film and one series:
      * Pilot (S1 E1), Second (S1 E2) and Return (S2 E1).
      */
     private fun seriesServer() = mockwebserver3.MockWebServer().apply {
@@ -539,6 +596,8 @@ class DesktopAppTest {
                     null -> """{"user_info":{"auth":"1","status":"Active","exp_date":null,"allowed_output_formats":["m3u8","ts"]}}"""
                     "get_live_categories" -> """[{"category_id":"1","category_name":"Live group"}]"""
                     "get_live_streams" -> """[{"stream_id":10,"name":"Live fixture","category_id":"1"}]"""
+                    "get_vod_categories" -> """[{"category_id":"2","category_name":"Film group"}]"""
+                    "get_vod_streams" -> """[{"stream_id":20,"name":"Film fixture","category_id":"2","container_extension":"mp4"}]"""
                     "get_series_categories" -> """[{"category_id":"3","category_name":"Series group"}]"""
                     "get_series" -> """[{"series_id":30,"name":"Series fixture","category_id":"3"}]"""
                     "get_series_info" -> """{"episodes":{"1":[{"id":"31","title":"Pilot","season":1,"episode_num":1,"container_extension":"mp4"},{"id":"32","title":"Second","season":1,"episode_num":2,"container_extension":"mp4"}],"2":[{"id":"41","title":"Return","season":2,"episode_num":1,"container_extension":"mp4"}]}}"""
@@ -553,7 +612,7 @@ class DesktopAppTest {
      * When an episode ends, the next one in its series starts after ten seconds, from where it stopped; Play now starts
      * it at once, Cancel stays, and turning autoplay off in Settings stops at the end.
      */
-    @Test fun theNextEpisodeStartsAfterACountdown() = runDesktopComposeUiTest(width = 1100, height = 900) {
+    @Test fun theNextEpisodeStartsAfterACountdown() = runDesktopComposeUiTest(width = 1100, height = 1000) {
         seriesServer().use { server ->
             val settings = DesktopSettings(file = null)
             var hooks: PlaybackHooks? = null
@@ -569,7 +628,8 @@ class DesktopAppTest {
             }
             onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
             onNodeWithTag("open").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_series").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag("section_series").performClick()
             onNodeWithText("Series fixture").performClick()
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episode").fetchSemanticsNodes().size == 2 }
 

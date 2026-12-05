@@ -6,6 +6,8 @@ import com.fireamun.iptv.core.data.M3uParser
 import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.data.XtreamConnection
 import com.fireamun.iptv.core.data.XtreamLoader
+import com.fireamun.iptv.core.model.CategoryLocks
+import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.MediaAddress
 import kotlinx.coroutines.Dispatchers
@@ -13,6 +15,22 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.util.Locale
+
+/**
+ * The Android app's Live TV, Movies and Series tabs. Items without a kind (plain M3U playlists) are Live TV and episodes
+ * belong to Series, by the Android rule ([CategoryLocks.tabKind]).
+ */
+enum class LibrarySection(val label: String, val tag: String) {
+    LIVE("Live TV", "section_live"), MOVIES("Movies", "section_movies"), SERIES("Series", "section_series");
+
+    companion object {
+        fun of(entry: PlaylistEntry): LibrarySection = when (CategoryLocks.tabKind(entry.channel.kind)) {
+            ContentKind.MOVIE -> MOVIES
+            ContentKind.SERIES -> SERIES
+            else -> LIVE
+        }
+    }
+}
 
 /** Opens a playlist with the same parser and loaders the Android app uses, and filters what it found. */
 class DesktopLibrary(
@@ -58,6 +76,12 @@ class DesktopLibrary(
             val file = File(text)
             if (text.isEmpty() || !file.isFile) throw ImportFailure(ImportError.INVALID_ADDRESS)
             return PlaylistOrigin.LocalFile(file.absolutePath)
+        }
+
+        /** The sections that hold something, in the Android tab order, with how many items each holds. */
+        fun sections(entries: List<PlaylistEntry>): List<Pair<LibrarySection, Int>> {
+            val counts = entries.groupingBy(LibrarySection::of).eachCount()
+            return LibrarySection.entries.mapNotNull { section -> counts[section]?.let { section to it } }
         }
 
         /** Group names in playlist order, without blanks or repeats. */

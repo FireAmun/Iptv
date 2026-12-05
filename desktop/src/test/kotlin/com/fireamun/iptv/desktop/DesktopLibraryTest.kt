@@ -1,6 +1,9 @@
 package com.fireamun.iptv.desktop
 
 import com.fireamun.iptv.core.data.ImportFailure
+import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.model.Channel
+import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
@@ -71,6 +74,16 @@ class DesktopLibraryTest {
             val refused = runCatching { DesktopLibrary().load(PlaylistOrigin.Server.create(server.url("/base").toString(), "amar", "wrong")!!) }.exceptionOrNull()
             assertEquals(ImportError.AUTH_FAILED, (refused as ImportFailure).code)
         }
+    }
+
+    /** The Android tabs: no kind (plain M3U) is Live TV, episodes are Series, and empty sections are left out. */
+    @Test fun sectionsFollowTheAndroidTabs() {
+        fun entry(kind: ContentKind) = PlaylistEntry(Channel(kind.ordinal + 1, kind.name, null, kind), null)
+        val mixed = listOf(ContentKind.SERIES, ContentKind.UNKNOWN, ContentKind.MOVIE, ContentKind.LIVE, ContentKind.EPISODE).map(::entry)
+        assertEquals(listOf(LibrarySection.LIVE to 2, LibrarySection.MOVIES to 1, LibrarySection.SERIES to 2), DesktopLibrary.sections(mixed))
+        assertEquals(listOf(LibrarySection.MOVIES to 1), DesktopLibrary.sections(listOf(entry(ContentKind.MOVIE))))
+        assertEquals(emptyList<Pair<LibrarySection, Int>>(), DesktopLibrary.sections(emptyList()))
+        assertEquals(listOf("Live TV", "Movies", "Series"), LibrarySection.entries.map { it.label })
     }
 
     @Test fun refusesTextThatIsNeitherAnAddressNorAFile() = runBlocking {
