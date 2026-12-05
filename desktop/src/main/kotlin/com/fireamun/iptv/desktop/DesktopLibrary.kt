@@ -26,6 +26,8 @@ class DesktopLibrary(
     /** Loads a playlist from [origin]: downloads a web address, or reads the file again. */
     suspend fun load(origin: PlaylistOrigin): List<PlaylistEntry> = when (origin) {
         is PlaylistOrigin.Web -> loader.load(origin.address)
+        // A server login goes straight to the server's catalogue, as on Android.
+        is PlaylistOrigin.Server -> xtream.load(origin.connection)
         is PlaylistOrigin.LocalFile -> withContext(Dispatchers.IO) {
             val file = File(origin.path)
             if (!file.isFile) throw ImportFailure(ImportError.READ_FAILED)
@@ -36,11 +38,15 @@ class DesktopLibrary(
     }
 
     /**
-     * The episodes of a series from a server playlist ([origin] is its playlist address, holding the server login), as
-     * the Android app loads them when a series opens. Other playlists list episodes as items of their own.
+     * The episodes of a series from a server login, or a server playlist address that holds one, as the Android app
+     * loads them when a series opens. Other playlists list episodes as items of their own.
      */
     suspend fun episodes(origin: PlaylistOrigin, seriesId: Long): List<PlaylistEntry> {
-        val connection = (origin as? PlaylistOrigin.Web)?.let { XtreamConnection.fromPlaylistUrl(it.address) } ?: throw ImportFailure(ImportError.NO_CONTENT)
+        val connection = when (origin) {
+            is PlaylistOrigin.Server -> origin.connection
+            is PlaylistOrigin.Web -> XtreamConnection.fromPlaylistUrl(origin.address)
+            is PlaylistOrigin.LocalFile -> null
+        } ?: throw ImportFailure(ImportError.NO_CONTENT)
         return xtream.episodes(connection, seriesId)
     }
 

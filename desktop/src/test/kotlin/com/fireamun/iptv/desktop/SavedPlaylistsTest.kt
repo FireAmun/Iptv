@@ -68,6 +68,38 @@ class SavedPlaylistsTest {
         assertEquals(2_000, directory.playlists.single().savedAtMillis)
     }
 
+    /** A server login comes back after a restart; the same server and user name with a new password updates it. */
+    @Test fun aServerLoginIsKeptAndUpdated() = runBlocking {
+        val login = PlaylistOrigin.Server.create("https://tv.provider.example:8443/base", "amar", "secret-password")!!
+        val first = store().save(login, entries("One"), name = "My provider")
+        assertEquals(SavedPlaylist(first.playlist.id, "My provider", SourceKind.XTREAM, 1_000, 1, unencrypted = false), first.playlist)
+
+        val origin = store().origin(first.playlist.id) as PlaylistOrigin.Server
+        assertEquals("https://tv.provider.example:8443/base/", origin.server)
+        assertEquals("amar" to "secret-password", origin.username to origin.password)
+        assertEquals(login.identity, origin.identity)
+        assertEquals("[protected server login]", origin.toString())
+
+        // A new password (and name) for the same account updates the same playlist; another user name is another playlist.
+        val again = store(now = 2_000).save(PlaylistOrigin.Server.create("https://tv.provider.example:8443/base/", "amar", "new-password")!!, entries("One", "Two"), name = "Renamed")
+        assertEquals(first.playlist.id, again.playlist.id)
+        assertEquals("new-password", (store().origin(first.playlist.id) as PlaylistOrigin.Server).password)
+        assertEquals(listOf("Renamed"), store().directory().playlists.map { it.name })
+        store().save(PlaylistOrigin.Server.create("http://tv.provider.example:8080", "guest", "pass")!!, entries("Three"))
+        val shown = store().directory().playlists
+        assertEquals(listOf("Renamed", "tv.provider.example"), shown.map { it.name })
+        assertEquals(listOf(false, true), shown.map { it.unencrypted })
+    }
+
+    @Test fun loginsTheAndroidAppRefusesAreRefused() {
+        assertNull(PlaylistOrigin.Server.create("not a server", "amar", "secret"))
+        assertNull(PlaylistOrigin.Server.create("ftp://tv.provider.example", "amar", "secret"))
+        assertNull(PlaylistOrigin.Server.create("https://tv.provider.example", "", "secret"))
+        assertNull(PlaylistOrigin.Server.create("https://tv.provider.example", "amar", ""))
+        assertNull(PlaylistOrigin.Server.create("https://tv.provider.example/?a=1", "amar", "secret"))
+        assertNull(PlaylistOrigin.Server.create("https://user:pw@tv.provider.example", "amar", "secret"))
+    }
+
     @Test fun switchingAndRemovingMoveTheOpenPlaylist() = runBlocking {
         val file = temporary.newFile("Family list.m3u")
         val a = store().save(PlaylistOrigin.LocalFile(file.path), entries("A1"))
@@ -102,9 +134,11 @@ class SavedPlaylistsTest {
         val file = temporary.newFile("private-family-list.m3u")
         store(folder).save(web, entries("Visible Title"))
         store(folder).save(PlaylistOrigin.LocalFile(file.path), entries("Other Title"), name = "Private Name")
+        store(folder).save(PlaylistOrigin.Server.create("https://login.example", "login-user", "login-password")!!, entries("Login Title"), name = "Login Name")
         val everything = folder.listFiles()!!.filter { it.name != "key.bin" }.map { it.readBytes().toString(Charsets.ISO_8859_1) }
-        assertEquals(3, everything.size)
-        for (secret in listOf("secret-password", "provider.example", "stream.example", "private-family-list", "Private Name", "Visible Title", "News")) {
+        assertEquals(4, everything.size)
+        for (secret in listOf("secret-password", "provider.example", "stream.example", "private-family-list", "Private Name", "Visible Title", "News",
+            "login.example", "login-user", "login-password", "Login Name", "Login Title")) {
             assertTrue("'$secret' is readable on disk", everything.none { it.contains(secret) })
         }
     }
