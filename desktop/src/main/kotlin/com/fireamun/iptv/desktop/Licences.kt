@@ -23,6 +23,8 @@ internal val COMPONENTS = listOf(
     Component("Compose Multiplatform and Skiko, JetBrains and Google", "Apache License 2.0"),
     Component("OkHttp and Okio, Square", "Apache License 2.0"),
     Component("Coil, Coil Contributors", "Apache License 2.0"),
+    Component("Gson, Google", "Apache License 2.0"),
+    Component("ZXing (QR codes), ZXing authors", "Apache License 2.0"),
     Component("Manrope font, The Manrope Project Authors", "SIL Open Font License 1.1"),
     Component("Cairo font, The Cairo Project Authors", "SIL Open Font License 1.1"),
     Component("JNA (Java Native Access)", "Apache License 2.0 (also offered under LGPL 2.1 or later)"),

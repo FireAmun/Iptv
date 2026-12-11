@@ -11,12 +11,12 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 | 1 | **Arabic**, with the whole app laid out right to left, and a language switch | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
 | 2 | **First-launch Terms**, and Terms, Privacy and the support contact inside the app | Made in December 2026 | S | **Make** (owner, December 2026) | Done |
 | 3 | **Hidden categories**: leave categories out of every list | Made in December 2026 | S | **Make** (owner, December 2026) | Done |
-| 4 | **Parental PIN** that locks chosen categories | No locks | M | | **Make**, next |
+| 4 | **Parental PIN** that locks chosen categories | No locks | M | Not now (owner, 11 December 2026) | |
 | 5 | **Picture-in-picture**: a small player that stays in view | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
 | 6 | **TV guide** in lists and the player, with a schedule per channel | None | L | **Skip** (owner, December 2026) | |
 | 7 | **Quality** menu for streams that offer several | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
-| 8 | **Phone remote**: pair by QR code or number, move, type, send a playlist | None; keyboard and mouse | L | | **Skip** for now |
-| 9 | **Favourites and Continue Watching sync** between a paired phone and TV | Kept on each computer | L | | **Skip** for now; it needs row 8 |
+| 8 | **Phone remote**: pair by QR code or number, move, type, send a playlist | Made in December 2026, with the PC as the TV; the phone scans the code or types the address, because the PC does not announce itself on the Wi-Fi yet | L | **Make** (owner, December 2026) | Done |
+| 9 | **Favourites and Continue Watching sync** between a paired phone and TV | Kept on each computer | L | **Make** (owner, December 2026) | Next |
 | 10 | **Anonymous usage statistics**, with a switch to turn them off | Nothing is collected | S | | **Skip.** Collecting nothing is simpler to explain |
 
 ## Same on both now
@@ -31,7 +31,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 
 - Live channels start as a **grid**; a window has more room than a phone. Settings changes it.
 - Light or dark, and the language, follow **Windows** until their switches are pressed.
-- The **Privacy Policy** is a separate one for Windows: no usage statistics, no phone remote, and saved playlists stay after uninstalling.
+- The **Privacy Policy** is a separate one for Windows: no usage statistics, no camera, and saved playlists stay after uninstalling.
 - In Arabic the **player's bar** still runs from left to right: it matches the ← and → keys.
 - The **Quality** menu shows one choice for each picture height, and picking one starts the stream again for a moment (from the same place in a film).
 - The **small player** is the app's own window made small, so the library waits until it is closed or brought back. Closing it leaves the app in the taskbar.

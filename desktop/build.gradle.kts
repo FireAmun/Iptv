@@ -27,6 +27,10 @@ tasks.processResources { from("../core/designsystem/src/main/res/font") { into("
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:data"))
+    // The phone remote: the same TLS protocol as the Android TV app, with this PC in the TV's place.
+    implementation(project(":core:remote"))
+    // Draws the pairing QR code (the Android app gets the same library through zxing-android-embedded).
+    implementation(libs.zxing.core)
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(libs.okhttp)

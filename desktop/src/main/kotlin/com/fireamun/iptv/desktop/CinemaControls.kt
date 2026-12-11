@@ -44,6 +44,7 @@ import com.fireamun.iptv.core.designsystem.CinemaIcon
 import com.fireamun.iptv.core.designsystem.CinemaSymbol
 import com.fireamun.iptv.core.designsystem.cinemaAccent
 import com.fireamun.iptv.core.designsystem.cinemaPalette
+import com.fireamun.iptv.core.designsystem.remoteTyping
 
 // The Android app's buttons, cards and dialogs (ui/tv CinemaButton, LibraryBrowser BrowserTarget), for a mouse: what the
 // remote's focus shows on a TV, the pointer shows here.
@@ -115,7 +116,8 @@ internal fun CinemaChip(label: String, selected: Boolean, onClick: () -> Unit, m
 internal fun CinemaField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null, hint: String? = null, icon: CinemaSymbol? = null,
     error: Boolean = false, hidden: VisualTransformation = VisualTransformation.None, address: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
     val p = cinemaPalette()
-    OutlinedTextField(value, onChange, modifier.heightIn(min = 52.dp), singleLine = true, isError = error, shape = RoundedCornerShape(12.dp),
+    // A paired phone can type into the box while it has the keyboard; nothing is read back to the phone.
+    OutlinedTextField(value, onChange, modifier.heightIn(min = 52.dp).remoteTyping(value, onChange), singleLine = true, isError = error, shape = RoundedCornerShape(12.dp),
         label = label?.let { { Text(it) } }, placeholder = hint?.let { { Text(it) } }, leadingIcon = icon?.let { { CinemaIcon(it, tint = p.muted) } },
         trailingIcon = trailing, visualTransformation = hidden,
         textStyle = LocalTextStyle.current.let { if (address && LocalLayoutDirection.current == LayoutDirection.Rtl) it.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Right) else it },
@@ -141,6 +143,8 @@ internal fun CinemaCard(title: String, modifier: Modifier = Modifier, content: @
 internal fun CinemaDialog(title: String, onDismiss: () -> Unit, actions: @Composable RowScope.() -> Unit, width: Dp = 520.dp, content: @Composable ColumnScope.() -> Unit) {
     val p = cinemaPalette()
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // A paired phone's keys come here while the dialog is on top; its Back closes it.
+        RemoteRoot(back = onDismiss)
         BoxWithConstraints(contentAlignment = Alignment.Center) {
             Surface(Modifier.padding(16.dp).widthIn(max = width).fillMaxWidth().heightIn(max = (maxHeight - 32.dp).coerceAtMost(720.dp)), shape = RoundedCornerShape(22.dp), color = p.panel,
                 contentColor = p.text, border = BorderStroke(1.dp, p.outline.copy(alpha = .3f))) {

@@ -20,11 +20,13 @@ paging = "3.5.3"
 coil = "3.3.0"
 posthog = "3.73.1"
 zxing-embedded = "4.3.0"
+zxing-core = "3.5.3"
 compose-multiplatform = "1.9.3"
 jna = "5.19.1"
 
 [libraries]
 zxing-embedded = { module = "com.journeyapps:zxing-android-embedded", version.ref = "zxing-embedded" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxing-core" }
 posthog-android = { module = "com.posthog:posthog-android", version.ref = "posthog" }
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
 compose-ui = { module = "androidx.compose.ui:ui" }

@@ -65,6 +65,9 @@ class PlayerShortcuts {
         return { if (player === handler) player = null }
     }
 
+    /** A command from a paired phone; true when a player showed and acted on it. */
+    fun run(command: PlayerCommand): Boolean = player?.invoke(command) ?: false
+
     /** [key] went up: the next press of it counts again. */
     fun released(key: Key) { held.remove(key) }
 
