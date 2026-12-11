@@ -22,7 +22,7 @@ enum class CinemaSymbol {
     SEARCH, LIVE, MOVIES, SERIES, FAVOURITE, FAVOURITE_FILLED, SETTINGS, CATEGORIES,
     CHECK, CLOSE, BACK, ADD, REFRESH, FILE, LINK, SERVER, LANGUAGE, APPEARANCE, GUIDE,
     REMOTE, CHEVRON_UP, PLAY_PAUSE, SUN, MOON, PLAY, PAUSE, VOLUME, MUTED, FULL_SCREEN, LEAVE_FULL_SCREEN, MORE, SUBTITLES,
-    AUDIO,
+    AUDIO, QUALITY,
 }
 
 /** Decorative vector; the containing action supplies its localized accessible label. */
@@ -109,6 +109,11 @@ fun CinemaIcon(symbol: CinemaSymbol, modifier: Modifier = Modifier, tint: Color 
                         CinemaSymbol.MORE -> { for (y in listOf(5.5f, 12f, 18.5f)) drawCircle(tint, 1.6f, Offset(12f, y)) }
                         CinemaSymbol.SUBTITLES -> { box(3f, 5f, 18f, 14f); line(6.5f, 12f, 10f, 12f); line(13f, 12f, 17.5f, 12f); line(6.5f, 15.5f, 14f, 15.5f) }
                         CinemaSymbol.AUDIO -> { for ((x, h) in listOf(4f to 4f, 8f to 10f, 12f to 16f, 16f to 8f, 20f to 4f)) line(x, 12f - h / 2, x, 12f + h / 2) }
+                        CinemaSymbol.QUALITY -> {
+                            box(2.5f, 5f, 19f, 14f)
+                            line(6f, 9f, 6f, 15f); line(10f, 9f, 10f, 15f); line(6f, 12f, 10f, 12f)
+                            path(16f, 9f, 13.5f, 9f, 13.5f, 15f, 16f, 15f); drawArc(tint, -90f, 180f, false, Offset(13f, 9f), Size(6f, 6f), style = stroke)
+                        }
                         CinemaSymbol.CLOSE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
                         CinemaSymbol.BACK -> { path(13f, 4f, 5f, 12f, 13f, 20f); line(5f, 12f, 21f, 12f) }
                         CinemaSymbol.ADD -> { line(12f, 4f, 12f, 20f); line(4f, 12f, 20f, 12f) }

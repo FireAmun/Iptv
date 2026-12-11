@@ -4,11 +4,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.semantics.getOrNull
 import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.model.Channel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
+import org.junit.Before
 import org.junit.Test
 import java.awt.Rectangle
 import java.awt.Robot
@@ -23,6 +26,9 @@ import javax.swing.SwingUtilities
  * needs a visible desktop and VLC; with -Ddesktop.screenshots=<folder> it also saves the window.
  */
 class PlayerWindowTest {
+    /** As main() does. Compose reads this once, when the first window opens, so every test here runs with it. */
+    @Before fun menusAreWindows() { System.setProperty("compose.layers.type", "WINDOW") }
+
     @Test fun videoAppearsInTheWindow() {
         assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
         assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
@@ -300,14 +306,86 @@ class PlayerWindowTest {
     }
 
     /**
+     * Picking a quality starts the stream again in it: from the same place, still paused when it was paused, and with
+     * only that version loaded from then on.
+     */
+    @Test fun aPickedQualityCarriesOnFromTheSamePlace() {
+        assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
+        assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
+        served { server ->
+            val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests", com.fireamun.iptv.core.model.ContentKind.MOVIE), address(server, "/player-tracks/quality-master.m3u8"))
+            lateinit var window: ComposeWindow
+            lateinit var roots: Collection<RootForTest>
+            SwingUtilities.invokeAndWait {
+                window = ComposeWindow().apply {
+                    title = "Amar Iptv quality check"
+                    roots = composeRoots(this)
+                    setSize(1100, 640)
+                    setLocation(80, 80)
+                    setContent { PlayerTheme { CompositionLocalProvider(LocalPlayback provides androidx.compose.runtime.remember { PlaybackHooks(startAtMs = 6_000) }) { PlayerPane(entry, Modifier.fillMaxSize()) } } }
+                    isVisible = true
+                }
+            }
+            fun nodes(): List<androidx.compose.ui.semantics.SemanticsNode> {
+                fun all(node: androidx.compose.ui.semantics.SemanticsNode): List<androidx.compose.ui.semantics.SemanticsNode> = listOf(node) + node.children.flatMap(::all)
+                return roots.flatMap { all(it.semanticsOwner.unmergedRootSemanticsNode) }
+            }
+            fun tagged(tag: String) = nodes().filter { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.TestTag) == tag }
+            fun <T> onUi(block: () -> T): T { var result: Result<T>? = null; SwingUtilities.invokeAndWait { result = runCatching(block) }; return result!!.getOrThrow() }
+            fun text(tag: String) = onUi { tagged(tag).firstOrNull()?.config?.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text)?.joinToString("") { it.text } }
+            fun click(tag: String, index: Int = 0) = onUi { tagged(tag)[index].let { node -> generateSequence(node) { it.parent }.plus(node.children).firstNotNullOf { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsActions.OnClick)?.action } }() }
+            fun position() = onUi { tagged("player_seek").firstOrNull()?.let { node -> (listOf(node) + node.children).firstNotNullOfOrNull { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ProgressBarRangeInfo)?.current } } }
+            fun await(what: String, condition: () -> Boolean) {
+                val deadline = System.currentTimeMillis() + 20_000
+                while (!condition()) { assertTrue("Timed out waiting for $what (${text("player_state")}, ${position()})", System.currentTimeMillis() < deadline); Thread.sleep(50) }
+            }
+            fun requests() = generateSequence { server.takeRequest(10, java.util.concurrent.TimeUnit.MILLISECONDS) }.map { it.url.encodedPath.substringAfterLast('/') }.toList()
+            try {
+                await("playing from 6 s") { text("player_state") == Words.playing() && (position() ?: 0f) > 5_500f }
+                click("player_pause")
+                await("paused") { text("player_state") == Words.paused() }
+                val paused = position()!!
+                requests()
+                click("player_quality")
+                // The menu is a window of its own above the button, with Automatic and then the two sizes. It opens with the
+                // list still to be read, so give it a moment.
+                await("the menu") { onUi { java.awt.Window.getWindows().any { it !== window && it.isShowing } } }
+                Thread.sleep(1_500)
+                val robot = Robot()
+                System.getProperty("desktop.screenshots")?.let { folder -> File(folder).mkdirs(); ImageIO.write(robot.createScreenCapture(onUi { window.bounds }), "png", File(folder, "player-quality.png")) }
+                // VLC may still be loading ahead while it is paused; only the list itself counts.
+                assertEquals("reading the list is one request", 1, requests().count { it == "quality-master.m3u8" })
+                val (x, y) = onUi {
+                    val scale = window.graphicsConfiguration.defaultTransform.scaleX.toFloat()
+                    val button = tagged("player_quality").first().boundsInWindow
+                    val corner = window.contentPane.locationOnScreen
+                    // The last choice, 320 x 180, is one row (48) and the menu's edge (8) above the button.
+                    (corner.x + button.center.x / scale).toInt() to (corner.y + button.top / scale - 32).toInt()
+                }
+                robot.mouseMove(x, y); robot.delay(200)
+                robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); robot.delay(60); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
+                await("opening") { text("player_state") == Words.opening() }
+                await("paused again") { text("player_state") == Words.paused() }
+                Thread.sleep(1_000)
+                assertEquals(Words.paused(), text("player_state"))
+                assertTrue("Paused at $paused, then at ${position()}", position()!! in (paused - 3_500f)..(paused + 2_500f))
+                val loaded = requests().filter { it.startsWith("video-") && it.endsWith(".ts") }
+                assertTrue("Loaded $loaded", loaded.isNotEmpty() && loaded.all { it.startsWith("video-180-") })
+                click("player_pause")
+                await("playing on") { text("player_state") == Words.playing() }
+            } finally {
+                SwingUtilities.invokeAndWait { window.dispose() }
+            }
+        }
+    }
+
+    /**
      * The player page in a real window. In full screen the controls float over the video, go away when the mouse rests
      * and come back when it moves, all without starting the video again.
      */
     @Test fun fullScreenControlsFloatOverTheVideo() {
         assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
         assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
-        val layers = System.getProperty("compose.layers.type")
-        System.setProperty("compose.layers.type", "WINDOW") // as main() does
         served { server ->
             val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests"), address(server, "/player-tracks/master.m3u8"))
             val list = listOf(entry, PlaylistEntry(Channel(2, "Another channel", "Tests"), address(server, "/synthetic-test.mp4")))
@@ -369,8 +447,23 @@ class PlayerWindowTest {
                 assertEquals("times the player was created", 1, created.get())
             } finally {
                 SwingUtilities.invokeAndWait { window.dispose() }
-                if (layers == null) System.clearProperty("compose.layers.type") else System.setProperty("compose.layers.type", layers)
             }
         }
+    }
+
+    /**
+     * What [window] shows (not the menus, which are windows of their own), as Compose's own tests see it. Compose has no public way to it for a real
+     * window; this sets the listener its test library uses. Set it before the content.
+     */
+    private fun composeRoots(window: ComposeWindow): Collection<RootForTest> {
+        val roots = java.util.concurrent.CopyOnWriteArrayList<RootForTest>()
+        val listener = Class.forName("androidx.compose.ui.platform.PlatformContext\$RootForTestListener")
+        val proxy = java.lang.reflect.Proxy.newProxyInstance(listener.classLoader, arrayOf(listener)) { _, method, arguments ->
+            val root = arguments?.firstOrNull() as? RootForTest
+            if (root != null) { if (method.name.contains("Created")) roots.add(root) else if (method.name.contains("Disposed")) roots.remove(root) }
+            null
+        }
+        ComposeWindow::class.java.methods.single { it.name.startsWith("setRootForTestListener") }.invoke(window, proxy)
+        return roots
     }
 }
