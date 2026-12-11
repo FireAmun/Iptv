@@ -235,8 +235,9 @@ class SavedPlaylistsTest {
         assertEquals(PlaylistMarks(), first.marks)
         val keys = PlaylistMarks.keysOf(first.entries)
         val two = keys.getValue(first.entries[1])
-        store().updateMarks(first.playlist.id) { it.favourite(two, true) }
-        assertEquals(PlaylistMarks(setOf(two), listOf(two)), store().updateMarks(first.playlist.id) { it.watched(two) })
+        store().updateMarks(first.playlist.id) { it.favourite(two, true, at = 5) }
+        val kept = PlaylistMarks(setOf(two), listOf(two), changedAt = mapOf(two to 5L))
+        assertEquals(kept, store().updateMarks(first.playlist.id) { it.watched(two) })
 
         // A refresh with a new channel in front keeps the marks on the same channel.
         val refreshed = store().save(web, listOf(PlaylistEntry(Channel(1, "New", "News"), MediaAddress.parse("https://stream.example/live/new.ts"))) + entries("One", "Two"))
@@ -248,7 +249,7 @@ class SavedPlaylistsTest {
         // Another playlist has its own.
         val other = store().save(PlaylistOrigin.Web(MediaAddress.parse("https://other.example/list.m3u")!!), entries("One", "Two"))
         assertEquals(PlaylistMarks(), other.marks)
-        assertEquals(PlaylistMarks(setOf(two), listOf(two)), store().activate(first.playlist.id).marks)
+        assertEquals(kept, store().activate(first.playlist.id).marks)
 
         store().remove(first.playlist.id)
         assertFalse(File(temporary.root, "marks-${first.playlist.id}.bin").exists())

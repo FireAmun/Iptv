@@ -60,8 +60,9 @@ class LegalTest {
      */
     @Test fun thePrivacyPolicyIsAboutWindows() {
         val text = loadLegalDocument(LegalDocument.PRIVACY, arabic = false).blocks.joinToString("\n", transform = LegalBlock::text)
-        for (other in listOf("PostHog", "camera", " TV", "key store", "announces", "exchange favourites")) assertFalse("mentions $other", other in text)
+        for (other in listOf("PostHog", "camera", " TV", "key store", "announces")) assertFalse("mentions $other", other in text)
         assertTrue("the computer asks before adding them" in text)
+        assertTrue("share your favourites and where you stopped films and episodes" in text)
         assertTrue("collects no usage statistics" in text)
         assertTrue("%LOCALAPPDATA%" in text)
     }

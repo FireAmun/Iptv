@@ -278,9 +278,13 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
         val id = openId
         val onEnd = { finished = entry }
         val key = keyOf(entry)?.takeIf { tracksProgress(entry) } ?: return PlaybackHooks(at, onEnd)
+        // A server episode keeps its series and number, so a paired phone can find the same episode.
+        val episode = entry.providerKey?.takeIf { it.startsWith("EPISODE:") }?.let { number ->
+            playingSeries?.let(::keyOf)?.let { series -> EpisodeRef(series, number, entry.channel.title, entry.channel.season, entry.channel.episode) }
+        }
         return PlaybackHooks(at, onEnd) { position, length, ended ->
             // As on Android, a position under a second is not kept unless the video ended.
-            if (ended || position >= 1_000) mark(id) { it.progressed(key, WatchProgress(position, length.takeIf { it > 0 }, ended, System.currentTimeMillis())) }
+            if (ended || position >= 1_000) mark(id) { it.progressed(key, WatchProgress(position, length.takeIf { it > 0 }, ended, System.currentTimeMillis()), episode) }
         }
     }
 
@@ -475,7 +479,11 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
                 override suspend fun receiveSource(phone: String, source: SentSource): RemoteRefusal? = withContext(Dispatchers.Main) { receiving(phone, source) }
             }
         }
-        DisposableEffect(remote) { remote.attach(actions); onDispose { remote.detach(actions) } }
+        // A phone's favourites and positions change the screen and the disk the way a click here does.
+        val marking by rememberUpdatedState<(String, (PlaylistMarks) -> PlaylistMarks) -> Unit> { id, change -> mark(id, change) }
+        val sync = remember(saved) { DesktopSync(saved) }
+        sync.apply = { id, change -> withContext(Dispatchers.Main) { marking(id, change) } }
+        DisposableEffect(remote, sync) { remote.attach(actions, sync); onDispose { remote.detach(actions) } }
     }
     RemoteRoot(back = ::back, keys = ::playerKey, playback = ::playbackKey)
     fun marksOf(entry: PlaylistEntry): EntryMarks = keys[entry].let { key -> EntryMarks(key != null && key in marks.favourites, key != null, progressLabel(entry, key, marks)) }
