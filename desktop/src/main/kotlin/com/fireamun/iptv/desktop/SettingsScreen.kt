@@ -42,7 +42,7 @@ internal class CategoryHiding(val categories: Map<LibrarySection, List<String>>,
  */
 @Composable
 internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirectory, unencrypted: Boolean, enabled: Boolean, actions: PlaylistActions, hiding: CategoryHiding?, addSource: @Composable () -> Unit, onRead: (LegalDocument) -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, remote: (@Composable () -> Unit)? = null) {
     val scroll = rememberScrollState()
     Box(modifier.fillMaxWidth()) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -52,6 +52,7 @@ internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirector
                 val sources: @Composable ColumnScope.() -> Unit = {
                     if (directory.playlists.isNotEmpty()) PlaylistsCard(directory, unencrypted, enabled, actions)
                     CinemaCard(Words.addPlaylist()) { addSource() }
+                    remote?.let { CinemaCard(Words.phoneRemote()) { it() } }
                     CinemaCard(Words.keyboard()) { KeyboardHelp() }
                     AboutCard(onRead)
                 }

@@ -46,9 +46,15 @@ import com.fireamun.iptv.core.designsystem.LocalAccent
 import com.fireamun.iptv.core.designsystem.LocalDarkChoice
 import com.fireamun.iptv.core.designsystem.StartPage
 import com.fireamun.iptv.core.designsystem.cinemaPalette
+import com.fireamun.iptv.core.designsystem.RemoteTyping
+import com.fireamun.iptv.core.remote.RemoteActions
+import com.fireamun.iptv.core.remote.RemoteKey
+import com.fireamun.iptv.core.remote.RemoteRefusal
+import com.fireamun.iptv.core.remote.SentSource
 import com.fireamun.iptv.core.model.CategoryLocks
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
+import com.fireamun.iptv.core.model.MediaAddress
 import com.fireamun.iptv.core.model.normalizeSourceName
 import com.fireamun.iptv.ui.mobile.CinemaTheme
 import kotlinx.coroutines.CancellationException
@@ -74,6 +80,9 @@ private fun app() = application {
     val shape = remember { WindowShape() }
     val shortcuts = remember { PlayerShortcuts() }
     val settings = remember { DesktopSettings() }
+    // A paired phone's remote; it stops listening when the app closes.
+    val remote = remember { DesktopRemoteHost() }
+    DisposableEffect(remote) { onDispose { remote.close() } }
     // Keys reach the player before any button: Space pauses rather than pressing the button that has focus. Dialogs and
     // menus are windows of their own, so their keys never come here.
     Window(onCloseRequest = ::exitApplication, title = "Amar Iptv", state = state, icon = AppIcon, onPreviewKeyEvent = { event ->
@@ -89,7 +98,7 @@ private fun app() = application {
         TermsGate(settings, onDecline = ::exitApplication) { DesktopApp(settings = settings, openFile = {
             FileDialog(null as Frame?, Words.choosePlaylist(), FileDialog.LOAD).apply { isVisible = true }
                 .let { dialog -> dialog.file?.let { File(dialog.directory, it).path } }
-        }, fullScreen = shape.fullScreen, onFullScreen = { on -> if (on) shape.enterFullScreen() else if (shape.fullScreen) shape.leave() }, shortcuts = shortcuts, shape = shape, intro = true) }
+        }, fullScreen = shape.fullScreen, onFullScreen = { on -> if (on) shape.enterFullScreen() else if (shape.fullScreen) shape.leave() }, shortcuts = shortcuts, shape = shape, intro = true, remote = remote) }
     }
 }
 
@@ -115,15 +124,16 @@ fun DesktopApp(
     fullScreen: Boolean = false,
     onFullScreen: (Boolean) -> Unit = {},
     intro: Boolean = false,
+    remote: DesktopRemoteHost? = null,
     player: @Composable (PlaylistEntry, Modifier, Boolean, (Boolean) -> Unit) -> Unit =
         { entry, modifier, full, setFull -> PlayerPane(entry, modifier, full, setFull) },
 ) {
     AppLanguage.Follow(settings)
-    DesktopTheme(settings.choices) { Library(library, saved, settings, sleep, shortcuts, shape, openFile, fullScreen, onFullScreen, intro, player) }
+    DesktopTheme(settings.choices) { Library(library, saved, settings, sleep, shortcuts, shape, remote, openFile, fullScreen, onFullScreen, intro, player) }
 }
 
 @Composable
-private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: DesktopSettings, sleep: SleepTimer, shortcuts: PlayerShortcuts, shape: WindowShape, openFile: () -> String?, fullScreen: Boolean,
+private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: DesktopSettings, sleep: SleepTimer, shortcuts: PlayerShortcuts, shape: WindowShape, remote: DesktopRemoteHost?, openFile: () -> String?, fullScreen: Boolean,
     onFullScreen: (Boolean) -> Unit, intro: Boolean, player: @Composable (PlaylistEntry, Modifier, Boolean, (Boolean) -> Unit) -> Unit) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf("") }
@@ -156,6 +166,8 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     // A saved server login being edited, and the saved playlist whose subscription is shown.
     var editingLogin by remember { mutableStateOf<Pair<String, LoginDraft>?>(null) }
     var subscription by remember { mutableStateOf<SavedPlaylist?>(null) }
+    // A playlist a paired phone sent, waiting for Add or Don't add.
+    var incoming by remember { mutableStateOf<IncomingSource?>(null) }
     // Subscription checks by saved playlist id: in memory for this run only, as on Android.
     val accountChecks = remember { mutableStateMapOf<String, AccountCheck>() }
     val focus = LocalFocusManager.current
@@ -388,6 +400,84 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     }
     /** Closing the small player leaves the app in the taskbar, as on Android: other work is in front. */
     fun closePlayer() { selected = null; queue = null; if (shape.small) shape.leave(minimise = true) else onFullScreen(false) }
+    // A paired phone's Back: out of full screen or the small player, then out of the player, a series or Search.
+    fun back() {
+        when {
+            shape.small || shape.fullScreen -> shape.leave()
+            fullScreen -> onFullScreen(false)
+            selected != null -> closePlayer()
+            series != null -> series = null
+            page == LibraryPage.SEARCH -> go(beforeSearch)
+        }
+    }
+    // In the player a phone's arrows seek and change the volume, as the keyboard's do, and OK pauses.
+    fun playerKey(key: RemoteKey): Boolean {
+        if (selected == null) return false
+        shortcuts.run(when (key) {
+            RemoteKey.UP -> PlayerCommand.LOUDER
+            RemoteKey.DOWN -> PlayerCommand.QUIETER
+            RemoteKey.LEFT -> PlayerCommand.BACK
+            RemoteKey.RIGHT -> PlayerCommand.FORWARD
+            RemoteKey.OK -> PlayerCommand.PLAY_PAUSE
+            else -> return false
+        })
+        return true
+    }
+    // Channel up and down move through the list the live channel was chosen from, as on the Android TV.
+    fun switchChannel(step: Int): Boolean {
+        val now = selected ?: return false
+        if (now.channel.kind != ContentKind.LIVE && now.channel.kind != ContentKind.UNKNOWN) return false
+        val list = queue?.second ?: return false
+        val index = list.indexOf(now).takeIf { it >= 0 } ?: return false
+        play(list.getOrNull(index + step) ?: return false)
+        return true
+    }
+    fun playbackKey(key: RemoteKey): RemoteRefusal? = when (key) {
+        RemoteKey.PLAY_PAUSE -> if (selected != null && shortcuts.run(PlayerCommand.PLAY_PAUSE)) null else RemoteRefusal.NO_PLAYBACK
+        RemoteKey.CHANNEL_UP, RemoteKey.CHANNEL_DOWN -> if (switchChannel(if (key == RemoteKey.CHANNEL_UP) 1 else -1)) null else RemoteRefusal.NO_PLAYBACK
+        else -> null
+    }
+    // A playlist sent from a paired phone is added only after the person at the PC chooses Add.
+    suspend fun receiveSource(phone: String, source: SentSource): RemoteRefusal? {
+        val host = usableSourceHost(source) ?: return RemoteRefusal.BAD_SOURCE
+        if (loading || incoming != null || shape.small) return RemoteRefusal.BUSY
+        val question = IncomingSource(phone, host, source)
+        incoming = question
+        try {
+            if (!question.answer.await()) return RemoteRefusal.DENIED
+            incoming = null
+            if (loading) return RemoteRefusal.BUSY
+            when (source) {
+                // Only ever a web address: a phone never makes the PC open one of its files.
+                is SentSource.Playlist -> {
+                    val address = MediaAddress.parse(source.link) ?: return RemoteRefusal.BAD_SOURCE
+                    busy { loadAndSave(PlaylistOrigin.Web(address)) }
+                }
+                is SentSource.ServerLogin -> {
+                    val origin = PlaylistOrigin.Server.create(source.server, source.username, source.password) ?: return RemoteRefusal.BAD_SOURCE
+                    busy { loadAndSave(origin, source.name) }
+                }
+            }
+            return null
+        } finally {
+            if (incoming === question) incoming = null
+        }
+    }
+    if (remote != null) {
+        val receiving by rememberUpdatedState<suspend (String, SentSource) -> RemoteRefusal?> { phone, source -> receiveSource(phone, source) }
+        val actions = remember {
+            object : RemoteActions {
+                override suspend fun perform(key: RemoteKey): RemoteRefusal? = RemoteKeys.perform(key)
+                /** Typed text goes to the app's text box that has the keyboard. */
+                override suspend fun type(erase: Int, text: String): RemoteRefusal? = withContext(Dispatchers.Main) {
+                    if (RemoteTyping.type(erase, text)) null else RemoteRefusal.NO_FIELD
+                }
+                override suspend fun receiveSource(phone: String, source: SentSource): RemoteRefusal? = withContext(Dispatchers.Main) { receiving(phone, source) }
+            }
+        }
+        DisposableEffect(remote) { remote.attach(actions); onDispose { remote.detach(actions) } }
+    }
+    RemoteRoot(back = ::back, keys = ::playerKey, playback = ::playbackKey)
     fun marksOf(entry: PlaylistEntry): EntryMarks = keys[entry].let { key -> EntryMarks(key != null && key in marks.favourites, key != null, progressLabel(entry, key, marks)) }
     fun favourite(entry: PlaylistEntry, on: Boolean) { keys[entry]?.let { key -> mark { it.favourite(key, on) } } }
 
@@ -486,7 +576,7 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
                     editLogin = { editLogin(it) }, subscription = { subscription = it }, remove = { removing = it }),
                     remember(entries, groupOrder) { DesktopLibrary.categories(entries, groupOrder) }.takeIf { entries.isNotEmpty() }?.let { categories ->
                         CategoryHiding(categories, marks.hidden) { section, name, on -> mark { it.hide(section, name, on) } }
-                    }, addSource, onRead = { reading = it }, body)
+                    }, addSource, onRead = { reading = it }, body, remote = remote?.let { host -> { RemoteSettings(host) } })
                 entries.isEmpty() && directory.playlists.isEmpty() -> WelcomePage(settings, body, addSource)
                 openedSeries != null -> {
                     PageTitle(titleOf(openedSeries), groupOf(openedSeries), Modifier.padding(bottom = 12.dp), onBack = { series = null }) {
@@ -543,12 +633,13 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     }
     // While a dialog is open its keys are its own, never the player's.
     val dialogOpen = asking != null || detail != null || reading != null || playerOptions || loggingIn || editingLogin != null || subscription != null ||
-        renaming != null || clearing || removing != null
+        renaming != null || clearing || removing != null || incoming != null
     DisposableEffect(shortcuts, dialogOpen) {
         shortcuts.typing("dialog", dialogOpen)
         onDispose { shortcuts.typing("dialog", false) }
     }
     reading?.let { LegalDialog(it) { reading = null } }
+    incoming?.let { SourceRequestDialog(it) }
     if (playerOptions) PlayerTheme { PlayerOptionsDialog(settings) { playerOptions = false } }
     if (loggingIn) ServerLoginDialog(onConnect = { name, origin -> loggingIn = false; busy { loadAndSave(origin, name) } }, onDismiss = { loggingIn = false })
     editingLogin?.let { (id, draft) ->
