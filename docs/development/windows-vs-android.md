@@ -1,0 +1,39 @@
+# Windows and Android: what is still different
+
+Checked against the code on 11 December 2026, after the Windows app took over the Android design. Mark each row **Make** or **Skip**; the last column is a suggestion, not a decision.
+
+Sizes: **S** about one small change, **M** one full pull request, **L** several.
+
+## Missing on Windows
+
+| # | What the Android app has | On Windows today | Size | Make or skip | Suggestion |
+|---|---|---|---|---|---|
+| 1 | **Arabic**, with the whole app laid out right to left, and a language switch | English only | M | | **Make.** Arabic speakers are a main audience |
+| 2 | **First-launch Terms**, and Terms, Privacy and the support contact inside the app | A web link in About and licences | S | | **Make** before anyone outside the test downloads it |
+| 3 | **Hidden categories**: leave categories out of every list | All categories show | S | | **Make** |
+| 4 | **Parental PIN** that locks chosen categories | No locks | M | | **Make**, after hidden categories |
+| 5 | **Picture-in-picture**: a small player that stays in view | The player fills its page or the screen | M | | **Make**, as a small window that stays on top |
+| 6 | **TV guide** in lists and the player, with a schedule per channel | None | L | **Skip** (owner, December 2026) | |
+| 7 | **Quality** menu for streams that offer several | VLC picks the quality by itself | M | | **Skip** for now. VLC 3 can only limit the height, not list the qualities |
+| 8 | **Phone remote**: pair by QR code or number, move, type, send a playlist | None; keyboard and mouse | L | | **Skip** for now |
+| 9 | **Favourites and Continue Watching sync** between a paired phone and TV | Kept on each computer | L | | **Skip** for now; it needs row 8 |
+| 10 | **Anonymous usage statistics**, with a switch to turn them off | Nothing is collected | S | | **Skip.** Collecting nothing is simpler to explain |
+
+## Same on both now
+
+- **Look:** colours, font, icons, wordmark, welcome animation, light and dark, the five highlight colours and the four text sizes. Both apps compile the same files.
+- **Library:** Live TV, Movies, Series, Favourites, Settings and Search pages; category chips and the searchable category list; posters with year, rating and heart; live channels as a list or a grid, with or without logos; film and series details; Continue Watching; seasons and episodes.
+- **Playlists:** web address, file and server login; several saved, encrypted playlists; refresh, rename, edit login, remove; subscription status; the `http://` notice.
+- **Player:** continue where it stopped, seek, audio and subtitle tracks, remembered languages, picture size, subtitle look, sleep timer and next episode.
+
+## Done differently on Windows, on purpose
+
+- Live channels start as a **grid**; a window has more room than a phone. Settings changes it.
+- Light or dark follows **Windows** until the switch in Settings is pressed.
+- The list a channel was chosen from (or the series' episodes) stays **beside the player**.
+
+## Only on Windows
+
+- Keyboard shortcuts, a volume slider, and double-click for full screen.
+- **Recently watched**, next to Favourites.
+- Categories from A to Z or in the playlist's own order.

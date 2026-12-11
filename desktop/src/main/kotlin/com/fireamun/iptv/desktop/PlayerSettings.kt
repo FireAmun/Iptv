@@ -4,6 +4,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import com.fireamun.iptv.core.designsystem.AccentColour
+import com.fireamun.iptv.core.designsystem.LiveLayout
+import com.fireamun.iptv.core.designsystem.StartPage
+import com.fireamun.iptv.core.designsystem.TextSize
 import java.io.File
 import java.io.IOException
 import java.nio.file.Files
@@ -65,8 +69,13 @@ data class SubtitleStyle(
     }
 }
 
-/** The page a playlist opens on, as the Android app's "Open on" choice. A page the playlist lacks opens its first section. */
-enum class StartPage { LIVE, MOVIES, SERIES, FAVOURITES }
+/** How the app looks, as the Android app's Display choices. Live channels start as a grid here: a window has the room. */
+data class DisplayLook(
+    val textSize: TextSize = TextSize.NORMAL,
+    val accent: AccentColour = AccentColour.SAFFRON,
+    val liveLayout: LiveLayout = LiveLayout.GRID,
+    val liveLogos: Boolean = true,
+)
 
 /** How the group list is ordered: from A to Z, as on Android, or as the playlist gives them. */
 enum class GroupOrder { A_TO_Z, PLAYLIST }
@@ -85,6 +94,9 @@ data class PlayerChoices(
     val autoplayNext: Boolean = true,
     val startPage: StartPage = StartPage.LIVE,
     val groupOrder: GroupOrder = GroupOrder.A_TO_Z,
+    /** Dark or light colours; null follows Windows until the switch in Settings is pressed. */
+    val dark: Boolean? = null,
+    val display: DisplayLook = DisplayLook(),
 ) {
     /** libVLC media options that pick the remembered languages when a stream starts. */
     fun mediaOptions(): List<String> = buildList {
@@ -130,6 +142,13 @@ class DesktopSettings(private val file: File? = defaultFile()) {
             stored.getProperty(AUTOPLAY_NEXT) != "false",
             enumOr(stored.getProperty(START_PAGE), StartPage.LIVE),
             enumOr(stored.getProperty(GROUP_ORDER), GroupOrder.A_TO_Z),
+            stored.getProperty(DARK)?.let { it == "true" },
+            DisplayLook(
+                enumOr(stored.getProperty(TEXT_SIZE), TextSize.NORMAL),
+                enumOr(stored.getProperty(ACCENT), AccentColour.SAFFRON),
+                enumOr(stored.getProperty(LIVE_LAYOUT), LiveLayout.GRID),
+                stored.getProperty(LIVE_LOGOS) != "false",
+            ),
         )
     }
 
@@ -153,6 +172,11 @@ class DesktopSettings(private val file: File? = defaultFile()) {
             setProperty(AUTOPLAY_NEXT, next.autoplayNext.toString())
             setProperty(START_PAGE, next.startPage.name)
             setProperty(GROUP_ORDER, next.groupOrder.name)
+            next.dark?.let { setProperty(DARK, it.toString()) }
+            setProperty(TEXT_SIZE, next.display.textSize.name)
+            setProperty(ACCENT, next.display.accent.name)
+            setProperty(LIVE_LAYOUT, next.display.liveLayout.name)
+            setProperty(LIVE_LOGOS, next.display.liveLogos.toString())
         }
         try {
             target.parentFile?.mkdirs()
@@ -173,6 +197,8 @@ class DesktopSettings(private val file: File? = defaultFile()) {
     fun setSubtitleStyle(change: (SubtitleStyle) -> SubtitleStyle) = save { it.copy(subtitleStyle = change(it.subtitleStyle)) }
     fun setAutoplayNext(on: Boolean) = save { it.copy(autoplayNext = on) }
     fun setStartPage(page: StartPage) = save { it.copy(startPage = page) }
+    fun setDark(on: Boolean) = save { it.copy(dark = on) }
+    fun setDisplay(change: (DisplayLook) -> DisplayLook) = save { it.copy(display = change(it.display)) }
     fun setGroupOrder(order: GroupOrder) = save { it.copy(groupOrder = order) }
 
     /** A picked audio track's language. A track without a language, or "Disable", changes nothing. */
@@ -202,6 +228,11 @@ class DesktopSettings(private val file: File? = defaultFile()) {
         private const val AUTOPLAY_NEXT = "autoplay_next"
         private const val START_PAGE = "start_page"
         private const val GROUP_ORDER = "group_order"
+        private const val DARK = "dark"
+        private const val TEXT_SIZE = "text_size"
+        private const val ACCENT = "accent"
+        private const val LIVE_LAYOUT = "live_layout"
+        private const val LIVE_LOGOS = "live_logos"
 
         fun defaultFile(): File = File(SavedPlaylists.defaultFolder().parentFile, "settings.properties")
     }

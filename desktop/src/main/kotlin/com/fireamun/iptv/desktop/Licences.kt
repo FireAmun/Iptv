@@ -22,6 +22,8 @@ internal val COMPONENTS = listOf(
     Component("Kotlin standard library and kotlinx.coroutines, JetBrains", "Apache License 2.0"),
     Component("Compose Multiplatform and Skiko, JetBrains and Google", "Apache License 2.0"),
     Component("OkHttp and Okio, Square", "Apache License 2.0"),
+    Component("Coil, Coil Contributors", "Apache License 2.0"),
+    Component("Manrope font, The Manrope Project Authors", "SIL Open Font License 1.1"),
     Component("JNA (Java Native Access)", "Apache License 2.0 (also offered under LGPL 2.1 or later)"),
 )
 
@@ -32,20 +34,15 @@ internal fun vlcNotice(): String? = (VlcRuntime.status as? VlcRuntime.Status.Rea
 @Composable
 fun LicencesDialog(onClose: () -> Unit) {
     val notice = remember { runCatching { vlcNotice() }.getOrNull() }
-    AlertDialog(
-        onDismissRequest = onClose,
-        confirmButton = { TextButton(onClick = onClose, Modifier.testTag("licences_close")) { Text("Close") } },
-        title = { Text("About and licences") },
-        text = {
-            Column(Modifier.heightIn(max = 480.dp).verticalScroll(rememberScrollState()).testTag("licences_text"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Amar Iptv for Windows (preview). Amar Iptv is free and does not provide channels; it plays the playlists you add.")
-                Text("Terms and privacy: https://fireamun.github.io/Iptv/")
-                Text("Made with", fontWeight = FontWeight.SemiBold)
-                COMPONENTS.forEach { Text("${it.name}: ${it.licence}") }
-                Text("Licence texts and VLC's source code", fontWeight = FontWeight.SemiBold)
-                Text("In the app's folder, app\\resources\\licences holds the Apache License 2.0 text; app\\resources\\vlc holds the GPL and LGPL texts and the VLC authors list; runtime\\legal holds the Java runtime's licences.")
-                notice?.let { Text(it, Modifier.testTag("vlc_notice"), style = MaterialTheme.typography.bodySmall) }
-            }
-        },
-    )
+    CinemaDialog("About and licences", onClose, width = 720.dp, actions = { CinemaButton("Close", onClose, Modifier.testTag("licences_close")) }) {
+        Column(Modifier.testTag("licences_text"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Amar Iptv for Windows (preview). Amar Iptv is free and does not provide channels; it plays the playlists you add.")
+            Text("Terms and privacy: https://fireamun.github.io/Iptv/")
+            Text("Made with", fontWeight = FontWeight.Bold)
+            COMPONENTS.forEach { Text("${it.name}: ${it.licence}") }
+            Text("Licence texts and VLC's source code", fontWeight = FontWeight.Bold)
+            Text("In the app's folder, app\\resources\\licences holds the Apache License 2.0 and SIL Open Font License texts; app\\resources\\vlc holds the GPL and LGPL texts and the VLC authors list; runtime\\legal holds the Java runtime's licences.")
+            notice?.let { Text(it, Modifier.testTag("vlc_notice"), style = MaterialTheme.typography.bodySmall) }
+        }
+    }
 }

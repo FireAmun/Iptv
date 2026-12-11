@@ -2,6 +2,7 @@ package com.fireamun.iptv.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -9,10 +10,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.SwingPanel
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.designsystem.cinemaPalette
 import com.sun.jna.Native
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -22,6 +24,7 @@ import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
+import java.awt.event.MouseMotionAdapter
 import java.util.Locale
 
 /**
@@ -39,12 +42,17 @@ class PlaybackHooks(
 /** Without a window's own (a player on its own, in a test), playback starts at the beginning and reports nowhere. */
 val LocalPlayback = compositionLocalOf { PlaybackHooks() }
 
+/** No pointer, for a video that plays in full screen. */
+private val blankCursor: java.awt.Cursor by lazy {
+    java.awt.Toolkit.getDefaultToolkit().createCustomCursor(java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB), java.awt.Point(0, 0), "none")
+}
+
 /** Where playback was last seen, for the report when the player closes. */
 private class LastSeen { var positionMs = -1L; var lengthMs = 0L; var ended = false; var finished = false }
 
 /**
- * Plays [entry] with libVLC in a native video area, with its title, state, Pause/Play, seeking (when the stream
- * allows it), audio and subtitle tracks, volume and full screen. Double-clicking the video also toggles full screen, and
+ * Plays [entry] with libVLC in a native video area, with its state, Pause/Play, seeking (when the stream allows it),
+ * audio and subtitle tracks, volume and full screen in a bar under it (over it in full screen). Double-clicking the video also toggles full screen, and
  * the window's keyboard shortcuts work it while it shows.
  */
 @Composable
@@ -67,6 +75,9 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     val toggleFullScreen by rememberUpdatedState { onFullScreen(!fullScreen) }
     // The video area's size in pixels, for Fill and Stretch.
     var area by remember { mutableStateOf(0 to 0) }
+    // Whether the full-screen controls show, and a count that goes up as the mouse moves over the video.
+    var controlsShown by remember { mutableStateOf(true) }
+    var moves by remember { mutableIntStateOf(0) }
     // The video goes into a heavyweight AWT canvas; libVLC draws into its native window. The canvas never takes
     // keyboard focus, so keys (Esc to leave full screen) stay with the app's window.
     val canvas = remember {
@@ -75,6 +86,16 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
             isFocusable = false
             addMouseListener(object : MouseAdapter() {
                 override fun mouseClicked(event: MouseEvent) { if (event.clickCount == 2) toggleFullScreen() }
+            })
+            addMouseMotionListener(object : MouseMotionAdapter() {
+                private var at: java.awt.Point? = null
+                private var last = 0L
+                // Windows also reports a move when a window over the video changes; only a new place counts.
+                override fun mouseMoved(event: MouseEvent) {
+                    if (event.locationOnScreen == at) return
+                    at = event.locationOnScreen
+                    if (event.`when` - last > 200) { last = event.`when`; moves++ }
+                }
             })
             addComponentListener(object : ComponentAdapter() {
                 override fun componentResized(event: ComponentEvent) { area = width to height }
@@ -102,6 +123,8 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         val finish = hooks.onEnded
         outcome = PlaybackOutcome.LOADING
         while (!canvas.isDisplayable) delay(20)
+        // What lies under the canvas can show as a thin line at its edge; keep it as dark as the picture's bars.
+        generateSequence(canvas.parent) { it.parent }.forEach { it.background = java.awt.Color.BLACK }
         player.attach(Native.getComponentPointer(canvas))
         if (!player.play(address, setup.settings.choices.mediaOptions())) { outcome = PlaybackOutcome.FAILED; return@LaunchedEffect }
         var played = false
@@ -215,44 +238,36 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         onDispose(detach)
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // In full screen the controls float over the picture in a window of their own, as on Android, and go away (with the
+    // pointer) when the mouse rests while the video plays.
+    var menus by remember { mutableIntStateOf(0) }
+    var hovering by remember { mutableStateOf(false) }
+    // The bar goes with full screen without saying that the pointer left it.
+    LaunchedEffect(fullScreen) { hovering = false }
+    LaunchedEffect(fullScreen, moves, outcome, menus, hovering) {
+        controlsShown = true
+        if (!fullScreen || outcome != PlaybackOutcome.PLAYING || menus > 0 || hovering) return@LaunchedEffect
+        delay(CONTROLS_STAY_MS)
+        controlsShown = false
+    }
+    LaunchedEffect(canvas, fullScreen, controlsShown) { canvas.cursor = if (fullScreen && !controlsShown) blankCursor else java.awt.Cursor.getDefaultCursor() }
+
+    val controls: @Composable (Modifier) -> Unit = { place ->
+        PlayerControls(entry.channel.title.orEmpty().takeIf { fullScreen }, snapshot, outcome, setup, fullScreen, place, onMenu = { open -> menus += if (open) 1 else -1 },
+            onRetry = { attempt++ }, onPause = ::requestPause, onSeek = { target -> scope.launch { player.seek(target) } },
+            onAudio = { track -> setup.settings.audioChosen(track); scope.launch { player.selectAudio(track.id) } },
+            onSubtitles = { track -> setup.settings.subtitlesChosen(track); scope.launch { player.selectSubtitles(track.id) } },
+            onMute = { scope.launch { player.setMuted(!snapshot.muted) } }, onVolume = { level, done -> scope.launch { player.setVolume(level); done() } },
+            onFullScreen = { onFullScreen(!fullScreen) })
+    }
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(if (fullScreen) 0.dp else 10.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
             SwingPanel(background = Color.Black, factory = { canvas }, modifier = Modifier.fillMaxSize())
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(entry.channel.title.orEmpty(), Modifier.weight(1f), color = Saffron, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(describe(outcome), Modifier.testTag("player_state"), color = if (outcome == PlaybackOutcome.FAILED) MaterialTheme.colorScheme.error else Sand)
-            if (outcome == PlaybackOutcome.FAILED) {
-                Button(onClick = { attempt++ }, Modifier.testTag("player_retry")) { Text("Try again") }
+            if (fullScreen && controlsShown) Popup(Alignment.BottomCenter, properties = PopupProperties(focusable = false)) {
+                controls(Modifier.padding(24.dp).widthIn(max = 1100.dp).fillMaxWidth().hovering { hovering = it })
             }
         }
-        // The seek bar has its own row, so the buttons never squeeze it.
-        SeekBar(snapshot, Modifier.fillMaxWidth()) { target -> scope.launch { player.seek(target) } }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            val playing = outcome == PlaybackOutcome.PLAYING
-            OutlinedButton(onClick = { requestPause(playing) }, Modifier.testTag("player_pause"),
-                enabled = playing || outcome == PlaybackOutcome.PAUSED) {
-                Text(if (outcome == PlaybackOutcome.PAUSED) "Play" else "Pause")
-            }
-            Spacer(Modifier.weight(1f))
-            // A picked track's language is remembered for the next videos, as on Android.
-            TrackMenu("Audio", "player_audio", snapshot.audioTracks, snapshot.audioTrack, minimum = 3) { track ->
-                setup.settings.audioChosen(track); scope.launch { player.selectAudio(track.id) }
-            }
-            TrackMenu("Subtitles", "player_subtitles", snapshot.subtitleTracks, snapshot.subtitleTrack, minimum = 2) { track ->
-                setup.settings.subtitlesChosen(track); scope.launch { player.selectSubtitles(track.id) }
-            }
-            SleepMenu(setup.sleep)
-            TextButton(onClick = { scope.launch { player.setMuted(!snapshot.muted) } }, Modifier.testTag("player_mute")) {
-                Text(if (snapshot.muted) "Unmute" else "Mute")
-            }
-            var volume by remember { mutableStateOf<Float?>(null) }
-            Slider(volume ?: snapshot.volume.coerceIn(0, 100).toFloat(), { volume = it }, Modifier.width(120.dp).testTag("player_volume"),
-                valueRange = 0f..100f, onValueChangeFinished = { volume?.let { v -> scope.launch { player.setVolume(v.toInt()); volume = null } } })
-            OutlinedButton(onClick = { onFullScreen(!fullScreen) }, Modifier.testTag("player_fullscreen")) {
-                Text(if (fullScreen) "Exit full screen" else "Full screen")
-            }
-        }
+        if (!fullScreen) controls(Modifier.fillMaxWidth())
     }
     // Closing the player (or moving to another entry) keeps where it got to.
     DisposableEffect(address, hooks) {
@@ -266,68 +281,10 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
 private const val PROGRESS_EVERY_MS = 10_000L
 private const val RESUME_SLACK_MS = 3_000L
 private const val PENDING_MS = 1_500L
+/** How long the full-screen controls stay after the mouse last moved. */
+private const val CONTROLS_STAY_MS = 3_000L
 /** Long enough for the next snapshot to show a pause or mute; a press after that goes by what the player reports. */
 private const val TOGGLE_PENDING_MS = 600L
-
-/** Position and length with a slider when the stream can seek; "Live" otherwise. */
-@Composable
-private fun SeekBar(snapshot: PlayerSnapshot, modifier: Modifier, onSeek: (Long) -> Unit) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (snapshot.seekable && snapshot.lengthMs > 0) {
-            // While dragging, the slider follows the hand; the position is applied on release.
-            var dragging by remember { mutableStateOf<Float?>(null) }
-            val position = dragging ?: snapshot.timeMs.coerceIn(0, snapshot.lengthMs).toFloat()
-            Text(clock(position.toLong()), color = Sand, maxLines = 1, softWrap = false)
-            Slider(position, { dragging = it }, Modifier.weight(1f).testTag("player_seek"), valueRange = 0f..snapshot.lengthMs.toFloat(),
-                onValueChangeFinished = { dragging?.let { onSeek(it.toLong()) }; dragging = null })
-            Text(clock(snapshot.lengthMs), color = Sand, maxLines = 1, softWrap = false)
-        } else if (snapshot.state == PlaybackState.PLAYING || snapshot.state == PlaybackState.PAUSED) {
-            Text("Live", Modifier.testTag("player_live"), color = Sand)
-        }
-    }
-}
-
-/**
- * A menu of libVLC tracks. libVLC lists "Disable" as well as the real tracks, so the menu appears only when there is
- * a real choice: [minimum] entries counting "Disable" (two audio tracks, or one subtitle track).
- */
-@Composable
-private fun TrackMenu(label: String, tag: String, tracks: List<Track>, current: Int, minimum: Int, onSelect: (Track) -> Unit) {
-    if (tracks.size < minimum) return
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }, Modifier.testTag(tag)) { Text(label) }
-        DropdownMenu(open, { open = false }) {
-            tracks.forEach { track ->
-                DropdownMenuItem(
-                    text = { Text(trackName(track), fontWeight = if (track.id == current) FontWeight.SemiBold else FontWeight.Normal, color = if (track.id == current) Saffron else Cream) },
-                    onClick = { open = false; onSelect(track) },
-                    modifier = Modifier.testTag("${tag}_option"),
-                )
-            }
-        }
-    }
-}
-
-/** Stops playback after 15 minutes to 2 hours; shows the minutes left while it runs. */
-@Composable
-private fun SleepMenu(sleep: SleepTimer) {
-    var open by remember { mutableStateOf(false) }
-    // Redrawn every few seconds so the minutes left stay current.
-    var tick by remember { mutableStateOf(0) }
-    LaunchedEffect(sleep.endsAt) { while (sleep.endsAt != null) { delay(5_000); tick++ } }
-    val left = remember(sleep.endsAt, tick) { sleep.minutesLeft() }
-    Box {
-        TextButton(onClick = { open = true }, Modifier.testTag("player_sleep")) { Text(if (left == null) "Sleep" else "Sleep · $left min") }
-        DropdownMenu(open, { open = false }) {
-            SleepTimer.CHOICES.forEach { minutes ->
-                DropdownMenuItem(text = { Text(if (minutes < 60 || minutes % 60 != 0) "$minutes minutes" else "${minutes / 60} hour${if (minutes > 60) "s" else ""}") },
-                    onClick = { open = false; sleep.start(minutes) }, modifier = Modifier.testTag("player_sleep_$minutes"))
-            }
-            if (left != null) DropdownMenuItem(text = { Text("Turn off") }, onClick = { open = false; sleep.cancel() }, modifier = Modifier.testTag("player_sleep_off"))
-        }
-    }
-}
 
 /** libVLC calls the "no track" entry "Disable". */
 internal fun trackName(track: Track): String = if (track.id < 0) "Off" else track.name.ifBlank { "Track ${track.id}" }
@@ -349,5 +306,7 @@ internal fun describe(outcome: PlaybackOutcome): String = when (outcome) {
 
 @Composable
 private fun PlayerMessage(modifier: Modifier, text: String) {
-    Box(modifier.background(Panel).padding(16.dp).testTag("player_message"), contentAlignment = Alignment.Center) { Text(text, color = Sand) }
+    Box(modifier.background(cinemaPalette().panel, RoundedCornerShape(16.dp)).padding(24.dp).testTag("player_message"), contentAlignment = Alignment.Center) {
+        Text(text, color = cinemaPalette().muted)
+    }
 }

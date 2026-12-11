@@ -1,5 +1,6 @@
 package com.fireamun.iptv.desktop
 
+import com.fireamun.iptv.core.designsystem.StartPage
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test

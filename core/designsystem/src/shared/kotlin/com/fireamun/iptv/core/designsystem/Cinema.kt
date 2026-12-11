@@ -1,10 +1,8 @@
 package com.fireamun.iptv.core.designsystem
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -12,8 +10,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.text.font.*
 
 object Cinema {
     val Night = Color(0xFF0B0B0B)
@@ -34,20 +30,11 @@ data class CinemaPalette(val background: Color, val panel: Color, val raised: Co
 
 /** The palette for the current theme, with the chosen accent as its focus colour. */
 @Composable
-fun cinemaPalette(): CinemaPalette = LocalAccent.current.let { if (isSystemInDarkTheme()) it.darkPalette else it.lightPalette }
+fun cinemaPalette(): CinemaPalette = LocalAccent.current.let { if (cinemaDark()) it.darkPalette else it.lightPalette }
 
 /** The chosen accent in its bright form, for main buttons and marks drawn on dark surfaces or artwork. */
 @Composable
 fun cinemaAccent(): Color = LocalAccent.current.bright
-
-@Composable
-@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
-fun cinemaFont(): FontFamily {
-    val resource = if (LocalConfiguration.current.locales[0].language == "ar") R.font.cairo else R.font.manrope
-    return remember(resource) { FontFamily(listOf(400, 500, 600, 700, 800).map { weight ->
-        Font(resource, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
-    }) }
-}
 
 /** Original vector artwork for source setup; no pretend channels or remote images. */
 @Composable

@@ -9,12 +9,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.material3.Button
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.*
 import androidx.compose.runtime.key
 import kotlinx.coroutines.runBlocking
+import com.fireamun.iptv.core.designsystem.AccentColour
+import com.fireamun.iptv.core.designsystem.LiveLayout
+import com.fireamun.iptv.core.designsystem.StartPage
+import com.fireamun.iptv.core.designsystem.TextSize
 import org.junit.Rule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -24,7 +25,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import javax.imageio.ImageIO
 
 /** Opens a playlist file through the window's own buttons, then picks a group and searches. */
 @OptIn(ExperimentalTestApi::class)
@@ -33,6 +33,17 @@ class DesktopAppTest {
 
     /** Each test keeps its saved playlists in its own folder, never the real library. */
     private fun library(folder: File = File(temporary.root, "library")) = SavedPlaylists(folder, TestProtector)
+
+    private fun ComposeUiTest.nav(page: LibraryPage) { onNodeWithTag(page.tag).performClick(); waitForIdle() }
+    private fun ComposeUiTest.texts(tag: String) = onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text }
+    /** The names on the cards and rows of the page that shows, or of the list beside the player. */
+    private fun ComposeUiTest.titles() = texts("channel")
+    private fun ComposeUiTest.categories() = texts("category")
+    private fun ComposeUiTest.category(name: String) { onAllNodesWithTag("category").filterToOne(hasText(name)).performClick(); waitForIdle() }
+    private fun ComposeUiTest.pick(title: String) { onAllNodesWithTag("channel").filterToOne(hasText(title)).performClick(); waitForIdle() }
+    /** Opens a film's or series' details and presses its button. */
+    private fun ComposeUiTest.open(title: String) { pick(title); onNodeWithTag("detail_play").performClick(); waitForIdle() }
+    private fun ComposeUiTest.back() { onNodeWithTag("player_back").performClick(); waitForIdle() }
 
     private val playlist = """
         #EXTM3U
@@ -47,30 +58,29 @@ class DesktopAppTest {
     @Test fun choosingAFileListsItsChannels() = runDesktopComposeUiTest(width = 1100, height = 720) {
         val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(primary = Color(0xFFF5CB5C))) { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { file.path }, player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) }) }
+            MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { file.path }, player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) }) }
         }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
-        onAllNodesWithTag("group").assertCountEquals(3) // All, News, Sport
-        // A plain M3U playlist says nothing about kinds: everything is Live TV, so there are no sections to choose.
-        onNodeWithTag("section_live").assertDoesNotExist()
+        onNodeWithTag("category_all").assertIsSelected()
+        assertEquals(listOf("News", "Sport"), categories())
 
-        onNodeWithText("Sport").performClick()
-        waitForIdle()
-        onAllNodesWithTag("channel").assertCountEquals(1)
-        onNodeWithText("Sport Live").assertExists()
+        category("Sport")
+        assertEquals(listOf("Sport Live"), titles())
+        onNodeWithTag("category_all").performClick()
+        // A plain M3U playlist says nothing about kinds: everything is Live TV, and the other pages are empty.
+        nav(LibraryPage.MOVIES)
+        onNodeWithTag("empty_view").assertExists()
 
-        onNodeWithText("All").performClick()
+        nav(LibraryPage.SEARCH)
         onNodeWithTag("search").performTextInput("world")
         waitForIdle()
-        onAllNodesWithTag("channel").assertCountEquals(1)
-        onNodeWithText("World News").performClick()
+        assertEquals(listOf("World News"), titles())
+        pick("World News")
         onNodeWithTag("player").assertTextEquals("Now playing World News")
-
-        System.getProperty("desktop.screenshots")?.let { folder ->
-            File(folder).mkdirs()
-            ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(folder, "desktop-preview.png"))
-        }
+        back()
+        onNodeWithTag("search_back").performClick()
+        onNodeWithTag(LibraryPage.MOVIES.tag).assertIsSelected()
     }
 
     @Test fun typedTextThatIsNotAPlaylistShowsAMessage() = runDesktopComposeUiTest(width = 1100, height = 720) {
@@ -82,7 +92,7 @@ class DesktopAppTest {
         onAllNodesWithTag("channel").assertCountEquals(0)
     }
 
-    /** Full screen leaves only the player; leaving it brings the library back, with the same player still there. */
+    /** Full screen leaves only the player; leaving it brings its page back, with the same player still there. */
     @Test fun fullScreenShowsOnlyThePlayer() = runDesktopComposeUiTest(width = 1100, height = 720) {
         val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
         var created = 0
@@ -97,12 +107,14 @@ class DesktopAppTest {
         }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
-        onNodeWithText("Sport Live").performClick()
+        pick("Sport Live")
+        // The player's page: Back and the list it was chosen from, without the library's own bars.
+        onAllNodesWithTag("channel").assertCountEquals(3)
+        onNodeWithTag(LibraryPage.LIVE.tag).assertDoesNotExist()
         onNodeWithTag("player").performClick() // full screen on
         waitForIdle()
         onAllNodesWithTag("channel").assertCountEquals(0)
-        onAllNodesWithTag("address").assertCountEquals(0)
-        onAllNodesWithTag("group").assertCountEquals(0)
+        onNodeWithTag("player_back").assertDoesNotExist()
         onNodeWithText("Player 1 Sport Live").assertExists()
         onNodeWithTag("player").performClick() // and off again
         waitForIdle()
@@ -125,7 +137,8 @@ class DesktopAppTest {
 
     @Test fun licencesListTheBundledParts() = runDesktopComposeUiTest(width = 1100, height = 720) {
         setContent { MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null }) } }
-        onNodeWithTag("licences").performClick()
+        nav(LibraryPage.SETTINGS)
+        onNodeWithTag("licences").performScrollTo().performClick()
         waitForIdle()
         onNodeWithText("VLC media player 3.0.24 (libVLC and plugins)", substring = true).assertExists()
         onNodeWithTag("vlc_notice").assertExists()
@@ -145,14 +158,16 @@ class DesktopAppTest {
         }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
+        nav(LibraryPage.SETTINGS)
         onAllNodesWithTag("saved_playlist").assertCountEquals(1)
-        onNodeWithText("Family").assertExists()
+        onNodeWithText("Family", useUnmergedTree = true).assertExists()
 
         // Restart: the file is gone, yet the channels come back from the saved copy.
         file.delete()
         launch++
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
-        onNodeWithText("3 channels").assertExists()
+        nav(LibraryPage.SETTINGS)
+        onNodeWithText("3 entries", useUnmergedTree = true).assertExists()
 
         onNodeWithTag("saved_menu").performClick()
         onNodeWithTag("saved_rename").performClick()
@@ -167,7 +182,9 @@ class DesktopAppTest {
         onNodeWithText("Read the file again").performClick()
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("error").assertTextEquals("The file could not be read.")
+        nav(LibraryPage.LIVE)
         onAllNodesWithTag("channel").assertCountEquals(3)
+        nav(LibraryPage.SETTINGS)
 
         onNodeWithTag("saved_menu").performClick()
         onNodeWithTag("saved_remove").performClick()
@@ -177,8 +194,10 @@ class DesktopAppTest {
 
         launch++
         waitForIdle()
-        onAllNodesWithTag("saved_playlist").assertCountEquals(0)
         onAllNodesWithTag("channel").assertCountEquals(0)
+        onNodeWithTag("address").assertExists() // the welcome, with the ways to add one
+        nav(LibraryPage.SETTINGS)
+        onAllNodesWithTag("saved_playlist").assertCountEquals(0)
     }
 
     /** Several saved playlists: choosing one opens it. */
@@ -190,13 +209,16 @@ class DesktopAppTest {
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
         next = second
+        nav(LibraryPage.SETTINGS)
         onNodeWithTag("choose_file").performClick()
+        // An opened playlist shows at once, on its first page.
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 1 }
+        nav(LibraryPage.SETTINGS)
         onAllNodesWithTag("saved_playlist").assertCountEquals(2)
 
-        onNodeWithText("First").performClick()
+        onAllNodesWithTag("saved_open").filterToOne(hasText("First")).performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
-        onNodeWithText("News One").assertExists()
+        assertEquals("News One", titles().first())
     }
 
     /** A library that can no longer be read says so, and can be cleared so playlists save again. */
@@ -214,7 +236,7 @@ class DesktopAppTest {
         onAllNodesWithTag("error").assertCountEquals(0)
 
         onNodeWithTag("choose_file").performClick()
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("saved_playlist").fetchSemanticsNodes().size == 1 }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
         onAllNodesWithTag("error").assertCountEquals(0)
     }
 
@@ -227,6 +249,7 @@ class DesktopAppTest {
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("error").fetchSemanticsNodes().isNotEmpty() }
         onNodeWithTag("error").assertTextEquals("Saved playlists could not be read or written on this computer.")
         onAllNodesWithTag("library_reset").assertCountEquals(0)
+        nav(LibraryPage.SETTINGS)
         onNodeWithTag("saved_menu").performClick()
         onNodeWithTag("saved_remove").performClick()
         onNodeWithTag("remove_confirm").performClick()
@@ -241,10 +264,10 @@ class DesktopAppTest {
         assertEquals("ar", seeded.choices.audioLanguage)
         var launch by mutableStateOf(0)
         setContent { MaterialTheme { key(launch) { DesktopApp(settings = remember { DesktopSettings(file) }, saved = remember { library() }, openFile = { null }) } } }
-        onNodeWithTag("settings").performClick()
+        nav(LibraryPage.SETTINGS)
         onNodeWithTag("settings_audio_language").assertTextEquals("Audio: Arabic")
         onNodeWithTag("settings_subtitle_language").assertTextEquals("Subtitles: Off")
-        onNodeWithTag("settings_picture_fill").performClick()
+        onNodeWithTag("settings_picture_fill").performScrollTo().performClick()
         onNodeWithTag("subtitle_style_custom").performScrollTo().performClick()
         onNodeWithTag("subtitle_colour_yellow").performScrollTo().performClick()
         onNodeWithTag("subtitle_background_box").performScrollTo().performClick()
@@ -252,15 +275,17 @@ class DesktopAppTest {
         onNodeWithTag("settings_forget_languages").performScrollTo().performClick()
         onNodeWithTag("settings_audio_language").assertTextEquals("Audio: Automatic")
         onNodeWithTag("settings_forget_languages").assertIsNotEnabled()
-        onNodeWithTag("settings_close").performClick()
-        waitForIdle()
-        onAllNodesWithTag("player_settings").assertCountEquals(0)
+        onNodeWithTag("display_text_large").performScrollTo().performClick()
+        onNodeWithTag("display_accent_teal").performScrollTo().performClick()
+        onNodeWithTag("display_live_list").performScrollTo().performClick()
+        onNodeWithTag("display_logos_hide").performScrollTo().performClick()
 
         val kept = DesktopSettings(file).choices
-        assertEquals(PlayerChoices(PictureMode.FILL, subtitleStyle = SubtitleStyle(standard = false, colour = SubtitleColour.YELLOW, background = SubtitleBackground.BOX)), kept)
+        assertEquals(PlayerChoices(PictureMode.FILL, subtitleStyle = SubtitleStyle(standard = false, colour = SubtitleColour.YELLOW, background = SubtitleBackground.BOX),
+            display = DisplayLook(TextSize.LARGE, AccentColour.TEAL, LiveLayout.LIST, liveLogos = false)), kept)
         launch++
         waitForIdle()
-        onNodeWithTag("settings").performClick()
+        nav(LibraryPage.SETTINGS)
         onNodeWithTag("settings_picture_fill").assertIsSelected()
         onNodeWithTag("subtitle_colour_yellow").performScrollTo().assertIsSelected()
     }
@@ -279,10 +304,10 @@ class DesktopAppTest {
         }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
-        onNodeWithText("Sport Live").performClick()
+        pick("Sport Live")
         sleep.start(30)
-        onNodeWithText("World News").performClick()
-        waitForIdle()
+        pick("World News") // from the list beside the player
+        onNodeWithTag("player").assertTextEquals("Now playing World News")
         assertNotNull("changing channel keeps the timer", sleep.endsAt)
         full = true
         sleep.startMillis(300)
@@ -291,10 +316,10 @@ class DesktopAppTest {
         assertEquals(false, full)
         onAllNodesWithTag("channel").assertCountEquals(3)
 
-        // Closing the player some other way (opening another playlist) turns the timer off.
-        onNodeWithText("Sport Live").performClick()
+        // Closing the player turns the timer off.
+        pick("Sport Live")
         sleep.start(30)
-        onNodeWithTag("choose_file").performClick()
+        back()
         waitUntil(timeoutMillis = 5_000) { sleep.endsAt == null }
     }
 
@@ -311,61 +336,56 @@ class DesktopAppTest {
                 }
             }
         }
-        fun titles() = onAllNodesWithTag("channel").fetchSemanticsNodes().map { node ->
-            node.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }.joinToString { it.text }
-        }
         onNodeWithTag("choose_file").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 3 }
-        onNodeWithTag("view_favourites").assertTextEquals("Favourites · 0").performClick()
+        nav(LibraryPage.FAVOURITES)
         onNodeWithTag("empty_view").assertExists()
-        onNodeWithText("All").performClick()
+        nav(LibraryPage.LIVE)
 
         onAllNodesWithTag("favourite_toggle")[1].assertContentDescriptionEquals("Add to favourites").performClick()
         onAllNodesWithTag("favourite_toggle")[1].assertContentDescriptionEquals("Remove from favourites")
-        onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1")
-        onNodeWithText("World News").performClick()
-        onNodeWithText("News One").performClick()
+        pick("World News")
+        pick("News One")
         onNodeWithTag("player").assertTextEquals("Now playing News One")
+        // The player's own heart marks what plays.
+        onNodeWithTag("player_favourite").performClick()
+        onNodeWithTag("player_favourite").assertContentDescriptionEquals("Remove from favourites").performClick()
+        back()
+        nav(LibraryPage.FAVOURITES)
+        assertEquals(listOf("Sport Live"), titles())
 
         // Restart: everything comes back from the saved library.
         launch++
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 3 }
-        onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1").performClick()
+        nav(LibraryPage.FAVOURITES)
         assertEquals(listOf("Sport Live"), titles())
         onNodeWithTag("view_recent").performClick()
         assertEquals(listOf("News One", "World News"), titles())
 
         // Reading the file again, with a new channel in front, keeps both on the same channels.
         file.writeText(playlist.replace("#EXTM3U\n", "#EXTM3U\n#EXTINF:-1 group-title=\"Kids\",Cartoons\nhttps://example.invalid/kids\n"))
+        nav(LibraryPage.SETTINGS)
         onNodeWithTag("saved_menu").performClick()
         onNodeWithText("Read the file again").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 4 }
-        onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1")
+        nav(LibraryPage.FAVOURITES)
+        assertEquals(listOf("Sport Live"), titles())
         onNodeWithTag("view_recent").performClick()
         assertEquals(listOf("News One", "World News"), titles())
-        onNodeWithText("World News").performClick()
-        waitForIdle()
+        pick("World News")
+        back()
         assertEquals(listOf("World News", "News One"), titles())
 
-        // Searching works inside the view; clearing empties it.
-        onNodeWithTag("search").performTextInput("one")
-        waitForIdle()
-        assertEquals(listOf("News One"), titles())
-        onNodeWithTag("search").performTextClearance()
+        // Clearing empties it, also after a restart.
         onNodeWithTag("forget_recent").performClick()
         waitForIdle()
         onAllNodesWithTag("channel").assertCountEquals(0)
         onNodeWithTag("empty_view").assertExists()
         launch++
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 4 }
+        nav(LibraryPage.FAVOURITES)
         onNodeWithTag("view_recent").performClick()
         onAllNodesWithTag("channel").assertCountEquals(0)
-
-        System.getProperty("desktop.screenshots")?.let { folder ->
-            onNodeWithTag("view_favourites").performClick()
-            File(folder).mkdirs()
-            ImageIO.write(onRoot().captureToImage().toAwtImage(), "png", File(folder, "desktop-favourites.png"))
-        }
     }
 
     /** A film remembers where it stopped and asks to continue; live channels never do; a finished film shows as watched. */
@@ -390,41 +410,49 @@ class DesktopAppTest {
         }
         fun details() = onAllNodesWithTag("channel_detail", useUnmergedTree = true).fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { t -> t.text } }
         onNodeWithTag("choose_file").performClick()
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("favourite_toggle").fetchSemanticsNodes().size == 2 }
+        waitUntil(timeoutMillis = 10_000) { titles() == listOf("Film Seven", "News One") }
 
-        onNodeWithText("Film Seven").performClick()
+        // A plain file does not say what is a film, so everything is on Live TV; its address still tells that it can continue.
+        onNodeWithTag("continue_watching").assertDoesNotExist()
+        pick("Film Seven")
         onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 0")
         runOnIdle { hooks!!.onProgress(754_000, 6_000_000, false) }
-        onNodeWithText("News One").performClick()
+        back()
+        pick("News One")
         runOnIdle { hooks!!.onProgress(30_000, 60_000, false) } // live: not kept
-        waitForIdle()
+        back()
+        onAllNodesWithTag("recent").assertCountEquals(1)
         assertEquals(listOf("Stopped at 12:34"), details())
 
-        // Restart: choosing the film asks first.
+        // Restart: choosing the film asks first; its card in Continue Watching goes straight on.
         launch++
-        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel_detail", useUnmergedTree = true).fetchSemanticsNodes().size == 1 }
-        onNodeWithText("Film Seven").performClick()
+        waitUntil(timeoutMillis = 10_000) { titles() == listOf("Film Seven", "News One") }
+        pick("Film Seven")
         onNodeWithTag("resume_continue").performClick()
         onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 754000")
-        onNodeWithText("News One").performClick()
-        onNodeWithText("Film Seven").performClick()
+        back()
+        onNodeWithTag("recent").assertTextContains("12:34", substring = true).performClick()
+        onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 754000")
+        back()
+        pick("Film Seven")
         onNodeWithTag("resume_start_over").performClick()
         onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 0")
 
         // Played to the end: watched, and the next time it starts at the beginning without asking.
         runOnIdle { hooks!!.onProgress(6_000_000, 6_000_000, true) }
-        waitForIdle()
+        back()
         assertEquals(listOf("Watched"), details())
-        onNodeWithText("News One").performClick()
-        onNodeWithText("Film Seven").performClick()
+        onNodeWithTag("continue_watching").assertDoesNotExist()
+        pick("Film Seven")
         onAllNodesWithTag("resume_continue").assertCountEquals(0)
         onNodeWithTag("player").assertTextEquals("Now playing Film Seven from 0")
+        back()
 
         // Clearing recently watched forgets where films stopped.
+        nav(LibraryPage.FAVOURITES)
         onNodeWithTag("view_recent").performClick()
         onNodeWithTag("forget_recent").performClick()
-        onNodeWithText("All").performClick()
-        waitForIdle()
+        nav(LibraryPage.LIVE)
         assertEquals(emptyList<String>(), details())
     }
 
@@ -444,11 +472,9 @@ class DesktopAppTest {
             }
             onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
             onNodeWithTag("open").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_series").fetchSemanticsNodes().isNotEmpty() }
-            onNodeWithTag("section_series").performClick()
-            onNodeWithTag("channel_detail", useUnmergedTree = true).assertTextEquals("Series")
-
-            onNodeWithText("Series fixture").performClick()
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }
+            nav(LibraryPage.SERIES)
+            open("Series fixture")
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episode").fetchSemanticsNodes().size == 2 }
             onNodeWithText("S1 E2 · Second").assertExists()
             onNodeWithTag("season_2").performClick()
@@ -458,12 +484,19 @@ class DesktopAppTest {
             onNodeWithTag("player").assertTextEquals("Now playing Second from 0")
             runOnIdle { hooks!!.onProgress(65_000, 1_200_000, false) }
             waitForIdle()
+            // The episodes stay beside the player, with the one that plays marked.
             onNodeWithTag("episode_detail", useUnmergedTree = true).assertTextEquals("Stopped at 1:05")
+            onAllNodesWithTag("episode")[1].assertIsSelected()
 
-            // Back to the channels: the series is in Recently watched, and opening it offers to continue.
+            // Back to the series, then to the library: it is in Continue Watching and Recently watched, and offers to continue.
+            back()
+            onNodeWithTag("series_continue").assertExists()
             onNodeWithTag("series_back").performClick()
+            onNodeWithTag("recent").assertTextContains("Series fixture").performClick()
+            onNodeWithTag("series_continue").assertExists()
+            nav(LibraryPage.FAVOURITES)
             onNodeWithTag("view_recent").performClick()
-            onNodeWithText("Series fixture").performClick()
+            open("Series fixture")
             onNodeWithTag("series_continue").assertTextEquals("Continue S1 E2 · Second from 1:05").performClick()
             onNodeWithTag("player").assertTextEquals("Now playing Second from 65000")
             onNodeWithText("S1 E2 · Second").performClick()
@@ -473,7 +506,7 @@ class DesktopAppTest {
 
     /**
      * A playlist with live channels, films and series is split into the Android app's Live TV, Movies and Series
-     * sections; the groups and search follow the section, and Favourites and Recently watched cover them all.
+     * pages; the categories follow the page, while Search, Favourites and Recently watched cover them all.
      */
     @Test fun sectionsSplitAServerPlaylist() = runDesktopComposeUiTest(width = 1100, height = 900) {
         seriesServer().use { server ->
@@ -483,41 +516,39 @@ class DesktopAppTest {
                         player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
                 }
             }
-            // A row's first text is its title (a series row also says "Series").
-            fun titles() = onAllNodesWithTag("channel").fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].first().text }
-            fun groups() = onAllNodesWithTag("group").fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { text -> text.text } }
             onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
             onNodeWithTag("open").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_live").fetchSemanticsNodes().isNotEmpty() }
-            onNodeWithTag("section_live").assertTextEquals("Live TV · 1").assertIsSelected()
-            onNodeWithTag("section_movies").assertTextEquals("Movies · 1").assertIsNotSelected()
-            onNodeWithTag("section_series").assertTextEquals("Series · 1")
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().isNotEmpty() }
+            onNodeWithTag(LibraryPage.LIVE.tag).assertIsSelected()
+            onNodeWithTag(LibraryPage.MOVIES.tag).assertIsNotSelected()
             assertEquals(listOf("Live fixture"), titles())
-            assertEquals(listOf("All", "Live group"), groups())
-            onNodeWithTag("search").assertTextEquals("Search Live TV", includeEditableText = false)
+            assertEquals(listOf("Live group"), categories())
 
-            onNodeWithTag("section_movies").performClick()
+            nav(LibraryPage.MOVIES)
             assertEquals(listOf("Film fixture"), titles())
-            assertEquals(listOf("All", "Film group"), groups())
-            onNodeWithText("Film group").performClick()
-            onNodeWithText("Film fixture").performClick()
+            assertEquals(listOf("Film group"), categories())
+            category("Film group")
+            open("Film fixture")
             onNodeWithTag("player").assertTextEquals("Now playing Film fixture")
+            back()
+            onAllNodesWithTag("category").filterToOne(hasText("Film group")).assertIsSelected()
 
-            // Another section starts from All; search looks inside the section shown.
-            onNodeWithTag("section_series").performClick()
+            // Another page starts from all its categories.
+            nav(LibraryPage.SERIES)
             assertEquals(listOf("Series fixture"), titles())
-            assertEquals(listOf("All", "Series group"), groups())
+            assertEquals(listOf("Series group"), categories())
+            onNodeWithTag("category_all").assertIsSelected()
+
+            // Search and recently watched hold everything.
+            nav(LibraryPage.SEARCH)
             onNodeWithTag("search").performTextInput("fixture")
             waitForIdle()
-            assertEquals(listOf("Series fixture"), titles())
-            onNodeWithTag("search").performTextClearance()
-
-            // Recently watched holds the film whatever section is chosen, and no section is selected meanwhile.
+            assertEquals(listOf("Live fixture", "Film fixture", "Series fixture"), titles())
+            nav(LibraryPage.FAVOURITES)
             onNodeWithTag("view_recent").performClick()
             assertEquals(listOf("Film fixture"), titles())
-            onNodeWithTag("section_series").assertIsNotSelected()
-            onNodeWithTag("search").assertTextEquals("Search recently watched", includeEditableText = false)
-            onNodeWithTag("section_live").performClick()
+            onNodeWithTag(LibraryPage.SERIES.tag).assertIsNotSelected()
+            nav(LibraryPage.LIVE)
             assertEquals(listOf("Live fixture"), titles())
         }
     }
@@ -553,24 +584,25 @@ class DesktopAppTest {
             onNodeWithTag("login_http_notice").assertTextEquals(HTTP_NOTICE_TYPING)
             onNodeWithTag("submit_login").performClick()
             onNodeWithTag("submit_login").assertDoesNotExist()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_series").fetchSemanticsNodes().isNotEmpty() }
-            onNodeWithTag("section_series").performClick()
-            onNodeWithText("My provider").assertExists()
-            onNodeWithTag("http_source_notice").assertExists()
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }
+            nav(LibraryPage.SERIES)
             onNodeWithTag("error").assertDoesNotExist()
 
             // Its series open from the login, and refreshing loads it again from the server.
-            onNodeWithText("Series fixture").performClick()
+            open("Series fixture")
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episode").fetchSemanticsNodes().size == 2 }
             onNodeWithText("S1 E1 · Pilot").performClick()
             onNodeWithTag("player").assertTextEquals("Now playing Pilot")
-            onNodeWithTag("series_back").performClick()
+            back()
+            nav(LibraryPage.SETTINGS)
+            onNodeWithText("My provider", useUnmergedTree = true).assertExists()
+            onNodeWithTag("http_source_notice").assertExists()
             onNodeWithTag("saved_menu").performClick()
             onNodeWithTag("saved_refresh").assertTextEquals("Refresh").performClick()
-            // A refreshed playlist opens again on its first section, Live TV.
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Live fixture").fetchSemanticsNodes().isNotEmpty() }
-            onAllNodesWithTag("channel").assertCountEquals(1)
+            // A refreshed playlist opens again on its first page, Live TV.
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }
             onNodeWithTag("error").assertDoesNotExist()
+            nav(LibraryPage.SETTINGS)
             onAllNodesWithTag("saved_playlist").assertCountEquals(1)
 
             // Cancel forgets what was typed.
@@ -630,9 +662,9 @@ class DesktopAppTest {
             }
             onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
             onNodeWithTag("open").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_series").fetchSemanticsNodes().isNotEmpty() }
-            onNodeWithTag("section_series").performClick()
-            onNodeWithText("Series fixture").performClick()
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }
+            nav(LibraryPage.SERIES)
+            open("Series fixture")
             waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episode").fetchSemanticsNodes().size == 2 }
 
             // Return was watched part way; Second ends and Return follows it, from where it stopped.
@@ -681,7 +713,7 @@ class DesktopAppTest {
             onNodeWithTag("player").assertTextEquals("Now playing Second from 0")
 
             // With autoplay off in Settings, playback stops at the end.
-            onNodeWithTag("settings").performClick()
+            onNodeWithTag("player_options").performClick()
             onNodeWithTag("settings_autoplay_off").performScrollTo().performClick()
             onNodeWithTag("settings_close").performClick()
             assertFalse(settings.choices.autoplayNext)
@@ -715,8 +747,9 @@ class DesktopAppTest {
             }
             onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
             onNodeWithTag("open").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_live").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().isNotEmpty() }
             val opened = asked.get()
+            nav(LibraryPage.SETTINGS)
 
             onNodeWithTag("saved_menu").performClick()
             // A playlist address has no login form to edit, but its provider can be asked.
@@ -771,9 +804,9 @@ class DesktopAppTest {
                 onNodeWithTag("submit_login").performClick()
             }
             login("My provider", "amar")
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Live fixture").fetchSemanticsNodes().isNotEmpty() }
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }
             onNodeWithTag("favourite_toggle").performClick()
-            onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1")
+            nav(LibraryPage.SETTINGS)
 
             onNodeWithTag("saved_menu").performClick()
             onNodeWithTag("saved_edit_login").performClick()
@@ -787,16 +820,21 @@ class DesktopAppTest {
             onNodeWithTag("playlist_name").performTextReplacement("Renamed provider")
             onNodeWithTag("server_username").performTextReplacement("amar2")
             onNodeWithTag("submit_login").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Renamed provider").fetchSemanticsNodes().isNotEmpty() }
-            onAllNodesWithTag("saved_playlist").assertCountEquals(1)
-            onNodeWithTag("view_favourites").assertTextEquals("Favourites · 1")
+            // The edited playlist opens on its first page, with its favourite.
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }
+            onNodeWithTag("favourite_toggle").assertContentDescriptionEquals("Remove from favourites")
             onNodeWithTag("error").assertDoesNotExist()
+            nav(LibraryPage.SETTINGS)
+            onNodeWithText("Renamed provider", useUnmergedTree = true).assertExists()
+            onAllNodesWithTag("saved_playlist").assertCountEquals(1)
             val id = runBlocking { saved.directory() }.playlists.single().id
             assertEquals("amar2", (runBlocking { saved.origin(id) } as PlaylistOrigin.Server).username)
 
             // A second login may not be edited into the first one's server and user name.
             login("Second", "other")
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("saved_playlist").fetchSemanticsNodes().size == 2 }
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }
+            nav(LibraryPage.SETTINGS)
+            onAllNodesWithTag("saved_playlist").assertCountEquals(2)
             onAllNodesWithTag("saved_menu")[1].performClick()
             onNodeWithTag("saved_edit_login").performClick()
             waitUntil(timeoutMillis = 5_000) { onAllNodesWithTag("submit_login").fetchSemanticsNodes().isNotEmpty() }
@@ -820,22 +858,18 @@ class DesktopAppTest {
             }
             onNodeWithTag("address").performTextInput(server.url("/get.php?username=amar&password=secret&type=m3u_plus").toString())
             onNodeWithTag("open").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("section_movies").fetchSemanticsNodes().isNotEmpty() }
-            onNodeWithTag("section_movies").assertIsSelected()
-            onNodeWithText("Film fixture").assertExists()
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Film fixture") }
+            onNodeWithTag(LibraryPage.MOVIES.tag).assertIsSelected()
             onNodeWithTag("favourite_toggle").performClick()
 
             // Favourites: the playlist opens on them when it is opened again.
-            onNodeWithTag("settings").performClick()
-            onNodeWithTag("settings_start_favourites").performClick()
-            onNodeWithTag("settings_close").performClick()
+            nav(LibraryPage.SETTINGS)
+            onNodeWithTag("settings_start_favourites").performScrollTo().performClick()
             assertEquals(StartPage.FAVOURITES, settings.choices.startPage)
             onNodeWithTag("saved_menu").performClick()
             onNodeWithTag("saved_refresh").performClick()
-            waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Search favourites").fetchSemanticsNodes().isNotEmpty() }
-            onAllNodesWithTag("channel").assertCountEquals(1)
-            onNodeWithText("Film fixture").assertExists()
-            onNodeWithTag("section_movies").assertIsNotSelected()
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Film fixture") }
+            onNodeWithTag(LibraryPage.FAVOURITES.tag).assertIsSelected()
         }
     }
 
@@ -846,14 +880,13 @@ class DesktopAppTest {
         }
         val settings = DesktopSettings(file = null).apply { setStartPage(StartPage.SERIES) }
         setContent { MaterialTheme { DesktopApp(settings = settings, saved = remember { library() }, openFile = { file.path }) } }
-        fun groups() = onAllNodesWithTag("group").fetchSemanticsNodes().map { it.config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { text -> text.text } }
         onNodeWithTag("choose_file").performClick()
         // A playlist with only live channels opens on them, whatever page was chosen.
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 2 }
-        assertEquals(listOf("All", "News", "Sport"), groups())
+        assertEquals(listOf("News", "Sport"), categories())
         settings.setGroupOrder(GroupOrder.PLAYLIST)
         waitForIdle()
-        assertEquals(listOf("All", "Sport", "News"), groups())
+        assertEquals(listOf("Sport", "News"), categories())
     }
 
     /**
@@ -879,10 +912,10 @@ class DesktopAppTest {
         assertFalse("nothing plays yet", shortcuts.handle(androidx.compose.ui.input.key.Key.Spacebar, down = true))
         shortcuts.released(androidx.compose.ui.input.key.Key.Spacebar)
 
-        onNodeWithTag("search").performClick()
-        waitForIdle()
-        assertTrue(shortcuts.typing)
-        onNodeWithText("Sport Live").performClick()
+        nav(LibraryPage.SEARCH)
+        assertTrue("the search box is ready to type in", shortcuts.typing)
+        onNodeWithTag("search").performTextInput("sport")
+        pick("Sport Live")
         onNodeWithTag("player").assertTextEquals("Now playing Sport Live")
         assertFalse(shortcuts.typing)
         assertTrue(shortcuts.handle(androidx.compose.ui.input.key.Key.Spacebar, down = true))
@@ -890,13 +923,14 @@ class DesktopAppTest {
         assertEquals(listOf(PlayerCommand.PLAY_PAUSE, PlayerCommand.FORWARD), commands)
 
         // An open dialog keeps its keys.
-        onNodeWithTag("settings").performClick()
+        onNodeWithTag("player_options").performClick()
         waitForIdle()
         assertFalse("a dialog is open", shortcuts.handle(androidx.compose.ui.input.key.Key.M, down = true))
         onNodeWithTag("settings_close").performClick()
         waitForIdle()
         assertTrue(shortcuts.handle(androidx.compose.ui.input.key.Key.M, down = true))
 
+        back()
         onNodeWithTag("search").performClick()
         waitForIdle()
         assertFalse("typing in search", shortcuts.handle(androidx.compose.ui.input.key.Key.M, down = true))

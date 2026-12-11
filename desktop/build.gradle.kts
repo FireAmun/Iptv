@@ -19,6 +19,11 @@ java {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
 }
+// The Android app's design, compiled here from the same files: colours, icons, controls and Material theme. What they
+// need from the platform (fonts, the light or dark choice) is in this module's core/designsystem/CinemaPlatform.kt.
+sourceSets.main { kotlin.srcDirs("../core/designsystem/src/shared/kotlin", "../ui/mobile/src/shared/kotlin") }
+tasks.processResources { from("../core/designsystem/src/main/res/font/manrope.ttf") { into("font") } }
+
 dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:data"))
@@ -27,6 +32,9 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.coroutines.core)
     implementation(libs.coroutines.swing)
+    // Channel logos and posters, with the same loader as the Android app.
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network)
     // JNA (Apache 2.0) calls libVLC (LGPL 2.1) directly; vlcj is GPL 3, so it is not used. The installer
     // bundles VLC 3 (see bundleVlc below).
     implementation(libs.jna)
@@ -112,6 +120,7 @@ val bundleVlc = tasks.register<Sync>("bundleVlc") {
 /** Licence texts for the other parts of the app (the About and licences dialog lists them). */
 val bundleLicences = tasks.register<Sync>("bundleLicences") {
     from("licences")
+    from("../core/designsystem/licenses/Manrope-OFL.txt")
     into(vlcResources.map { it.dir("common/licences") })
 }
 
@@ -138,7 +147,7 @@ compose.desktop {
             packageName = "Amar Iptv"
             packageVersion = "0.13.0"
             vendor = "Amar Iptv"
-            windows { menu = true; shortcut = true; perUserInstall = true }
+            windows { menu = true; shortcut = true; perUserInstall = true; iconFile.set(file("icon/amar-iptv.ico")) }
             appResourcesRootDir.set(vlcResources)
         }
     }

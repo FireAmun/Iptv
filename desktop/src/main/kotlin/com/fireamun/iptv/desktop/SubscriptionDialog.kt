@@ -2,13 +2,15 @@ package com.fireamun.iptv.desktop
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.fireamun.iptv.core.designsystem.CinemaSymbol
+import com.fireamun.iptv.core.designsystem.cinemaPalette
 import com.fireamun.iptv.core.model.AccountState
 import com.fireamun.iptv.core.model.ProviderAccount
 import java.time.Instant
@@ -36,35 +38,29 @@ private const val DAY_MS = 86_400_000L
 @Composable
 fun SubscriptionDialog(playlist: SavedPlaylist, check: AccountCheck?, onCheck: () -> Unit, onClose: () -> Unit, now: () -> Long = System::currentTimeMillis) {
     val ui = check ?: AccountCheck()
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text("Subscription") },
-        text = {
-            Column(Modifier.widthIn(min = 420.dp).testTag("account_status"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(playlist.name, color = Saffron, fontWeight = FontWeight.SemiBold)
-                val account = ui.account
-                val error = MaterialTheme.colorScheme.error
-                when {
-                    ui.checking && account == null -> Text("Checking with your provider…", Modifier.testTag("account_line"), color = Sand)
-                    ui.refused -> Text("Your provider refused this login.", Modifier.testTag("account_line"), color = error)
-                    ui.failed -> Text("Couldn't reach your provider to check the subscription.", Modifier.testTag("account_line"), color = error)
-                    account != null -> {
-                        val lines = accountLines(account, now())
-                        Text(lines.state, Modifier.testTag("account_line"), color = if (lines.warn) error else Cream, fontWeight = FontWeight.Medium)
-                        Text(lines.expiry, Modifier.testTag("account_expiry"), color = if (lines.warn) error else Sand)
-                        lines.connections?.let { Text(it, Modifier.testTag("account_connections"), color = Sand) }
-                    }
-                    else -> Text("Press Check to ask your provider. The app only asks when you do.", Modifier.testTag("account_line"), color = Sand)
+    val p = cinemaPalette()
+    CinemaDialog("Subscription", onClose, actions = {
+        CinemaButton("Done", onClose, Modifier.testTag("account_close"))
+        CinemaButton(when { ui.checking -> "Checking…"; ui.checkedAtMs == null -> "Check subscription"; else -> "Check again" }, onCheck, Modifier.testTag("account_check"),
+            icon = CinemaSymbol.REFRESH, enabled = !ui.checking, primary = true)
+    }) {
+        Column(Modifier.fillMaxWidth().testTag("account_status"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(playlist.name, color = p.focus, fontWeight = FontWeight.Bold)
+            val account = ui.account
+            when {
+                ui.checking && account == null -> Text("Checking with your provider…", Modifier.testTag("account_line"), color = p.muted)
+                ui.refused -> Text("Your provider refused this login.", Modifier.testTag("account_line"), color = p.error)
+                ui.failed -> Text("Couldn't reach your provider to check the subscription.", Modifier.testTag("account_line"), color = p.error)
+                account != null -> {
+                    val lines = accountLines(account, now())
+                    Text(lines.state, Modifier.testTag("account_line"), color = if (lines.warn) p.error else p.text, fontWeight = FontWeight.Medium)
+                    Text(lines.expiry, Modifier.testTag("account_expiry"), color = if (lines.warn) p.error else p.muted)
+                    lines.connections?.let { Text(it, Modifier.testTag("account_connections"), color = p.muted) }
                 }
+                else -> Text("Press Check to ask your provider. The app only asks when you do.", Modifier.testTag("account_line"), color = p.muted)
             }
-        },
-        confirmButton = {
-            Button(onClick = onCheck, Modifier.testTag("account_check"), enabled = !ui.checking) {
-                Text(when { ui.checking -> "Checking…"; ui.checkedAtMs == null -> "Check subscription"; else -> "Check again" })
-            }
-        },
-        dismissButton = { TextButton(onClick = onClose, Modifier.testTag("account_close")) { Text("Done") } },
-    )
+        }
+    }
 }
 
 /** What the dialog says about [account] at [nowMs]; [warn] marks an account that is not active or ends within a week. */
