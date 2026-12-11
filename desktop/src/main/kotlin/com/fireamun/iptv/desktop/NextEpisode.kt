@@ -12,6 +12,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.fireamun.iptv.core.data.PlaylistEntry
+import com.fireamun.iptv.core.designsystem.CinemaSymbol
+import com.fireamun.iptv.core.designsystem.cinemaPalette
 import com.fireamun.iptv.core.model.ContentKind
 import kotlinx.coroutines.delay
 
@@ -53,14 +55,15 @@ fun rememberUpNextCountdown(next: PlaylistEntry, onPlay: () -> Unit): Int {
 /** Shown under the episode that ended: Play now starts the next one at once and Cancel stays on this one. */
 @Composable
 fun UpNextCard(next: PlaylistEntry, seconds: Int, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(modifier.testTag("up_next"), shape = RoundedCornerShape(12.dp), color = Panel, contentColor = Cream, border = BorderStroke(1.dp, Sand.copy(alpha = .4f))) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val p = cinemaPalette()
+    Surface(modifier.testTag("up_next"), shape = RoundedCornerShape(16.dp), color = p.panel, contentColor = p.text, border = BorderStroke(1.dp, p.outline)) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Next episode in $seconds s", Modifier.testTag("up_next_countdown"), color = Sand, style = MaterialTheme.typography.labelLarge)
-                Text(episodeName(next), Modifier.testTag("up_next_title"), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("Next episode in $seconds s", Modifier.testTag("up_next_countdown"), color = p.muted, style = MaterialTheme.typography.labelLarge)
+                Text(episodeName(next), Modifier.testTag("up_next_title"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Button(onClick = onPlay, Modifier.testTag("up_next_play")) { Text("Play now") }
-            OutlinedButton(onClick = onCancel, Modifier.testTag("up_next_cancel")) { Text("Cancel") }
+            CinemaButton("Cancel", onCancel, Modifier.testTag("up_next_cancel"))
+            CinemaButton("Play now", onPlay, Modifier.testTag("up_next_play"), icon = CinemaSymbol.PLAY, primary = true)
         }
     }
 }

@@ -1,7 +1,6 @@
 package com.fireamun.iptv.ui.mobile
 
 import androidx.compose.material3.*
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import com.fireamun.iptv.core.designsystem.*
@@ -12,7 +11,7 @@ fun CinemaTheme(content: @Composable () -> Unit) {
     val accent = cinemaAccent()
     val font = cinemaFont()
     val base = Typography()
-    val colors = if (isSystemInDarkTheme()) darkColorScheme(
+    val colors = if (cinemaDark()) darkColorScheme(
         primary = accent, onPrimary = Cinema.Night, primaryContainer = p.raised, onPrimaryContainer = p.text,
         inversePrimary = Cinema.LightFocus,
         secondary = p.focus, onSecondary = Cinema.Night, secondaryContainer = p.panel, onSecondaryContainer = p.text,

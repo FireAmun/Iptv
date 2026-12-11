@@ -12,6 +12,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 }
+// Compose code the Windows app compiles too (see desktop/build.gradle.kts); it uses no Android API.
+androidComponents { onVariants { it.sources.kotlin?.addStaticSourceDirectory("src/shared/kotlin") } }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
     implementation(project(":core:designsystem"))

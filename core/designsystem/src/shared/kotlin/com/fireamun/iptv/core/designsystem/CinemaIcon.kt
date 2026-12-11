@@ -21,7 +21,8 @@ import androidx.compose.ui.unit.dp
 enum class CinemaSymbol {
     SEARCH, LIVE, MOVIES, SERIES, FAVOURITE, FAVOURITE_FILLED, SETTINGS, CATEGORIES,
     CHECK, CLOSE, BACK, ADD, REFRESH, FILE, LINK, SERVER, LANGUAGE, APPEARANCE, GUIDE,
-    REMOTE, CHEVRON_UP, PLAY_PAUSE, SUN, MOON,
+    REMOTE, CHEVRON_UP, PLAY_PAUSE, SUN, MOON, PLAY, PAUSE, VOLUME, MUTED, FULL_SCREEN, LEAVE_FULL_SCREEN, MORE, SUBTITLES,
+    AUDIO,
 }
 
 /** Decorative vector; the containing action supplies its localized accessible label. */
@@ -93,6 +94,21 @@ fun CinemaIcon(symbol: CinemaSymbol, modifier: Modifier = Modifier, tint: Color 
                         CinemaSymbol.REMOTE -> { box(7f, 2f, 10f, 20f, 3f); drawCircle(tint, 2.6f, Offset(12f, 8f), style = stroke); line(10f, 14f, 10f, 14f); line(14f, 14f, 14f, 14f); line(10f, 17.5f, 14f, 17.5f) }
                         CinemaSymbol.CHEVRON_UP -> path(5f, 15f, 12f, 8f, 19f, 15f)
                         CinemaSymbol.PLAY_PAUSE -> { path(3f, 5f, 12f, 12f, 3f, 19f, 3f, 5f); line(16f, 5f, 16f, 19f); line(20f, 5f, 20f, 19f) }
+                        CinemaSymbol.PLAY -> drawPath(Path().apply { moveTo(8f, 5f); lineTo(19f, 12f); lineTo(8f, 19f); close() }, tint)
+                        CinemaSymbol.PAUSE -> { for (x in listOf(6.5f, 13.5f)) drawRoundRect(tint, Offset(x, 5f), Size(4f, 14f), CornerRadius(1f)) }
+                        CinemaSymbol.VOLUME, CinemaSymbol.MUTED -> {
+                            path(3f, 9.5f, 7f, 9.5f, 12f, 5f, 12f, 19f, 7f, 14.5f, 3f, 14.5f, 3f, 9.5f)
+                            if (symbol == CinemaSymbol.MUTED) { line(16f, 9.5f, 21f, 14.5f); line(21f, 9.5f, 16f, 14.5f) }
+                            else {
+                                drawArc(tint, -45f, 90f, false, Offset(11f, 8f), Size(8f, 8f), style = stroke)
+                                drawArc(tint, -45f, 90f, false, Offset(8f, 4.5f), Size(15f, 15f), style = stroke)
+                            }
+                        }
+                        CinemaSymbol.FULL_SCREEN -> { path(4f, 9f, 4f, 4f, 9f, 4f); path(15f, 4f, 20f, 4f, 20f, 9f); path(20f, 15f, 20f, 20f, 15f, 20f); path(9f, 20f, 4f, 20f, 4f, 15f) }
+                        CinemaSymbol.LEAVE_FULL_SCREEN -> { path(9f, 4f, 9f, 9f, 4f, 9f); path(15f, 4f, 15f, 9f, 20f, 9f); path(20f, 15f, 15f, 15f, 15f, 20f); path(4f, 15f, 9f, 15f, 9f, 20f) }
+                        CinemaSymbol.MORE -> { for (y in listOf(5.5f, 12f, 18.5f)) drawCircle(tint, 1.6f, Offset(12f, y)) }
+                        CinemaSymbol.SUBTITLES -> { box(3f, 5f, 18f, 14f); line(6.5f, 12f, 10f, 12f); line(13f, 12f, 17.5f, 12f); line(6.5f, 15.5f, 14f, 15.5f) }
+                        CinemaSymbol.AUDIO -> { for ((x, h) in listOf(4f to 4f, 8f to 10f, 12f to 16f, 16f to 8f, 20f to 4f)) line(x, 12f - h / 2, x, 12f + h / 2) }
                         CinemaSymbol.CLOSE -> { line(6f, 6f, 18f, 18f); line(18f, 6f, 6f, 18f) }
                         CinemaSymbol.BACK -> { path(13f, 4f, 5f, 12f, 13f, 20f); line(5f, 12f, 21f, 12f) }
                         CinemaSymbol.ADD -> { line(12f, 4f, 12f, 20f); line(4f, 12f, 20f, 12f) }

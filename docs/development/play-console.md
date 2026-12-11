@@ -83,7 +83,7 @@ Not collected: location (GeoIP lookup is suppressed), personal info, financial i
 
 ## 0.13.0 tester build
 
-versionCode 15, prepared 2 December 2026. It adds the features testers asked for in their feedback: clearer switches, subtitle styling and more Settings. The owner decided to publish it on GitHub Releases only for now and to leave Google Play unchanged until the closed test's 14-day period is complete.
+versionCode 15, prepared 2 December 2026. It adds the features testers asked for in their feedback: clearer switches, subtitle styling and more Settings. It was published on GitHub Releases first. On 11 December 2026 the owner also approved it for the closed test, so testers (and Google) see that their feedback was acted on; it was sent for review that day.
 
 - When Play uploads resume, upload the AAB from the newest Release workflow run (the `play-bundle-<tag>` artifact is kept for 30 days; after that, rebuild it by re-running the workflow for the tag) as a new release on the chosen track.
 - App content needs no change: permissions and data flows are those already described above (Privacy Policy version 2 covers the phone remote and camera). Recheck the Data safety form only if Play Console asks.

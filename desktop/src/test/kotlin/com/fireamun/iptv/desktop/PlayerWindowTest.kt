@@ -1,8 +1,6 @@
 package com.fireamun.iptv.desktop
 
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
@@ -37,7 +35,7 @@ class PlayerWindowTest {
                     title = "Amar Iptv player check"
                     setSize(960, 640)
                     setLocation(80, 80)
-                    setContent { MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) { PlayerPane(entry, Modifier.fillMaxSize(), onFullScreen = { fullScreenAsked.set(it) }) } }
+                    setContent { PlayerTheme { PlayerPane(entry, Modifier.fillMaxSize(), onFullScreen = { fullScreenAsked.set(it) }) } }
                     isVisible = true
                 }
             }
@@ -93,7 +91,7 @@ class PlayerWindowTest {
                     setSize(1100, 600)
                     setLocation(80, 80)
                     setContent {
-                        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) {
+                        PlayerTheme {
                             CompositionLocalProvider(LocalPlayerSetup provides PlayerSetup(settings, SleepTimer())) { PlayerPane(entry, Modifier.fillMaxSize()) }
                         }
                     }
@@ -171,7 +169,7 @@ class PlayerWindowTest {
                     setSize(960, 640)
                     setLocation(80, 80)
                     setContent {
-                        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) {
+                        PlayerTheme {
                             val entry = current.value
                             val name = entry.channel.title!!
                             val hooks = androidx.compose.runtime.remember(entry) {
@@ -219,7 +217,7 @@ class PlayerWindowTest {
                     setSize(960, 640)
                     setLocation(80, 80)
                     setContent {
-                        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) {
+                        PlayerTheme {
                             CompositionLocalProvider(LocalPlayback provides hooks) { PlayerPane(clip, Modifier.fillMaxSize()) }
                         }
                     }
@@ -259,7 +257,7 @@ class PlayerWindowTest {
                     setSize(960, 640)
                     setLocation(80, 80)
                     setContent {
-                        MaterialTheme(colorScheme = darkColorScheme(primary = Saffron, background = Night, surface = Panel)) {
+                        PlayerTheme {
                             CompositionLocalProvider(LocalPlayback provides hooks, LocalPlayerSetup provides PlayerSetup(DesktopSettings(file = null), SleepTimer(), shortcuts)) {
                                 PlayerPane(clip, Modifier.fillMaxSize(), onFullScreen = { if (it) fullScreen.incrementAndGet() })
                             }
@@ -297,6 +295,81 @@ class PlayerWindowTest {
                 assertEquals(1, fullScreen.get())
             } finally {
                 SwingUtilities.invokeAndWait { window.dispose() }
+            }
+        }
+    }
+
+    /**
+     * The player page in a real window. In full screen the controls float over the video, go away when the mouse rests
+     * and come back when it moves, all without starting the video again.
+     */
+    @Test fun fullScreenControlsFloatOverTheVideo() {
+        assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
+        assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
+        val layers = System.getProperty("compose.layers.type")
+        System.setProperty("compose.layers.type", "WINDOW") // as main() does
+        served { server ->
+            val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests"), address(server, "/player-tracks/master.m3u8"))
+            val list = listOf(entry, PlaylistEntry(Channel(2, "Another channel", "Tests"), address(server, "/synthetic-test.mp4")))
+            val full = androidx.compose.runtime.mutableStateOf(false)
+            val created = java.util.concurrent.atomic.AtomicInteger()
+            lateinit var window: ComposeWindow
+            SwingUtilities.invokeAndWait {
+                window = ComposeWindow().apply {
+                    title = "Amar Iptv full screen check"
+                    isUndecorated = true
+                    setSize(1200, 700)
+                    setLocation(60, 60)
+                    setContent {
+                        DesktopTheme(PlayerChoices()) {
+                            PlayerPage(entry, "Tests", full.value, EntryMarks(favourite = true, canMark = true, detail = null), "Live TV", onBack = {}, onFavourite = {}, onOptions = {}, notice = {},
+                                side = { place -> CatalogueList(list, androidx.compose.foundation.lazy.rememberLazyListState(), true, false, { EntryMarks(false, true, null) }, {}, { _, _ -> }, place, current = entry, sidePadding = androidx.compose.ui.unit.Dp(8f)) }) { place ->
+                                androidx.compose.runtime.remember { created.incrementAndGet() }
+                                PlayerPane(entry, place, full.value, { full.value = it })
+                            }
+                        }
+                    }
+                    isVisible = true
+                }
+            }
+            val robot = Robot()
+            fun capture(name: String): java.awt.image.BufferedImage {
+                var bounds = Rectangle()
+                SwingUtilities.invokeAndWait { bounds = window.bounds }
+                return robot.createScreenCapture(bounds).also { image ->
+                    System.getProperty("desktop.screenshots")?.let { folder -> File(folder).mkdirs(); ImageIO.write(image, "png", File(folder, name)) }
+                }
+            }
+            /** How much of the band where the controls float has the panel's dark colour. */
+            fun panel(image: java.awt.image.BufferedImage): Int {
+                var dark = 0; var all = 0
+                for (y in image.height - 110 until image.height - 40 step 3) for (x in image.width / 4 until image.width * 3 / 4 step 3) {
+                    val rgb = image.getRGB(x, y); all++
+                    if (maxOf(rgb shr 16 and 0xff, rgb shr 8 and 0xff, rgb and 0xff) < 50) dark++
+                }
+                return dark * 100 / all
+            }
+            try {
+                Thread.sleep(6_000)
+                SwingUtilities.invokeAndWait { window.toFront() }
+                Thread.sleep(500)
+                capture("player-page.png")
+                robot.mouseMove(500, 300)
+                SwingUtilities.invokeAndWait { full.value = true }
+                Thread.sleep(1_500)
+                val shown = panel(capture("player-full-controls.png"))
+                Thread.sleep(4_000)
+                val hidden = panel(capture("player-full-video.png"))
+                robot.mouseMove(560, 320); robot.delay(250); robot.mouseMove(600, 340)
+                Thread.sleep(800)
+                val again = panel(capture("player-full-again.png"))
+                assertTrue("The controls do not float over the video ($shown% panel)", shown > 60)
+                assertTrue("The controls stayed over the video ($hidden% panel)", hidden < 40)
+                assertTrue("The controls did not come back ($again% panel)", again > 60)
+                assertEquals("times the player was created", 1, created.get())
+            } finally {
+                SwingUtilities.invokeAndWait { window.dispose() }
+                if (layers == null) System.clearProperty("compose.layers.type") else System.setProperty("compose.layers.type", layers)
             }
         }
     }
