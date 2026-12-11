@@ -148,6 +148,18 @@ class DesktopAppTest {
         onAllNodesWithTag("licences_text").assertCountEquals(0)
     }
 
+    @Test fun settingsShowTheTermsThePrivacyPolicyAndTheSupportContact() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        setContent { MaterialTheme { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null }) } }
+        nav(LibraryPage.SETTINGS)
+        onNodeWithTag("about_support").performScrollTo().assertTextContains("gamerammar343@gmail.com", substring = true)
+        for ((tag, heading) in listOf("about_terms" to "1. A player only", "about_privacy" to "Information stored on your computer")) {
+            onNodeWithTag(tag).performScrollTo().performClick()
+            onNodeWithText(heading).assertExists()
+            onNodeWithTag("legal_close").performClick()
+            onAllNodesWithTag("legal_text").assertCountEquals(0)
+        }
+    }
+
     /** A playlist opened once is back after a restart, from disk; it can be renamed, read again and removed. */
     @Test fun savedPlaylistsComeBackAndCanBeManaged() = runDesktopComposeUiTest(width = 1100, height = 720) {
         val folder = File(temporary.root, "kept")

@@ -35,10 +35,8 @@ internal fun vlcNotice(): String? = (VlcRuntime.status as? VlcRuntime.Status.Rea
 @Composable
 fun LicencesDialog(onClose: () -> Unit) {
     val notice = remember { runCatching { vlcNotice() }.getOrNull() }
-    CinemaDialog(Words.aboutLicences(), onClose, width = 720.dp, actions = { CinemaButton(Words.close(), onClose, Modifier.testTag("licences_close")) }) {
+    CinemaDialog(Words.notices(), onClose, width = 720.dp, actions = { CinemaButton(Words.close(), onClose, Modifier.testTag("licences_close")) }) {
         Column(Modifier.testTag("licences_text"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(Words.aboutBody())
-            Text(Words.termsOnline("https://fireamun.github.io/Iptv/"))
             Text(Words.madeWith(), fontWeight = FontWeight.Bold)
             // Names, licences and file places are English in every language.
             LeftToRight { Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) { COMPONENTS.forEach { Text("${it.name}: ${it.licence}") } } }

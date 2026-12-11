@@ -115,7 +115,7 @@ class BuildSiteTest(unittest.TestCase):
         self.assertTrue((self.out / "assets" / "fonts" / "manrope.ttf").is_file())
 
     def test_app_privacy_address_matches_a_built_page(self):
-        source = (build_site.DESIGN / "kotlin" / "com" / "fireamun" / "iptv" / "core" / "designsystem" / "AmarLegal.kt").read_text(encoding="utf-8")
+        source = (build_site.DESIGN.parent / "shared" / "kotlin" / "com" / "fireamun" / "iptv" / "core" / "designsystem" / "LegalText.kt").read_text(encoding="utf-8")
         self.assertIn(f'const val WEBSITE = "{build_site.SITE_URL}"', source)
         for path in ("privacy/index.html", "ar/privacy/index.html"):
             self.assertTrue((self.out / path).is_file(), path)

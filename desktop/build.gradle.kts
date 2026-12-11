@@ -117,7 +117,7 @@ val bundleVlc = tasks.register<Sync>("bundleVlc") {
     into(vlcBundleDir)
 }
 
-/** Licence texts for the other parts of the app (the About and licences dialog lists them). */
+/** Licence texts for the other parts of the app (the Open-source notices dialog lists them). */
 val bundleLicences = tasks.register<Sync>("bundleLicences") {
     from("licences")
     from("../core/designsystem/licenses")

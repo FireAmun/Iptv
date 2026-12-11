@@ -165,7 +165,7 @@ EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 
 def parse_markdown(source):
-    """Same subset and rules as parseLegalMarkdown in AmarLegal.kt: '#', '##', '- ' and paragraphs."""
+    """Same subset and rules as parseLegalMarkdown in LegalText.kt: '#', '##', '- ' and paragraphs."""
     blocks, paragraph = [], []
 
     def flush():
@@ -190,7 +190,7 @@ def parse_markdown(source):
 
 
 def license_blocks(source):
-    """Same reflow as licenseBlocks in AmarLegal.kt: one block per blank-line-separated paragraph."""
+    """Same reflow as licenseBlocks in LegalText.kt: one block per blank-line-separated paragraph."""
     parts = re.split(r"\n\s*\n", source.replace("\r\n", "\n"))
     return [("license", re.sub(r"\s+", " ", part.strip())) for part in parts if part.strip()]
 
