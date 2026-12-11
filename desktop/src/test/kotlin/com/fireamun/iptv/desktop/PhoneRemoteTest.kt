@@ -89,7 +89,8 @@ class PhoneRemoteTest {
         first.attach(recorder)
         val tv = pair(first)
         assertEquals("Test PC", tv.tvName)
-        assertEquals(listOf("Test phone"), first.state.value.server.phones.map { it.name })
+        // A phone's pairing reaches the screen through the server's state, a moment after the phone hears.
+        assertEquals(listOf("Test phone"), withTimeout(10_000) { first.state.first { it.server.phones.isNotEmpty() } }.server.phones.map { it.name })
         val stored = File(temporary.root, "remote.properties").readText()
         assertFalse("The key is sealed, never written out", stored.contains("PRIVATE KEY") || stored.contains("BEGIN"))
         assertFalse("Only a hash of the phone's secret is kept", stored.contains(tv.secret))

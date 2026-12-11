@@ -111,8 +111,8 @@ class DesktopRemoteHost(
     }
 
     @Synchronized fun stopPairing() { offering = false; server?.cancelOffer(); update() }
-    fun approve() { server?.approve() }
-    fun deny() { server?.deny() }
+    @Synchronized fun approve() { server?.approve(); copyServer() }
+    @Synchronized fun deny() { server?.deny(); copyServer() }
     @Synchronized fun revoke(phoneId: String) { server?.revoke(phoneId) ?: store.save(store.phones().filterNot { it.id == phoneId }); refreshPhones(); update() }
     @Synchronized fun revokeAll() { server?.revokeAll() ?: store.save(emptyList()); refreshPhones(); update() }
 
@@ -125,14 +125,19 @@ class DesktopRemoteHost(
         val wanted = mutable.value.enabled && actions != null && (offering || store.phones().isNotEmpty())
         // Windows may ask once whether Amar Iptv may accept connections; listening waits for nothing else.
         if (wanted) runCatching { server()?.start() } else server?.stop()
+        copyServer()
     }
+
+    /** What the PC's own actions change shows at once; what phones change arrives through the collector. */
+    private fun copyServer() { server?.let { active -> mutable.update { it.copy(server = active.state.value) } } }
 
     private fun server(): RemoteServer? {
         server?.let { return it }
         val identity = try { identity() } catch (_: Exception) { mutable.update { it.copy(unavailable = true) }; return null }
         return RemoteServer(identity, store, forwarding, computerName, scope, preferredPort = preferredPort).also { created ->
             server = created
-            scope.launch { created.state.collect { value -> mutable.update { it.copy(server = value) } } }
+            // The newest state is copied each time, so a late collector never puts back an older one.
+            scope.launch { created.state.collect { mutable.update { it.copy(server = created.state.value) } } }
         }
     }
 
