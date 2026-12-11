@@ -12,7 +12,7 @@ This policy explains how Amar Iptv for Windows, a media player app made by Amar 
 
 ## Information stored on your computer
 
-The app stores the playlists you add (their addresses, files, server addresses, usernames and passwords), the catalogue loaded from them, your favourites, what you watched recently and playback positions, and settings such as language and appearance.
+The app stores the playlists you add (their addresses, files, server addresses, usernames and passwords), the catalogue loaded from them, your favourites, the categories you hide, what you watched recently and playback positions, and settings such as language and appearance.
 
 Everything except the settings is encrypted with a key that Windows protects for your Windows account. The settings hold no addresses, logins or names of what you watch. All of it is kept in the folder Amar Iptv inside your Windows account's local app data folder (%LOCALAPPDATA%). This information is not sent to us. Backups that you set up for your computer may include this folder.
 

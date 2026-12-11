@@ -149,17 +149,17 @@ internal fun CategoryChips(categories: List<String>, selected: String?, onSelect
     if (choosing) CategoryPicker(categories, selected, onSelect = { choosing = false; onSelect(it) }, onDismiss = { choosing = false })
 }
 
-/** Every category in a list that can be searched, as on Android. */
+/** Every category in a list that can be searched, as on Android: to choose the one to show, or, with [checked], to tick any number. */
 @Composable
-private fun CategoryPicker(categories: List<String>, selected: String?, onSelect: (String?) -> Unit, onDismiss: () -> Unit) {
+internal fun CategoryPicker(categories: List<String>, selected: String?, onSelect: (String?) -> Unit, onDismiss: () -> Unit, title: String = Words.allCategories(), checked: Set<String>? = null) {
     var query by remember { mutableStateOf("") }
     val shown = remember(categories, query) { categories.filter { it.contains(query.trim(), ignoreCase = true) } }
-    CinemaDialog(Words.allCategories(), onDismiss, actions = { CinemaButton(Words.close(), onDismiss, Modifier.testTag("category_picker_close")) }) {
+    CinemaDialog(title, onDismiss, actions = { CinemaButton(if (checked == null) Words.close() else Words.done(), onDismiss, Modifier.testTag("category_picker_close"), primary = checked != null) }) {
         CinemaField(query, { query = it }, Modifier.fillMaxWidth().testTag("category_search"), hint = Words.findCategory(), icon = CinemaSymbol.SEARCH)
         if (shown.isEmpty()) Text(Words.noCategories(), Modifier.padding(vertical = 24.dp), color = cinemaPalette().muted)
         LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).testTag("category_picker_list"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (query.isBlank()) item { CategoryRow(Words.allCategories(), selected == null, "category_pick_all") { onSelect(null) } }
-            items(shown, key = { it }) { name -> CategoryRow(named(name), name == selected, "category_pick") { onSelect(name) } }
+            if (query.isBlank() && checked == null) item { CategoryRow(Words.allCategories(), selected == null, "category_pick_all") { onSelect(null) } }
+            items(shown, key = { it }) { name -> CategoryRow(named(name), if (checked == null) name == selected else name in checked, "category_pick") { onSelect(name) } }
         }
     }
 }

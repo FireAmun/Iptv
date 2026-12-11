@@ -45,6 +45,19 @@ class DesktopLibraryTest {
         assertEquals(listOf("Zeta", "alpha", "Beta", "Alpha"), DesktopLibrary.groups(entries, GroupOrder.PLAYLIST))
     }
 
+    /** A hidden category leaves its own section only, by the trimmed name that the app lists. Items without one stay. */
+    @Test fun hiddenCategoriesLeaveTheLists() {
+        fun item(id: Int, group: String?, kind: ContentKind) = PlaylistEntry(Channel(id, "Item $id", group, kind), null)
+        val entries = listOf(item(1, "News", ContentKind.UNKNOWN), item(2, " News ", ContentKind.LIVE), item(3, "Sport", ContentKind.LIVE), item(4, null, ContentKind.LIVE),
+            item(5, "News", ContentKind.MOVIE), item(6, "Drama", ContentKind.SERIES), item(7, "Drama", ContentKind.EPISODE))
+        fun left(marks: PlaylistMarks) = DesktopLibrary.withoutHidden(entries, marks.hidden).map { it.channel.id }
+        assertEquals(mapOf(LibrarySection.LIVE to listOf("News", "Sport"), LibrarySection.MOVIES to listOf("News"), LibrarySection.SERIES to listOf("Drama")),
+            DesktopLibrary.categories(entries, GroupOrder.A_TO_Z))
+        assertSame(entries, DesktopLibrary.withoutHidden(entries, PlaylistMarks().hidden))
+        assertEquals(listOf(3, 4, 5, 6, 7), left(PlaylistMarks().hide(LibrarySection.LIVE, "News", true)))
+        assertEquals(listOf(1, 2, 3, 4, 5), left(PlaylistMarks().hide(LibrarySection.SERIES, "Drama", true)))
+    }
+
     /** Only a playlist with a provider login has a subscription to ask about. */
     @Test fun aPlaylistFileHasNoSubscription() = runBlocking {
         val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }

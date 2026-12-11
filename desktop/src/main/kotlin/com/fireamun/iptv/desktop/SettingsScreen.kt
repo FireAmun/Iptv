@@ -25,6 +25,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.fireamun.iptv.core.designsystem.*
+import com.fireamun.iptv.core.model.CategoryLocks
 import com.fireamun.iptv.core.model.SourceKind
 import java.util.Locale
 
@@ -32,12 +33,15 @@ import java.util.Locale
 internal class PlaylistActions(val open: (SavedPlaylist) -> Unit, val refresh: (SavedPlaylist) -> Unit, val rename: (SavedPlaylist) -> Unit, val editLogin: (SavedPlaylist) -> Unit,
     val subscription: (SavedPlaylist) -> Unit, val remove: (SavedPlaylist) -> Unit)
 
+/** The open playlist's [categories], which of them are [hidden], and how to change that. */
+internal class CategoryHiding(val categories: Map<LibrarySection, List<String>>, val hidden: CategoryLocks, val change: (LibrarySection, String, Boolean) -> Unit)
+
 /**
  * The Android app's Settings page: the saved playlists and the ways to add one, how the app looks and opens, the player,
  * its keyboard shortcuts, and the app's details. Wide windows show it in two columns. Choices apply at once and are kept.
  */
 @Composable
-internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirectory, unencrypted: Boolean, enabled: Boolean, actions: PlaylistActions, addSource: @Composable () -> Unit, onRead: (LegalDocument) -> Unit,
+internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirectory, unencrypted: Boolean, enabled: Boolean, actions: PlaylistActions, hiding: CategoryHiding?, addSource: @Composable () -> Unit, onRead: (LegalDocument) -> Unit,
     modifier: Modifier = Modifier) {
     val scroll = rememberScrollState()
     Box(modifier.fillMaxWidth()) {
@@ -52,7 +56,7 @@ internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirector
                     AboutCard(onRead)
                 }
                 val choices: @Composable ColumnScope.() -> Unit = {
-                    CinemaCard(Words.display()) { DisplaySettings(settings) }
+                    CinemaCard(Words.display()) { DisplaySettings(settings); HiddenCategories(hiding) }
                     CinemaCard(Words.player()) { PlayerSettings(settings) }
                 }
                 if (wide) Row(Modifier.padding(horizontal = PagePadding), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -182,6 +186,31 @@ private fun DisplaySettings(settings: DesktopSettings) {
     }
     Labelled(Words.categoryOrder()) {
         Choices("settings_groups", listOf(GroupOrder.A_TO_Z to Words.aToZ, GroupOrder.PLAYLIST to Words.playlistOrder), choices.groupOrder) { settings.setGroupOrder(it) }
+    }
+}
+
+/** One button for each kind of item, which opens its categories to tick the ones to hide. [hiding] is null while no playlist is open. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HiddenCategories(hiding: CategoryHiding?) {
+    val p = cinemaPalette()
+    var choosing by remember { mutableStateOf<LibrarySection?>(null) }
+    Labelled(Words.hiddenCategories()) {
+        Text(if (hiding == null) Words.hiddenNoPlaylist() else Words.hiddenCategoriesDetail(), Modifier.testTag("hidden_detail"), color = p.muted, style = MaterialTheme.typography.bodySmall)
+        if (hiding != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LibrarySection.entries.forEach { section ->
+                val names = hiding.categories.getValue(section)
+                // Only the ones the playlist still has, so the number matches the ticks in the list.
+                val count = hiding.hidden.labels(section.kind).let { hidden -> names.count { it in hidden } }
+                CinemaButton(Words.hiddenCount(section.label(), count), { choosing = section }, Modifier.testTag("hide_${section.name.lowercase(Locale.ROOT)}"), enabled = names.isNotEmpty())
+            }
+        }
+    }
+    val section = choosing
+    if (hiding != null && section != null) {
+        val hidden = hiding.hidden.labels(section.kind)
+        CategoryPicker(hiding.categories.getValue(section), null, title = Words.categoriesToHide(), checked = hidden, onDismiss = { choosing = null },
+            onSelect = { name -> if (name != null) hiding.change(section, name, name !in hidden) })
     }
 }
 

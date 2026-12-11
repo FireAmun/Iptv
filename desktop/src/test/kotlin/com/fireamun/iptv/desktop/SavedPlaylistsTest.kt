@@ -255,6 +255,16 @@ class SavedPlaylistsTest {
         assertEquals(ImportError.STORAGE, assertThrows(ImportFailure::class.java) { runBlocking { store().updateMarks(first.playlist.id) { it.watched(two) } } }.code)
     }
 
+    /** Hidden categories go by name, so a refresh keeps them; no name can be read on disk, and another playlist has its own. */
+    @Test fun hiddenCategoriesAreKeptWithThePlaylist() = runBlocking {
+        val saved = store().save(web, entries("One"))
+        store().updateMarks(saved.playlist.id) { it.hide(LibrarySection.LIVE, "Hidden fixture", true) }
+        assertEquals(setOf("Hidden fixture"), store().save(web, entries("One", "Two")).marks!!.hidden.labels(LibrarySection.LIVE.kind))
+        assertEquals(setOf("Hidden fixture"), store().restore()!!.marks!!.hidden.labels(LibrarySection.LIVE.kind))
+        assertTrue(temporary.root.walk().filter(File::isFile).none { "Hidden fixture" in it.readBytes().toString(Charsets.ISO_8859_1) })
+        assertTrue(store().save(PlaylistOrigin.Web(MediaAddress.parse("https://other.example/list.m3u")!!), entries("One")).marks!!.hidden.isEmpty)
+    }
+
     @Test fun damagedMarksDoNotStopThePlaylistAndAreReplaced() = runBlocking {
         val saved = store().save(web, entries("One"))
         val key = PlaylistMarks.keysOf(saved.entries).values.single()

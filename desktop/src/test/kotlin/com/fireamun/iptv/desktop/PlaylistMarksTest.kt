@@ -2,6 +2,7 @@ package com.fireamun.iptv.desktop
 
 import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.data.WatchProgress
+import com.fireamun.iptv.core.model.CategoryLocks
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.Channel
 import com.fireamun.iptv.core.model.MediaAddress
@@ -96,10 +97,24 @@ class PlaylistMarksTest {
         assertFalse(kind(ContentKind.UNKNOWN, "https://s.example/movies-channel"))
     }
 
+    @Test fun hiddenCategoriesAreKeptByKindAndStayWhenHistoryIsForgotten() {
+        val marks = PlaylistMarks(recent = listOf("r")).hide(LibrarySection.MOVIES, "Drama", true)
+        assertEquals(setOf("Drama"), marks.hidden.labels(ContentKind.MOVIE))
+        assertEquals("a series category of the same name is another one", emptySet<String>(), marks.hidden.labels(ContentKind.SERIES))
+        assertEquals(PlaylistMarks(hidden = marks.hidden), marks.forgetRecent())
+        assertTrue(marks.hide(LibrarySection.MOVIES, "Drama", false).hidden.isEmpty)
+        assertFalse("never in a log", "Drama" in marks.toString())
+    }
+
     @Test fun marksKeepTheirFormat() {
         val key = "a".repeat(64) + ":0"
         val marks = PlaylistMarks(setOf(key), listOf(key), mapOf(key to WatchProgress(5_000, null, false, 7), "b".repeat(64) + ":1" to WatchProgress(9, 10, true, 8)))
+            .hide(LibrarySection.LIVE, "News", true).hide(LibrarySection.LIVE, "رياضة", true).hide(LibrarySection.SERIES, "Drama", true)
         assertEquals(marks, SavedPlaylists.decodeMarks(SavedPlaylists.encodeMarks(marks)))
+        // So does a file from the previews before hidden categories (version 2): the same, without the last part.
+        val shown = marks.copy(hidden = CategoryLocks())
+        val second = SavedPlaylists.encodeMarks(shown).let { it.copyOf(it.size - 4) }.also { it[0] = 2 }
+        assertEquals(shown, SavedPlaylists.decodeMarks(second))
         // A file from the first Windows preview (version 1, no progress) still opens.
         val first = java.io.ByteArrayOutputStream().also { out ->
             java.io.DataOutputStream(out).use { data ->
@@ -108,6 +123,6 @@ class PlaylistMarksTest {
             }
         }.toByteArray()
         assertEquals(PlaylistMarks(setOf(key), listOf(key)), SavedPlaylists.decodeMarks(first))
-        assertThrows(IllegalArgumentException::class.java) { SavedPlaylists.decodeMarks(byteArrayOf(3)) }
+        assertThrows(IllegalArgumentException::class.java) { SavedPlaylists.decodeMarks(byteArrayOf(4)) }
     }
 }
