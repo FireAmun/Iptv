@@ -97,6 +97,8 @@ data class PlayerChoices(
     /** Dark or light colours; null follows Windows until the switch in Settings is pressed. */
     val dark: Boolean? = null,
     val display: DisplayLook = DisplayLook(),
+    /** Arabic or English; null follows Windows until the switch in Settings is pressed. */
+    val arabic: Boolean? = null,
 ) {
     /** libVLC media options that pick the remembered languages when a stream starts. */
     fun mediaOptions(): List<String> = buildList {
@@ -149,6 +151,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
                 enumOr(stored.getProperty(LIVE_LAYOUT), LiveLayout.GRID),
                 stored.getProperty(LIVE_LOGOS) != "false",
             ),
+            stored.getProperty(LANGUAGE)?.let { it == "ar" },
         )
     }
 
@@ -177,6 +180,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
             setProperty(ACCENT, next.display.accent.name)
             setProperty(LIVE_LAYOUT, next.display.liveLayout.name)
             setProperty(LIVE_LOGOS, next.display.liveLogos.toString())
+            next.arabic?.let { setProperty(LANGUAGE, if (it) "ar" else "en") }
         }
         try {
             target.parentFile?.mkdirs()
@@ -198,6 +202,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
     fun setAutoplayNext(on: Boolean) = save { it.copy(autoplayNext = on) }
     fun setStartPage(page: StartPage) = save { it.copy(startPage = page) }
     fun setDark(on: Boolean) = save { it.copy(dark = on) }
+    fun setArabic(on: Boolean) = save { it.copy(arabic = on) }
     fun setDisplay(change: (DisplayLook) -> DisplayLook) = save { it.copy(display = change(it.display)) }
     fun setGroupOrder(order: GroupOrder) = save { it.copy(groupOrder = order) }
 
@@ -233,6 +238,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
         private const val ACCENT = "accent"
         private const val LIVE_LAYOUT = "live_layout"
         private const val LIVE_LOGOS = "live_logos"
+        private const val LANGUAGE = "language"
 
         fun defaultFile(): File = File(SavedPlaylists.defaultFolder().parentFile, "settings.properties")
     }

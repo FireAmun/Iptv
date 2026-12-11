@@ -8,7 +8,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 
 | # | What the Android app has | On Windows today | Size | Make or skip | Suggestion |
 |---|---|---|---|---|---|
-| 1 | **Arabic**, with the whole app laid out right to left, and a language switch | English only | M | | **Make.** Arabic speakers are a main audience |
+| 1 | **Arabic**, with the whole app laid out right to left, and a language switch | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
 | 2 | **First-launch Terms**, and Terms, Privacy and the support contact inside the app | A web link in About and licences | S | | **Make** before anyone outside the test downloads it |
 | 3 | **Hidden categories**: leave categories out of every list | All categories show | S | | **Make** |
 | 4 | **Parental PIN** that locks chosen categories | No locks | M | | **Make**, after hidden categories |
@@ -21,6 +21,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 
 ## Same on both now
 
+- **Language:** Arabic and English with a switch on the first screen and in Settings, right to left in Arabic, with the same wording and the same Arabic font.
 - **Look:** colours, font, icons, wordmark, welcome animation, light and dark, the five highlight colours and the four text sizes. Both apps compile the same files.
 - **Library:** Live TV, Movies, Series, Favourites, Settings and Search pages; category chips and the searchable category list; posters with year, rating and heart; live channels as a list or a grid, with or without logos; film and series details; Continue Watching; seasons and episodes.
 - **Playlists:** web address, file and server login; several saved, encrypted playlists; refresh, rename, edit login, remove; subscription status; the `http://` notice.
@@ -29,7 +30,8 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 ## Done differently on Windows, on purpose
 
 - Live channels start as a **grid**; a window has more room than a phone. Settings changes it.
-- Light or dark follows **Windows** until the switch in Settings is pressed.
+- Light or dark, and the language, follow **Windows** until their switches are pressed.
+- In Arabic the **player's bar** still runs from left to right: it matches the ← and → keys.
 - The list a channel was chosen from (or the series' episodes) stays **beside the player**.
 
 ## Only on Windows

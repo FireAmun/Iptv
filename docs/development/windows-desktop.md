@@ -14,7 +14,8 @@ Part of the [platforms and TV stores plan](platforms-and-stores.md). The Windows
 - **About and licences** lists the parts made by others and their licences, and shows the bundled VLC notice.
 - A plain `http://` address shows the Android app's notice while it is typed, and the opened playlist keeps a short "Not encrypted" line. The app still accepts it, as on Android.
 - Every playlist that opens is **saved on this computer, encrypted**, and the one open last comes back when the app starts, without the network. Saved playlists are listed in Settings; each can be opened, refreshed (read again from its address or file), renamed or removed. See [Saved library](#saved-library).
-- English only for now, and no TV-style remote navigation.
+- **Arabic and English**, with a switch on the first screen and in Settings. See [Languages](#languages).
+- No TV-style remote navigation.
 
 ## Saved library
 
@@ -24,9 +25,18 @@ Part of the [platforms and TV stores plan](platforms-and-stores.md). The Windows
 - If only the saving fails, the channels still show, with a message. One damaged saved playlist shows a message when opened and can be removed on its own. If the index or key cannot be read (damaged files, or DPAPI can no longer open the key, for example after an administrator reset the Windows password), the app says so and offers **Clear saved playlists**, which deletes every saved file after a confirmation so saving works again.
 - Uninstalling the app does not delete the library folder. Not yet: the TV guide, or importing the Android app's library.
 
+## Languages
+
+- The app follows Windows' display language (Arabic, otherwise English) until the language switch is pressed; `settings.properties` keeps the choice as `language`. Pressing it changes every page at once, without a restart.
+- `Words.kt` holds every text once, with its English and Arabic side by side (`Phrase`; `Counted` for numbers, with the Arabic plural rules). A new text goes there, never straight into a screen. Where Android says the same thing, the Arabic is the one in its `values-ar` files.
+- Messages are kept as a `Phrase`, not as finished text, so one that is already showing follows the switch too.
+- In Arabic the pages run from right to left and use Cairo, as on Android; the name Amar Iptv stays in Manrope. These stay left to right: the player's seek bar and buttons (as the ← and → keys), the bar under Continue Watching, addresses and logins while they are typed, and the list of licences.
+- Names from a playlist go through `named()`, which keeps "News One (HD)!" in its own order inside Arabic. It is for showing only: searching, saving and comparing use the plain name.
+- The licence names and the VLC notice stay in English.
+
 ## Design and pages
 
-- **Shared design:** files in `src/shared/kotlin` of `core:designsystem` and `ui:mobile` are compiled by the Android modules and by `:desktop`: the Cinema palettes, theme, icons, wordmark, welcome animation, choice chips and switches. Each side supplies only what differs through functions of the same name: `cinemaDark()`, `cinemaFont()` and `amarBrandFont()` (on Windows in `CinemaPlatform.kt`, with the same Manrope font file). A change to the shared files changes both apps.
+- **Shared design:** files in `src/shared/kotlin` of `core:designsystem` and `ui:mobile` are compiled by the Android modules and by `:desktop`: the Cinema palettes, theme, icons, wordmark, welcome animation, choice chips and switches. Each side supplies only what differs through functions of the same name: `cinemaDark()`, `cinemaFont()` and `amarBrandFont()` (on Windows in `CinemaPlatform.kt`, with the same Manrope and Cairo font files). A change to the shared files changes both apps.
 - `CinemaControls.kt` holds the Windows buttons, fields, cards, dialogs and menus in that design. The pointer or the keyboard focus shows the same highlight border as a TV remote does.
 - **Pages** (`LibraryPage`, `LibraryScreens.kt`): Live TV, Movies, Series, Favourites and Settings along the bottom, and Search at the top right, as on Android. The kinds follow the Android rule (`CategoryLocks.tabKind`): items without a kind are Live TV and episodes belong to Series. A plain M3U playlist says nothing about kinds, so everything is on Live TV.
 - **Categories** are chips under the title, and the button beside them lists them all with a search box. Another page starts from **All categories**. They go from A to Z (the default; Android sorts them too, and Windows also ignores upper and lower case) or in playlist order (`group_order`).
@@ -116,14 +126,15 @@ On Windows with JDK 21 (`JAVA_HOME` set):
 ./gradlew.bat :desktop:packageMsi
 ```
 
-`packageMsi` writes `desktop/build/compose/binaries/main/msi/Amar Iptv-<version>.msi` (about 103 MB, with its own Java runtime and the bundled VLC; Gradle downloads the WiX tools and VLC the first time). The installer is unsigned, so Windows SmartScreen warns before it runs. `packageVersion` in `desktop/build.gradle.kts` is kept in step with the Android `versionName` by hand.
+`packageMsi` writes `desktop/build/compose/binaries/main/msi/Amar Iptv-<version>.msi` (about 105 MB, with its own Java runtime and the bundled VLC; Gradle downloads the WiX tools and VLC the first time). The installer is unsigned, so Windows SmartScreen warns before it runs. `packageVersion` in `desktop/build.gradle.kts` is kept in step with the Android `versionName` by hand.
 
-The runtime modules are listed in `desktop/build.gradle.kts`. `jdk.crypto.ec` is added by hand: HTTPS playlists need it, but `suggestRuntimeModules` cannot see it.
+The runtime modules are listed in `desktop/build.gradle.kts`. Two are added by hand, because `suggestRuntimeModules` cannot see them: `jdk.crypto.ec`, which HTTPS playlists need, and `jdk.localedata`, for dates and language names in Arabic.
 
 ## Tests and CI
 
 - `DesktopLibraryTest`: the Android section rule (no kind is Live TV, episodes are Series, empty sections left out), groups from A to Z or in playlist order, a playlist file having no subscription to ask about, opening a playlist file, a playlist address and a server login (its catalogue and a series' episodes from the API, and a refused login), group and search filters, and the messages for input that is not a playlist.
-- `DesktopLookTest`: the Android design with a small server catalogue and artwork drawn in the test: every page, posters and logos, film and series details, the player page with its list, the category picker, light and dark, a highlight colour, hidden logos and the smallest window. `-Ddesktop.screenshots=<folder>` saves a picture of each.
+- `DesktopLookTest`: the Android design with a small server catalogue and artwork drawn in the test: every page, posters and logos, film and series details, the player page with its list, the category picker, light and dark, a highlight colour, hidden logos and the smallest window; and the same pages in Arabic from right to left, with the switch pressed both ways. `-Ddesktop.screenshots=<folder>` saves a picture of each.
+- `WordsTest`: every text has both languages and the same values in each, the Arabic plural rules, English names keeping their order in Arabic, messages and dates following the language, and the choice kept across launches.
 - `DesktopAppTest`: drives the window with Compose's desktop UI test (choose a file, pick a category, search, choose a channel; the player is replaced by a stand-in), full screen hiding the library while keeping the same player, the `http://` notice, the licences dialog, a saved playlist coming back after a restart (from disk, with its file gone), renaming, reading again, removing and switching saved playlists, clearing a library that cannot be read, favourites and recently watched surviving a restart and a refresh (with search and clearing), a film continuing where it stopped or starting over (and a live channel never kept), and a server playlist's series opening its episodes by season with Continue, the Live TV, Movies and Series pages (categories following the page; Search, Favourites and Recently watched covering them all), the server-login form (Connect waiting for every field, a refused address staying in the form, the `http://` notice, the playlist opening under its name with its series, Refresh, and Cancel forgetting what was typed), editing a saved login (the form filled in, the playlist keeping its favourites, and a login another playlist has refused), the subscription asked for only when Check is pressed (kept while the app runs, and a refused login), playlists opening on the chosen page and categories following the chosen order, the keys reaching the player except while typing in the search box, the settings dialog keeping its choices for the next launch, the sleep timer closing the player, and the next episode starting after its countdown (and Cancel, the setting turned off, and nothing after the last episode). Every test keeps its library and settings in temporary places. With `-Ddesktop.screenshots=<folder>` it saves `desktop-preview.png` and `desktop-favourites.png` for review.
 - `PlaylistMarksTest`: the channel-identity rule (provider key first, repeats numbered, no readable address in a key), favourites and the 20-channel history, both lists leaving out channels no longer in the playlist, the Android resume rules, which items keep progress, and the marks file format (including version 1 files).
 - `PlayerSettingsTest`: picture modes and the subtitle look as libVLC settings, remembered languages as media options, the Android language-tag rule, choices kept across launches (the next-episode, start-page and group-order settings too, and strange or unreadable files falling back to the defaults), and the sleep timer's minutes.

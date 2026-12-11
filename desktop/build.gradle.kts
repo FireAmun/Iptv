@@ -22,7 +22,7 @@ java {
 // The Android app's design, compiled here from the same files: colours, icons, controls and Material theme. What they
 // need from the platform (fonts, the light or dark choice) is in this module's core/designsystem/CinemaPlatform.kt.
 sourceSets.main { kotlin.srcDirs("../core/designsystem/src/shared/kotlin", "../ui/mobile/src/shared/kotlin") }
-tasks.processResources { from("../core/designsystem/src/main/res/font/manrope.ttf") { into("font") } }
+tasks.processResources { from("../core/designsystem/src/main/res/font") { into("font") } }
 
 dependencies {
     implementation(project(":core:model"))
@@ -120,7 +120,7 @@ val bundleVlc = tasks.register<Sync>("bundleVlc") {
 /** Licence texts for the other parts of the app (the About and licences dialog lists them). */
 val bundleLicences = tasks.register<Sync>("bundleLicences") {
     from("licences")
-    from("../core/designsystem/licenses/Manrope-OFL.txt")
+    from("../core/designsystem/licenses")
     into(vlcResources.map { it.dir("common/licences") })
 }
 
@@ -142,8 +142,9 @@ compose.desktop {
         mainClass = "com.fireamun.iptv.desktop.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
-            // From suggestRuntimeModules, plus jdk.crypto.ec, which HTTPS playlists need but jdeps cannot see (it is a security provider).
-            modules("java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec")
+            // From suggestRuntimeModules, plus two that jdeps cannot see: jdk.crypto.ec, which HTTPS playlists need (it is a
+            // security provider), and jdk.localedata, for dates and language names in Arabic.
+            modules("java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.localedata")
             packageName = "Amar Iptv"
             packageVersion = "0.13.0"
             vendor = "Amar Iptv"
@@ -153,3 +154,8 @@ compose.desktop {
     }
 }
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(bundleLicences); if (isWindows) dependsOn(bundleVlc) }
+
+// jdk.localedata holds every language Java knows, about 10 MB; the app needs the two it speaks.
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>().configureEach {
+    freeArgs.addAll("--include-locales=ar,en")
+}

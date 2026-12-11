@@ -100,7 +100,7 @@ class DesktopLibraryTest {
         assertEquals(listOf(LibrarySection.LIVE to 2, LibrarySection.MOVIES to 1, LibrarySection.SERIES to 2), DesktopLibrary.sections(mixed))
         assertEquals(listOf(LibrarySection.MOVIES to 1), DesktopLibrary.sections(listOf(entry(ContentKind.MOVIE))))
         assertEquals(emptyList<Pair<LibrarySection, Int>>(), DesktopLibrary.sections(emptyList()))
-        assertEquals(listOf("Live TV", "Movies", "Series"), LibrarySection.entries.map { it.label })
+        assertEquals(listOf("Live TV", "Movies", "Series"), LibrarySection.entries.map { it.label() })
     }
 
     @Test fun refusesTextThatIsNeitherAnAddressNorAFile() = runBlocking {

@@ -59,7 +59,7 @@ object VlcRuntime {
     /** Where libVLC was found, or why not, for the message the player shows. */
     sealed interface Status {
         data class Ready(val folder: File, val version: String) : Status
-        data class Missing(val reason: String) : Status
+        data class Missing(val reason: Phrase) : Status
     }
 
     val status: Status by lazy { load() }
@@ -86,20 +86,20 @@ object VlcRuntime {
     }.distinct()
 
     private fun load(): Status {
-        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return Status.Missing("Playback is built for Windows.")
+        if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return Status.Missing(Words.vlcWindowsOnly)
         val folder = candidates().firstOrNull { File(it, "libvlc.dll").isFile && File(it, "libvlccore.dll").isFile }
-            ?: return Status.Missing("The video player's files (VLC 3, 64-bit) were not found.")
+            ?: return Status.Missing(Words.vlcMissing)
         return try {
             pinned = listOf("d3d11", "dxgi").mapNotNull { runCatching { NativeLibrary.getInstance(it) }.getOrNull() }
             // libvlc.dll needs libvlccore.dll from the same folder; load it by full path first.
             NativeLibrary.getInstance(File(folder, "libvlccore.dll").absolutePath)
             val library = Native.load(File(folder, "libvlc.dll").absolutePath, LibVlc::class.java)
             val version = library.libvlc_get_version()
-            if (!version.startsWith("3.")) return Status.Missing("VLC $version was found; version 3 is needed.")
+            if (!version.startsWith("3.")) return Status.Missing(Words.vlcOther.with(version))
             loaded = library
             Status.Ready(folder, version)
         } catch (failure: UnsatisfiedLinkError) {
-            Status.Missing("VLC was found but could not be loaded (a 64-bit VLC is needed).")
+            Status.Missing(Words.vlcUnloadable)
         }
     }
 }

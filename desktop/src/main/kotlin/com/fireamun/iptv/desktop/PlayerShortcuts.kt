@@ -30,12 +30,12 @@ internal fun playerCommand(key: Key, ctrl: Boolean = false, alt: Boolean = false
 
 /** The shortcuts listed in Settings, in the order above. */
 internal val SHORTCUT_HELP = listOf(
-    "Space" to "Pause or play",
-    "← →" to "Back or forward 10 seconds",
-    "↑ ↓" to "Volume up or down",
-    "M" to "Mute or unmute",
-    "F" to "Full screen",
-    "Esc" to "Leave full screen",
+    "Space" to Words.keyPause,
+    "← →" to Words.keySeek,
+    "↑ ↓" to Words.keyVolume,
+    "M" to Words.keyMute,
+    "F" to Words.fullScreen,
+    "Esc" to Words.leaveFullScreen,
 )
 
 /**

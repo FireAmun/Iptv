@@ -59,12 +59,12 @@ private class LastSeen { var positionMs = -1L; var lengthMs = 0L; var ended = fa
 fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: Boolean = false, onFullScreen: (Boolean) -> Unit = {}) {
     val status = VlcRuntime.status
     if (status is VlcRuntime.Status.Missing) {
-        PlayerMessage(modifier, "${status.reason} Reinstall Amar Iptv to restore its video player.")
+        PlayerMessage(modifier, Words.vlcReinstall(status.reason()))
         return
     }
     val address = entry.address
     if (address == null) {
-        PlayerMessage(modifier, "${entry.channel.title.orEmpty()} cannot be played here yet.")
+        PlayerMessage(modifier, Words.cannotPlay(entry.channel.title.orEmpty()))
         return
     }
     val setup = LocalPlayerSetup.current
@@ -106,7 +106,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     val look = choices.subtitleStyle.vlcOptions()
     val player = remember(look) { VlcPlayer.create(*look.toTypedArray()) }
     if (player == null) {
-        PlayerMessage(modifier, "VLC could not start.")
+        PlayerMessage(modifier, Words.vlcNotStarted())
         return
     }
     val scope = rememberCoroutineScope()
@@ -253,7 +253,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     LaunchedEffect(canvas, fullScreen, controlsShown) { canvas.cursor = if (fullScreen && !controlsShown) blankCursor else java.awt.Cursor.getDefaultCursor() }
 
     val controls: @Composable (Modifier) -> Unit = { place ->
-        PlayerControls(entry.channel.title.orEmpty().takeIf { fullScreen }, snapshot, outcome, setup, fullScreen, place, onMenu = { open -> menus += if (open) 1 else -1 },
+        PlayerControls(titleOf(entry).takeIf { fullScreen }, snapshot, outcome, setup, fullScreen, place, onMenu = { open -> menus += if (open) 1 else -1 },
             onRetry = { attempt++ }, onPause = ::requestPause, onSeek = { target -> scope.launch { player.seek(target) } },
             onAudio = { track -> setup.settings.audioChosen(track); scope.launch { player.selectAudio(track.id) } },
             onSubtitles = { track -> setup.settings.subtitlesChosen(track); scope.launch { player.selectSubtitles(track.id) } },
@@ -287,7 +287,7 @@ private const val CONTROLS_STAY_MS = 3_000L
 private const val TOGGLE_PENDING_MS = 600L
 
 /** libVLC calls the "no track" entry "Disable". */
-internal fun trackName(track: Track): String = if (track.id < 0) "Off" else track.name.ifBlank { "Track ${track.id}" }
+internal fun trackName(track: Track): String = if (track.id < 0) Words.off() else track.name.ifBlank { null }?.let(::named) ?: Words.track(track.id)
 
 /** 0:05, 12:34 or 1:02:03. */
 internal fun clock(ms: Long): String {
@@ -297,11 +297,11 @@ internal fun clock(ms: Long): String {
 }
 
 internal fun describe(outcome: PlaybackOutcome): String = when (outcome) {
-    PlaybackOutcome.LOADING -> "Opening…"
-    PlaybackOutcome.PLAYING -> "Playing"
-    PlaybackOutcome.PAUSED -> "Paused"
-    PlaybackOutcome.FINISHED -> "Finished"
-    PlaybackOutcome.FAILED -> "This channel could not be played. Check the playlist, or try another channel."
+    PlaybackOutcome.LOADING -> Words.opening()
+    PlaybackOutcome.PLAYING -> Words.playing()
+    PlaybackOutcome.PAUSED -> Words.paused()
+    PlaybackOutcome.FINISHED -> Words.finished()
+    PlaybackOutcome.FAILED -> Words.playFailed()
 }
 
 @Composable

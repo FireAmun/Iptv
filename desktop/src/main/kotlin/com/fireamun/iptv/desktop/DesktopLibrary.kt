@@ -20,8 +20,8 @@ import java.util.Locale
  * The Android app's Live TV, Movies and Series tabs. Items without a kind (plain M3U playlists) are Live TV and episodes
  * belong to Series, by the Android rule ([CategoryLocks.tabKind]).
  */
-enum class LibrarySection(val label: String, val tag: String) {
-    LIVE("Live TV", "section_live"), MOVIES("Movies", "section_movies"), SERIES("Series", "section_series");
+enum class LibrarySection(val label: Phrase, val tag: String) {
+    LIVE(Words.live, "section_live"), MOVIES(Words.movies, "section_movies"), SERIES(Words.series, "section_series");
 
     companion object {
         fun of(entry: PlaylistEntry): LibrarySection = when (CategoryLocks.tabKind(entry.channel.kind)) {
@@ -105,19 +105,19 @@ class DesktopLibrary(
             }
         }
 
-        fun message(error: ImportError): String = when (error) {
-            ImportError.INVALID_ADDRESS -> "Enter a playlist web address or choose a playlist file."
-            ImportError.NETWORK -> "The playlist could not be reached. Check the address and your connection."
-            ImportError.HTTP_ERROR -> "The server refused the playlist request."
-            ImportError.READ_FAILED -> "The file could not be read."
-            ImportError.EMPTY, ImportError.NO_CONTENT -> "The playlist has no channels."
-            ImportError.TOO_LARGE, ImportError.TOO_MANY_ENTRIES -> "The playlist is too large."
-            ImportError.AUTH_FAILED, ImportError.INVALID_LOGIN -> "The server did not accept the login."
-            ImportError.ACCOUNT_EXPIRED -> "The server account has expired."
-            ImportError.ACCOUNT_DISABLED -> "The server account is disabled."
-            ImportError.STORAGE -> "Saved playlists could not be read or written on this computer."
-            ImportError.INVALID_NAME -> "Enter a name of up to 128 characters."
-            else -> "This is not a playlist the app can read."
+        fun message(error: ImportError): Phrase = when (error) {
+            ImportError.INVALID_ADDRESS -> Words.invalidAddress
+            ImportError.NETWORK -> Words.networkFailed
+            ImportError.HTTP_ERROR -> Words.httpRefused
+            ImportError.READ_FAILED -> Words.readFailed
+            ImportError.EMPTY, ImportError.NO_CONTENT -> Words.noChannels
+            ImportError.TOO_LARGE, ImportError.TOO_MANY_ENTRIES -> Words.tooLarge
+            ImportError.AUTH_FAILED, ImportError.INVALID_LOGIN -> Words.loginFailed
+            ImportError.ACCOUNT_EXPIRED -> Words.accountExpired
+            ImportError.ACCOUNT_DISABLED -> Words.accountDisabled
+            ImportError.STORAGE -> Words.storageFailed
+            ImportError.INVALID_NAME -> Words.invalidName
+            else -> Words.notPlaylist
         }
     }
 }

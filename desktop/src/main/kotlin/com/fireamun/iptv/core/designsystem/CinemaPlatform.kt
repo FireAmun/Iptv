@@ -15,13 +15,16 @@ import androidx.compose.ui.text.platform.Font
 /** The light or dark choice made in Settings; null follows Windows. */
 val LocalDarkChoice = staticCompositionLocalOf<Boolean?> { null }
 
+/** Whether the app is in Arabic, which has its own font. */
+val LocalArabic = staticCompositionLocalOf { false }
+
 /** True while the app shows its dark colours. */
 @Composable
 fun cinemaDark(): Boolean = LocalDarkChoice.current ?: isSystemInDarkTheme()
 
-/** Manrope. Letters it lacks, such as Arabic channel names, come from a Windows font. */
+/** Manrope, or Cairo in Arabic, as on Android. Letters the font lacks, such as Arabic names while the app is in English, come from a Windows font. */
 @Composable
-fun cinemaFont(): FontFamily = manrope
+fun cinemaFont(): FontFamily = if (LocalArabic.current) cairo else manrope
 
 @Composable
 fun amarBrandFont(): FontFamily = manrope
@@ -32,3 +35,4 @@ private fun weights(file: String): List<Font> = listOf(400, 500, 600, 700, 800).
 }
 
 private val manrope by lazy { FontFamily(weights("manrope.ttf")) }
+private val cairo by lazy { FontFamily(weights("cairo.ttf")) }
