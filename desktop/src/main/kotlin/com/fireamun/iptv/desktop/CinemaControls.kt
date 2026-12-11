@@ -21,14 +21,18 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -104,14 +108,15 @@ internal fun CinemaChip(label: String, selected: Boolean, onClick: () -> Unit, m
         border = FilterChipDefaults.filterChipBorder(true, selected, borderColor = p.outline.copy(alpha = .45f), selectedBorderColor = Color.Transparent))
 }
 
-/** A text box with the app's rounded look and accent border. */
+/** A text box with the app's rounded look and accent border. An [address] (or a login) reads from left to right in Arabic too. */
 @Composable
 internal fun CinemaField(value: String, onChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null, hint: String? = null, icon: CinemaSymbol? = null,
-    error: Boolean = false, hidden: VisualTransformation = VisualTransformation.None, trailing: (@Composable () -> Unit)? = null) {
+    error: Boolean = false, hidden: VisualTransformation = VisualTransformation.None, address: Boolean = false, trailing: (@Composable () -> Unit)? = null) {
     val p = cinemaPalette()
     OutlinedTextField(value, onChange, modifier.heightIn(min = 52.dp), singleLine = true, isError = error, shape = RoundedCornerShape(12.dp),
         label = label?.let { { Text(it) } }, placeholder = hint?.let { { Text(it) } }, leadingIcon = icon?.let { { CinemaIcon(it, tint = p.muted) } },
         trailingIcon = trailing, visualTransformation = hidden,
+        textStyle = LocalTextStyle.current.let { if (address && LocalLayoutDirection.current == LayoutDirection.Rtl) it.copy(textDirection = TextDirection.Ltr, textAlign = TextAlign.Right) else it },
         colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = p.background, unfocusedContainerColor = p.background, errorContainerColor = p.background,
             focusedBorderColor = p.focus, unfocusedBorderColor = p.outline.copy(alpha = .45f), focusedLabelColor = p.focus, unfocusedLabelColor = p.muted,
             unfocusedPlaceholderColor = p.muted, focusedPlaceholderColor = p.muted, cursorColor = p.focus))
@@ -151,7 +156,7 @@ internal fun CinemaDialog(title: String, onDismiss: () -> Unit, actions: @Compos
 @Composable
 internal fun CinemaQuestion(title: String, text: String, action: String, tag: String, onAction: () -> Unit, onDismiss: () -> Unit, danger: Boolean = false) =
     CinemaDialog(title, onDismiss, actions = {
-        CinemaButton("Cancel", onDismiss)
+        CinemaButton(Words.cancel(), onDismiss)
         CinemaButton(action, onAction, Modifier.testTag(tag), primary = !danger, danger = danger)
     }) { Text(text, color = cinemaPalette().muted) }
 

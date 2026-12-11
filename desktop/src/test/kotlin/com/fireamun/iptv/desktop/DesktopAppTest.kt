@@ -132,7 +132,7 @@ class DesktopAppTest {
         onNodeWithTag("address").performTextClearance()
         onNodeWithTag("address").performTextInput("  HTTP://example.invalid/list.m3u")
         waitForIdle()
-        onNodeWithTag("http_notice").assertTextEquals(HTTP_NOTICE_TYPING)
+        onNodeWithTag("http_notice").assertTextEquals(Words.httpTyping())
     }
 
     @Test fun licencesListTheBundledParts() = runDesktopComposeUiTest(width = 1100, height = 720) {
@@ -581,7 +581,7 @@ class DesktopAppTest {
             // http:// is accepted with the Android notice; correcting the address clears the message.
             onNodeWithTag("server_url").performTextReplacement(server.url("/").toString())
             onNodeWithTag("login_error").assertDoesNotExist()
-            onNodeWithTag("login_http_notice").assertTextEquals(HTTP_NOTICE_TYPING)
+            onNodeWithTag("login_http_notice").assertTextEquals(Words.httpTyping())
             onNodeWithTag("submit_login").performClick()
             onNodeWithTag("submit_login").assertDoesNotExist()
             waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }

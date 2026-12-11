@@ -42,16 +42,16 @@ internal fun PlayerPage(entry: PlaylistEntry, subtitle: String?, full: Boolean, 
         val sideWidth = if (maxWidth < 1100.dp) 260.dp else 330.dp
         Column(Modifier.fillMaxSize()) {
             if (!full) Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                CinemaButton("Back", onBack, Modifier.testTag("player_back"), icon = CinemaSymbol.BACK)
+                CinemaButton(Words.back(), onBack, Modifier.testTag("player_back"), icon = CinemaSymbol.BACK)
                 Column(Modifier.weight(1f)) {
                     AmarWordmark(p.muted, fontSize = 12.sp)
-                    Text(entry.channel.title.orEmpty(), Modifier.testTag("player_title"), color = p.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(titleOf(entry), Modifier.testTag("player_title"), color = p.text, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     subtitle?.let { Text(it, color = p.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
-                if (marks.canMark) CinemaIconButton(if (marks.favourite) CinemaSymbol.FAVOURITE_FILLED else CinemaSymbol.FAVOURITE, if (marks.favourite) "Remove from favourites" else "Add to favourites",
+                if (marks.canMark) CinemaIconButton(if (marks.favourite) CinemaSymbol.FAVOURITE_FILLED else CinemaSymbol.FAVOURITE, if (marks.favourite) Words.removeFavourite() else Words.addFavourite(),
                     { onFavourite(!marks.favourite) }, Modifier.testTag("player_favourite"), tint = if (marks.favourite) p.focus else p.text, quiet = false)
-                if (sideTitle != null) CinemaIconButton(CinemaSymbol.GUIDE, if (sideOpen) "Hide $sideTitle" else "Show $sideTitle", { sideOpen = !sideOpen }, Modifier.testTag("player_side"), selected = sideOpen, quiet = false)
-                CinemaIconButton(CinemaSymbol.SETTINGS, "Player settings", onOptions, Modifier.testTag("player_options"), quiet = false)
+                if (sideTitle != null) CinemaIconButton(CinemaSymbol.GUIDE, if (sideOpen) Words.hideList(sideTitle) else Words.showList(sideTitle), { sideOpen = !sideOpen }, Modifier.testTag("player_side"), selected = sideOpen, quiet = false)
+                CinemaIconButton(CinemaSymbol.SETTINGS, Words.playerSettings(), onOptions, Modifier.testTag("player_options"), quiet = false)
             }
             Row(Modifier.fillMaxWidth().weight(1f).padding(start = if (full) 0.dp else 24.dp, end = if (full) 0.dp else 24.dp, bottom = if (full) 0.dp else 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (full) 0.dp else 16.dp)) {
@@ -71,7 +71,10 @@ internal fun PlayerPage(entry: PlaylistEntry, subtitle: String?, full: Boolean, 
     }
 }
 
-/** The player's bar: the seek bar (or Live), Pause and Play, skips, tracks, the sleep timer, volume and full screen. */
+/**
+ * The player's bar: the seek bar (or Live), Pause and Play, skips, tracks, the sleep timer, volume and full screen. It runs
+ * from left to right in Arabic too, as time does on every player and as the Left and Right keys do.
+ */
 @Composable
 internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: PlaybackOutcome, setup: PlayerSetup, fullScreen: Boolean, modifier: Modifier, onMenu: (Boolean) -> Unit,
     onRetry: () -> Unit, onPause: (Boolean) -> Unit, onSeek: (Long) -> Unit, onAudio: (Track) -> Unit, onSubtitles: (Track) -> Unit, onMute: () -> Unit, onVolume: (Int, () -> Unit) -> Unit,
@@ -89,40 +92,40 @@ internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: P
             title?.let { Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (failed) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(describe(outcome), Modifier.weight(1f).testTag("player_state"), color = p.error)
-                CinemaButton("Try again", onRetry, Modifier.testTag("player_retry"), icon = CinemaSymbol.REFRESH, primary = true)
-            } else if (seekable) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                CinemaButton(Words.tryAgain(), onRetry, Modifier.testTag("player_retry"), icon = CinemaSymbol.REFRESH, primary = true)
+            } else if (seekable) LeftToRight { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 // While dragging, the bar follows the hand; the position is applied on release.
                 var dragging by remember { mutableStateOf<Float?>(null) }
                 val position = dragging ?: snapshot.timeMs.coerceIn(0, snapshot.lengthMs).toFloat()
                 Text(clock(position.toLong()), fontSize = 13.sp, maxLines = 1, softWrap = false)
-                CinemaSlider(position, { dragging = it }, Modifier.weight(1f).testTag("player_seek").semantics { contentDescription = "Position" }, 0f..snapshot.lengthMs.toFloat()) {
+                CinemaSlider(position, { dragging = it }, Modifier.weight(1f).testTag("player_seek").semantics { contentDescription = Words.seekPosition() }, 0f..snapshot.lengthMs.toFloat()) {
                     dragging?.let { onSeek(it.toLong()) }; dragging = null
                 }
                 Text(clock(snapshot.lengthMs), color = p.muted, fontSize = 13.sp, maxLines = 1, softWrap = false)
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 6.dp)) {
+            } }
+            LeftToRight { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (compact) 0.dp else 6.dp)) {
                 Box(Modifier.background(if (started) cinemaAccent() else p.raised, CircleShape)) {
-                    CinemaIconButton(if (playing) CinemaSymbol.PAUSE else CinemaSymbol.PLAY, if (playing) "Pause" else "Play", { onPause(playing) }, Modifier.testTag("player_pause"), enabled = started,
+                    CinemaIconButton(if (playing) CinemaSymbol.PAUSE else CinemaSymbol.PLAY, if (playing) Words.pause() else Words.play(), { onPause(playing) }, Modifier.testTag("player_pause"), enabled = started,
                         tint = if (started) Cinema.Night else p.muted, size = 46.dp, round = true)
                 }
                 if (seekable) {
-                    CinemaTextTool("−10 s", "Back 10 seconds", "player_rewind") { onSeek((snapshot.timeMs - SEEK_STEP_MS).coerceAtLeast(0)) }
-                    CinemaTextTool("+10 s", "Forward 10 seconds", "player_forward") { onSeek((snapshot.timeMs + SEEK_STEP_MS).coerceAtMost(snapshot.lengthMs)) }
-                } else if (started) Text("Live", Modifier.padding(start = 6.dp).background(p.focus.copy(alpha = .14f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp).testTag("player_live"),
+                    CinemaTextTool(Words.backTen(), Words.backTenLabel(), "player_rewind") { onSeek((snapshot.timeMs - SEEK_STEP_MS).coerceAtLeast(0)) }
+                    CinemaTextTool(Words.forwardTen(), Words.forwardTenLabel(), "player_forward") { onSeek((snapshot.timeMs + SEEK_STEP_MS).coerceAtMost(snapshot.lengthMs)) }
+                } else if (started) Text(Words.liveNow(), Modifier.padding(start = 6.dp).background(p.focus.copy(alpha = .14f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp).testTag("player_live"),
                     color = p.focus, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 if (!failed && !(compact && seekable)) Text(describe(outcome), Modifier.padding(start = 6.dp).weight(1f).testTag("player_state"), color = p.muted, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else Spacer(Modifier.weight(1f))
                 // A picked track's language is remembered for the next videos, as on Android.
-                TrackMenu(CinemaSymbol.AUDIO, "Audio", "player_audio", snapshot.audioTracks, snapshot.audioTrack, minimum = 3, compact, onMenu, onAudio)
-                TrackMenu(CinemaSymbol.SUBTITLES, "Subtitles", "player_subtitles", snapshot.subtitleTracks, snapshot.subtitleTrack, minimum = 2, compact, onMenu, onSubtitles)
+                TrackMenu(CinemaSymbol.AUDIO, Words.audio(), "player_audio", snapshot.audioTracks, snapshot.audioTrack, minimum = 3, compact, onMenu, onAudio)
+                TrackMenu(CinemaSymbol.SUBTITLES, Words.subtitles(), "player_subtitles", snapshot.subtitleTracks, snapshot.subtitleTrack, minimum = 2, compact, onMenu, onSubtitles)
                 SleepMenu(setup.sleep, compact, onMenu)
-                CinemaIconButton(if (snapshot.muted) CinemaSymbol.MUTED else CinemaSymbol.VOLUME, if (snapshot.muted) "Unmute" else "Mute", onMute, Modifier.testTag("player_mute"))
+                CinemaIconButton(if (snapshot.muted) CinemaSymbol.MUTED else CinemaSymbol.VOLUME, if (snapshot.muted) Words.unmute() else Words.mute(), onMute, Modifier.testTag("player_mute"))
                 var volume by remember { mutableStateOf<Float?>(null) }
-                CinemaSlider(volume ?: snapshot.volume.coerceIn(0, 100).toFloat(), { volume = it }, Modifier.width(if (compact) 76.dp else 110.dp).testTag("player_volume").semantics { contentDescription = "Volume" }, 0f..100f) {
+                CinemaSlider(volume ?: snapshot.volume.coerceIn(0, 100).toFloat(), { volume = it }, Modifier.width(if (compact) 76.dp else 110.dp).testTag("player_volume").semantics { contentDescription = Words.volume() }, 0f..100f) {
                     volume?.let { level -> onVolume(level.toInt()) { volume = null } }
                 }
-                CinemaIconButton(if (fullScreen) CinemaSymbol.LEAVE_FULL_SCREEN else CinemaSymbol.FULL_SCREEN, if (fullScreen) "Leave full screen" else "Full screen", onFullScreen, Modifier.testTag("player_fullscreen"))
-            }
+                CinemaIconButton(if (fullScreen) CinemaSymbol.LEAVE_FULL_SCREEN else CinemaSymbol.FULL_SCREEN, if (fullScreen) Words.leaveFullScreen() else Words.fullScreen(), onFullScreen, Modifier.testTag("player_fullscreen"))
+            } }
         }
         }
     }
@@ -150,7 +153,7 @@ private fun ToolMenu(symbol: CinemaSymbol, label: String, tag: String, compact: 
                 if (!compact) Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
         }
-        CinemaMenu(open, { open = false }) { items { open = false } }
+        AppDirection { CinemaMenu(open, { open = false }) { items { open = false } } }
     }
 }
 
@@ -173,11 +176,11 @@ private fun SleepMenu(sleep: SleepTimer, compact: Boolean, onMenu: (Boolean) -> 
     var tick by remember { mutableStateOf(0) }
     LaunchedEffect(sleep.endsAt) { while (sleep.endsAt != null) { delay(5_000); tick++ } }
     val left = remember(sleep.endsAt, tick) { sleep.minutesLeft() }
-    ToolMenu(CinemaSymbol.MOON, if (left == null) "Sleep" else "$left min", "player_sleep", compact && left == null, onMenu) { close ->
+    ToolMenu(CinemaSymbol.MOON, if (left == null) Words.sleep() else Words.minutesLeft(left), "player_sleep", compact && left == null, onMenu) { close ->
         SleepTimer.CHOICES.forEach { minutes ->
-            CinemaMenuItem(if (minutes < 60 || minutes % 60 != 0) "$minutes minutes" else "${minutes / 60} hour${if (minutes > 60) "s" else ""}", "player_sleep_$minutes") { close(); sleep.start(minutes) }
+            CinemaMenuItem(when (minutes) { 60 -> Words.oneHour(); 120 -> Words.twoHours(); else -> Words.minutes(minutes) }, "player_sleep_$minutes") { close(); sleep.start(minutes) }
         }
-        if (left != null) CinemaMenuItem("Turn off", "player_sleep_off") { close(); sleep.cancel() }
+        if (left != null) CinemaMenuItem(Words.turnOff(), "player_sleep_off") { close(); sleep.cancel() }
     }
 }
 

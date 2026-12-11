@@ -41,6 +41,7 @@ import com.fireamun.iptv.core.data.WatchProgress
 import com.fireamun.iptv.core.designsystem.AmarStartupArt
 import com.fireamun.iptv.core.designsystem.CinemaSymbol
 import com.fireamun.iptv.core.designsystem.LiveLayout
+import com.fireamun.iptv.core.designsystem.LocalArabic
 import com.fireamun.iptv.core.designsystem.LocalAccent
 import com.fireamun.iptv.core.designsystem.LocalDarkChoice
 import com.fireamun.iptv.core.designsystem.StartPage
@@ -90,18 +91,18 @@ private fun app() = application {
         LaunchedEffect(window, dark) { styleTitleBar(window, dark) }
         LaunchedEffect(window) { window.minimumSize = java.awt.Dimension(860, 600) }
         DesktopApp(settings = settings, openFile = {
-            FileDialog(null as Frame?, "Choose a playlist", FileDialog.LOAD).apply { isVisible = true }
+            FileDialog(null as Frame?, Words.choosePlaylist(), FileDialog.LOAD).apply { isVisible = true }
                 .let { dialog -> dialog.file?.let { File(dialog.directory, it).path } }
         }, fullScreen = fullScreen, onFullScreen = ::setFullScreen, shortcuts = shortcuts, intro = true)
     }
 }
 
-/** The Android app's theme with the choices made in Settings: light or dark, highlight colour and text size. */
+/** The Android app's theme with the choices made in Settings: language (and its direction), light or dark, highlight colour and text size. */
 @Composable
 internal fun DesktopTheme(choices: PlayerChoices, content: @Composable () -> Unit) {
     val density = LocalDensity.current
-    CompositionLocalProvider(LocalDarkChoice provides choices.dark, LocalAccent provides choices.display.accent,
-        LocalDensity provides Density(density.density, density.fontScale * choices.display.textSize.scale)) { CinemaTheme(content) }
+    CompositionLocalProvider(LocalArabic provides AppLanguage.arabic, LocalDarkChoice provides choices.dark, LocalAccent provides choices.display.accent,
+        LocalDensity provides Density(density.density, density.fontScale * choices.display.textSize.scale)) { AppDirection { CinemaTheme(content) } }
 }
 
 /** The whole window. With [intro] the app's welcome shows while the saved library opens, as on Android. */
@@ -118,14 +119,21 @@ fun DesktopApp(
     intro: Boolean = false,
     player: @Composable (PlaylistEntry, Modifier, Boolean, (Boolean) -> Unit) -> Unit =
         { entry, modifier, full, setFull -> PlayerPane(entry, modifier, full, setFull) },
-) = DesktopTheme(settings.choices) {
+) {
+    AppLanguage.Follow(settings)
+    DesktopTheme(settings.choices) { Library(library, saved, settings, sleep, shortcuts, openFile, fullScreen, onFullScreen, intro, player) }
+}
+
+@Composable
+private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: DesktopSettings, sleep: SleepTimer, shortcuts: PlayerShortcuts, openFile: () -> String?, fullScreen: Boolean,
+    onFullScreen: (Boolean) -> Unit, intro: Boolean, player: @Composable (PlaylistEntry, Modifier, Boolean, (Boolean) -> Unit) -> Unit) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf("") }
     var entries by remember { mutableStateOf<List<PlaylistEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     // Until the saved library has been looked at (and the welcome has been seen once).
     var starting by remember { mutableStateOf(intro) }
-    var error by remember { mutableStateOf<String?>(null) }
+    var error by remember { mutableStateOf<Phrase?>(null) }
     var page by remember { mutableStateOf(LibraryPage.LIVE) }
     // The page Search was opened from, to go back to.
     var beforeSearch by remember { mutableStateOf(LibraryPage.LIVE) }
@@ -210,7 +218,7 @@ fun DesktopApp(
         series = null; episodes = emptyList(); season = null; episodeCache.clear(); asking = null
         playingSeries = null; finished = null
         onFullScreen(false)
-        if (kept == null) error = "The favourites and recently watched channels of this playlist could not be read. New ones are saved from now on."
+        if (kept == null) error = Words.marksUnread
     }
     fun show(loaded: LoadedPlaylist) = show(loaded.entries, loaded.playlist.unencrypted, loaded.playlist.id, loaded.marks)
 
@@ -223,7 +231,7 @@ fun DesktopApp(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
-                error = "Favourites and recently watched could not be saved on this computer."
+                error = Words.marksUnsaved
             }
         }
     }
@@ -275,12 +283,12 @@ fun DesktopApp(
             } catch (failure: ImportFailure) {
                 error = DesktopLibrary.message(failure.code)
             } catch (_: LoginInUse) {
-                error = "Another saved playlist already uses this server and user name."
+                error = Words.loginInUse
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 // Anything unexpected stays in the window instead of closing the app.
-                error = "The playlist could not be opened."
+                error = Words.openFailed
             } finally {
                 loading = false
             }
@@ -303,7 +311,7 @@ fun DesktopApp(
         } catch (failure: ImportFailure) {
             show(list, origin.unencrypted, origin = origin)
             libraryBroken = failure.code == ImportError.STORAGE
-            error = "The playlist opened, but it could not be saved on this computer."
+            error = Words.openedUnsaved
         }
     }
 
@@ -351,9 +359,9 @@ fun DesktopApp(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: ImportFailure) {
-                error = if (failure.code == ImportError.NO_CONTENT) "This series has no episodes to play." else DesktopLibrary.message(failure.code)
+                error = if (failure.code == ImportError.NO_CONTENT) Words.noEpisodes else DesktopLibrary.message(failure.code)
             } catch (_: Exception) {
-                error = "The episodes could not be loaded."
+                error = Words.episodesFailed
             } finally {
                 loading = false
             }
@@ -373,7 +381,7 @@ fun DesktopApp(
     /** A film or series shows its details first, as on Android; anything else plays. */
     fun choose(entry: PlaylistEntry) {
         if (isSeries(entry) || entry.channel.kind == ContentKind.MOVIE) detail = entry
-        else playFrom(entry, group ?: if (page == LibraryPage.FAVOURITES && recent) "Recently watched" else page.label, shown)
+        else playFrom(entry, group?.let(::named) ?: if (page == LibraryPage.FAVOURITES && recent) Words.recentlyWatched() else page.label(), shown)
     }
     fun closePlayer() { selected = null; queue = null; onFullScreen(false) }
     fun marksOf(entry: PlaylistEntry): EntryMarks = keys[entry].let { key -> EntryMarks(key != null && key in marks.favourites, key != null, progressLabel(entry, key, marks)) }
@@ -411,10 +419,10 @@ fun DesktopApp(
         if (page.section == null || group != null || marks.recent.isEmpty() && marks.progress.isEmpty()) emptyList() else {
             val stopped = inPage.mapNotNull { entry -> keys[entry]?.takeIf { it in marks.progress && tracksProgress(entry) }?.let { key -> marks.resumeAt(key)?.let { Triple(entry, it, marks.progress.getValue(key)) } } }
                 .sortedByDescending { it.third.watchedAtMs }.map { (entry, at, progress) ->
-                    Watching(entry, entry.channel.title.orEmpty(), entry.channel.group, clock(at), progress.durationMs?.takeIf { it > 0 }?.let { (at.toFloat() / it).coerceIn(0f, 1f) }) { start(entry, at) }
+                    Watching(entry, titleOf(entry), groupOf(entry), clock(at), progress.durationMs?.takeIf { it > 0 }?.let { (at.toFloat() / it).coerceIn(0f, 1f) }) { start(entry, at) }
                 }
             val series = if (page != LibraryPage.SERIES) emptyList()
-                else recentIn(inPage, keys, marks).filter(::isSeries).map { entry -> Watching(entry, entry.channel.title.orEmpty(), entry.channel.group, null, null) { openSeries(entry) } }
+                else recentIn(inPage, keys, marks).filter(::isSeries).map { entry -> Watching(entry, titleOf(entry), groupOf(entry), null, null) { openSeries(entry) } }
             (stopped + series).take(20)
         }
     }
@@ -432,10 +440,10 @@ fun DesktopApp(
             LazyListState((if (onSeries == null) shownQueue?.second?.indexOf(playingNow) ?: 0 else playingEpisodes.filter { it.channel.season == playingNow.channel.season }.indexOf(playingNow)).coerceAtLeast(0))
         }
         PlayerPage(playingNow,
-            playingSeries?.let { listOfNotNull(it.channel.title, playingNow.channel.season?.let { number -> "Season $number" }).joinToString(" · ") } ?: playingNow.channel.group,
-            fullScreen, marksOf(playingSeries ?: playingNow), if (onSeries != null) "Episodes" else shownQueue?.first, onBack = ::closePlayer, onFavourite = { favourite(playingSeries ?: playingNow, it) }, onOptions = { playerOptions = true },
+            playingSeries?.let { listOfNotNull(titleOf(it), playingNow.channel.season?.let { number -> Words.season(number) }).joinToString(" · ") } ?: groupOf(playingNow),
+            fullScreen, marksOf(playingSeries ?: playingNow), if (onSeries != null) Words.episodes() else shownQueue?.first, onBack = ::closePlayer, onFavourite = { favourite(playingSeries ?: playingNow, it) }, onOptions = { playerOptions = true },
             notice = {
-                if (!fullScreen) error?.let { Text(it, Modifier.testTag("error"), color = cinemaPalette().error) }
+                if (!fullScreen) error?.let { Text(it(), Modifier.testTag("error"), color = cinemaPalette().error) }
                 // At the end of an episode the next one in its series starts after a countdown, unless turned off
                 // or cancelled. The card sits under the player: nothing can be drawn over VLC's video window.
                 val upNext = playingNow.takeIf { it === finished && settings.choices.autoplayNext && !upNextCancelled }?.let { nextEpisode(playingEpisodes, it) }
@@ -461,17 +469,17 @@ fun DesktopApp(
             if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (error != null || libraryBroken) Row(Modifier.fillMaxWidth().padding(horizontal = PagePadding, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                error?.let { Text(it, Modifier.weight(1f, fill = false).testTag("error"), color = cinemaPalette().error) }
-                if (libraryBroken) CinemaButton("Clear saved playlists", { clearing = true }, Modifier.testTag("library_reset"), enabled = !loading, danger = true)
+                error?.let { Text(it(), Modifier.weight(1f, fill = false).testTag("error"), color = cinemaPalette().error) }
+                if (libraryBroken) CinemaButton(Words.clearSaved(), { clearing = true }, Modifier.testTag("library_reset"), enabled = !loading, danger = true)
             }
             val body = Modifier.fillMaxWidth().weight(1f)
             val openedSeries = series
             when {
                 page == LibraryPage.SETTINGS -> SettingsPage(settings, directory, unencrypted, enabled = !loading, PlaylistActions(open = { switchTo(it.id) }, refresh = { refresh(it.id) }, rename = { renaming = it },
                     editLogin = { editLogin(it) }, subscription = { subscription = it }, remove = { removing = it }), addSource, onLicences = { licences = true }, body)
-                entries.isEmpty() && directory.playlists.isEmpty() -> WelcomePage(body, addSource)
+                entries.isEmpty() && directory.playlists.isEmpty() -> WelcomePage(settings, body, addSource)
                 openedSeries != null -> {
-                    PageTitle(openedSeries.channel.title.orEmpty(), openedSeries.channel.group, Modifier.padding(bottom = 12.dp), onBack = { series = null }) {
+                    PageTitle(titleOf(openedSeries), groupOf(openedSeries), Modifier.padding(bottom = 12.dp), onBack = { series = null }) {
                         val mark = marksOf(openedSeries)
                         if (mark.canMark) Heart(mark.favourite, onArtwork = false, { favourite(openedSeries, it) })
                     }
@@ -480,25 +488,25 @@ fun DesktopApp(
                 }
                 else -> {
                     val watched = page == LibraryPage.FAVOURITES && recent
-                    PageTitle(if (watched) "Recently watched" else page.label, if (watched) "Newest first." else page.caption, Modifier.padding(bottom = 10.dp)) {
-                        if (watched && marks.recent.isNotEmpty()) CinemaButton("Clear recently watched", { mark(PlaylistMarks::forgetRecent) }, Modifier.testTag("forget_recent"))
+                    PageTitle(if (watched) Words.recentlyWatched() else page.label(), if (watched) Words.newestFirst() else page.caption(), Modifier.padding(bottom = 10.dp)) {
+                        if (watched && marks.recent.isNotEmpty()) CinemaButton(Words.clearRecent(), { mark(PlaylistMarks::forgetRecent) }, Modifier.testTag("forget_recent"))
                     }
                     if (page == LibraryPage.SEARCH) {
                         val ready = remember { FocusRequester() }
                         CinemaField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = PagePadding).padding(bottom = 10.dp).focusRequester(ready).typing(shortcuts, "search").testTag("search"),
-                            hint = "Search your library", icon = CinemaSymbol.SEARCH)
+                            hint = Words.searchLibrary(), icon = CinemaSymbol.SEARCH)
                         LaunchedEffect(Unit) { ready.requestFocus() }
                     }
                     if (page == LibraryPage.FAVOURITES) Row(Modifier.padding(horizontal = PagePadding).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CinemaChip("Favourites", !recent, { recent = false }, Modifier.testTag("view_favourites"))
-                        CinemaChip("Recently watched", recent, { recent = true }, Modifier.testTag("view_recent"))
+                        CinemaChip(Words.favourites(), !recent, { recent = false }, Modifier.testTag("view_favourites"))
+                        CinemaChip(Words.recentlyWatched(), recent, { recent = true }, Modifier.testTag("view_recent"))
                     }
                     if (page.section != null && groups.isNotEmpty()) { CategoryChips(groups, group) { group = it }; Spacer(Modifier.height(10.dp)) }
                     val display = settings.choices.display
                     when {
-                        shown.isEmpty() && watched -> EmptyPage(CinemaSymbol.GUIDE, "Nothing watched yet", "What you watch from this playlist shows here, newest first.", body)
-                        shown.isEmpty() && page == LibraryPage.FAVOURITES -> EmptyPage(CinemaSymbol.FAVOURITE, "Save something you love", "Use the heart on a channel, movie or series to find it here.", body)
-                        shown.isEmpty() -> EmptyPage(page.symbol, "Nothing here yet", if (page == LibraryPage.SEARCH) "Try another search." else "Try another category or search. Add or refresh a playlist in Settings.", body)
+                        shown.isEmpty() && watched -> EmptyPage(CinemaSymbol.GUIDE, Words.nothingWatched(), Words.nothingWatchedBody(), body)
+                        shown.isEmpty() && page == LibraryPage.FAVOURITES -> EmptyPage(CinemaSymbol.FAVOURITE, Words.noFavourites(), Words.noFavouritesBody(), body)
+                        shown.isEmpty() -> EmptyPage(page.symbol, Words.nothingHere(), if (page == LibraryPage.SEARCH) Words.tryAnotherSearch() else Words.nothingHereBody(), body)
                         page == LibraryPage.SEARCH || page == LibraryPage.LIVE && display.liveLayout == LiveLayout.LIST ->
                             CatalogueList(shown, lists.getOrPut(listOf(page, group, query.takeIf { page == LibraryPage.SEARCH })) { LazyListState() }, display.liveLogos, showKind = page == LibraryPage.SEARCH,
                                 ::marksOf, ::choose, ::favourite, body)
@@ -515,11 +523,11 @@ fun DesktopApp(
             onDismiss = { detail = null })
     }
     asking?.let { resume ->
-        CinemaDialog(resume.entry.channel.title.orEmpty(), { asking = null }, actions = {
-            CinemaButton("Cancel", { asking = null }, Modifier.testTag("resume_cancel"))
-            CinemaButton("Start over", { start(resume.entry, 0, resume.root) }, Modifier.testTag("resume_start_over"))
-            CinemaButton("Continue at ${clock(resume.atMs)}", { start(resume.entry, resume.atMs, resume.root) }, Modifier.testTag("resume_continue"), icon = CinemaSymbol.PLAY, primary = true)
-        }) { Text("You stopped watching at ${clock(resume.atMs)}.", color = cinemaPalette().muted) }
+        CinemaDialog(titleOf(resume.entry), { asking = null }, actions = {
+            CinemaButton(Words.cancel(), { asking = null }, Modifier.testTag("resume_cancel"))
+            CinemaButton(Words.startOver(), { start(resume.entry, 0, resume.root) }, Modifier.testTag("resume_start_over"))
+            CinemaButton(Words.continueAt(clock(resume.atMs)), { start(resume.entry, resume.atMs, resume.root) }, Modifier.testTag("resume_continue"), icon = CinemaSymbol.PLAY, primary = true)
+        }) { Text(Words.youStoppedAt(clock(resume.atMs)), color = cinemaPalette().muted) }
     }
     // While a dialog is open its keys are its own, never the player's.
     val dialogOpen = asking != null || detail != null || licences || playerOptions || loggingIn || editingLogin != null || subscription != null ||
@@ -548,16 +556,12 @@ fun DesktopApp(
             busy { saved.rename(playlist.id, name); directory = saved.directory() }
         }
     }
-    if (clearing) CinemaQuestion("Clear saved playlists?",
-        "Every playlist saved on this computer is deleted, so the app can save again. Your playlists at your provider or in their files are not changed; open them again afterwards.",
-        "Clear", "library_reset_confirm", danger = true, onDismiss = { clearing = false }, onAction = {
+    if (clearing) CinemaQuestion(Words.clearSavedTitle(), Words.clearSavedBody(), Words.clear(), "library_reset_confirm", danger = true, onDismiss = { clearing = false }, onAction = {
             clearing = false
             busy { saved.clear(); directory = PlaylistDirectory(); libraryBroken = false; openId = null }
         })
     removing?.let { playlist ->
-        CinemaQuestion("Remove ${playlist.name}?",
-            "Its saved channels, login, favourites and playback positions are deleted from this computer. The playlist itself, at your provider or in its file, is not changed.",
-            "Remove", "remove_confirm", danger = true, onDismiss = { removing = null }, onAction = {
+        CinemaQuestion(Words.removeNamed(playlist.name), Words.removeBody(), Words.remove(), "remove_confirm", danger = true, onDismiss = { removing = null }, onAction = {
                 removing = null
                 busy {
                     val wasOpen = playlist.id == directory.activeId
@@ -576,22 +580,18 @@ private const val INTRO_MS = 900L
 @Composable
 private fun Welcoming() {
     val phase by rememberInfiniteTransition().animateFloat(0f, 1f, infiniteRepeatable(tween(INTRO_MS.toInt(), easing = LinearEasing), RepeatMode.Restart))
-    AmarStartupArt(phase, "Welcome to")
+    AmarStartupArt(phase, Words.welcomeTo())
 }
 
 @Composable
 private fun RenameDialog(playlist: SavedPlaylist, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(playlist.name) }
     val valid = normalizeSourceName(name) != null
-    CinemaDialog("Rename playlist", onDismiss, actions = {
-        CinemaButton("Cancel", onDismiss)
-        CinemaButton("Save", { onSave(name) }, Modifier.testTag("rename_save"), enabled = valid, primary = true)
-    }) { CinemaField(name, { name = it }, Modifier.fillMaxWidth().testTag("rename_field"), label = "Playlist name", error = !valid) }
+    CinemaDialog(Words.renamePlaylist(), onDismiss, actions = {
+        CinemaButton(Words.cancel(), onDismiss)
+        CinemaButton(Words.save(), { onSave(name) }, Modifier.testTag("rename_save"), enabled = valid, primary = true)
+    }) { CinemaField(name, { name = it }, Modifier.fillMaxWidth().testTag("rename_field"), label = Words.playlistName(), error = !valid) }
 }
-
-// The Android app's wording (core:designsystem security.xml).
-internal const val HTTP_NOTICE_TYPING = "This address starts with http://, so it is not encrypted. People on your network, or along the way to your provider, could see your provider login and what you watch. Use https:// if your provider offers it."
-internal const val HTTP_NOTICE_SOURCE = "Not encrypted (http://): your provider login and what you watch can be seen on the network."
 
 /** Tells [shortcuts] while this text field has focus (and that it no longer has when it leaves the screen). */
 @Composable
@@ -612,12 +612,12 @@ internal fun isSeries(entry: PlaylistEntry) = entry.channel.kind == ContentKind.
 /** "Stopped at 12:34" or "Watched" for a film or episode with kept progress. */
 internal fun progressLabel(entry: PlaylistEntry, key: String?, marks: PlaylistMarks): String? {
     val progress = key?.let { marks.progress[it] }?.takeIf { tracksProgress(entry) } ?: return null
-    return if (progress.completed) "Watched" else if (progress.positionMs >= 1_000) "Stopped at ${clock(progress.positionMs)}" else null
+    return if (progress.completed) Words.watched() else if (progress.positionMs >= 1_000) Words.stoppedAt(clock(progress.positionMs)) else null
 }
 
-/** "S1 E2 · Title", as the Android episode list names them. */
+/** "S1 E2 · Title"; in Arabic, which has no such short form, "Season 1 · Episode 2 · Title" in full. */
 internal fun episodeName(episode: PlaylistEntry): String {
     val channel = episode.channel
-    val number = listOfNotNull(channel.season?.let { "S$it" }, channel.episode?.let { "E$it" }).joinToString(" ")
-    return listOf(number, channel.title.orEmpty()).filter(String::isNotBlank).joinToString(" · ")
+    val number = listOfNotNull(channel.season?.let { Words.seasonShort(it) }, channel.episode?.let { Words.episodeShort(it) }).joinToString(if (AppLanguage.arabic) " · " else " ")
+    return listOf(number, titleOf(episode)).filter(String::isNotBlank).joinToString(" · ")
 }

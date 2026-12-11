@@ -39,25 +39,25 @@ private const val DAY_MS = 86_400_000L
 fun SubscriptionDialog(playlist: SavedPlaylist, check: AccountCheck?, onCheck: () -> Unit, onClose: () -> Unit, now: () -> Long = System::currentTimeMillis) {
     val ui = check ?: AccountCheck()
     val p = cinemaPalette()
-    CinemaDialog("Subscription", onClose, actions = {
-        CinemaButton("Done", onClose, Modifier.testTag("account_close"))
-        CinemaButton(when { ui.checking -> "Checking…"; ui.checkedAtMs == null -> "Check subscription"; else -> "Check again" }, onCheck, Modifier.testTag("account_check"),
+    CinemaDialog(Words.subscription(), onClose, actions = {
+        CinemaButton(Words.done(), onClose, Modifier.testTag("account_close"))
+        CinemaButton(when { ui.checking -> Words.checkingShort(); ui.checkedAtMs == null -> Words.checkSubscription(); else -> Words.checkAgain() }, onCheck, Modifier.testTag("account_check"),
             icon = CinemaSymbol.REFRESH, enabled = !ui.checking, primary = true)
     }) {
         Column(Modifier.fillMaxWidth().testTag("account_status"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(playlist.name, color = p.focus, fontWeight = FontWeight.Bold)
+            Text(named(playlist.name), color = p.focus, fontWeight = FontWeight.Bold)
             val account = ui.account
             when {
-                ui.checking && account == null -> Text("Checking with your provider…", Modifier.testTag("account_line"), color = p.muted)
-                ui.refused -> Text("Your provider refused this login.", Modifier.testTag("account_line"), color = p.error)
-                ui.failed -> Text("Couldn't reach your provider to check the subscription.", Modifier.testTag("account_line"), color = p.error)
+                ui.checking && account == null -> Text(Words.checking(), Modifier.testTag("account_line"), color = p.muted)
+                ui.refused -> Text(Words.providerRefused(), Modifier.testTag("account_line"), color = p.error)
+                ui.failed -> Text(Words.providerFailed(), Modifier.testTag("account_line"), color = p.error)
                 account != null -> {
                     val lines = accountLines(account, now())
                     Text(lines.state, Modifier.testTag("account_line"), color = if (lines.warn) p.error else p.text, fontWeight = FontWeight.Medium)
                     Text(lines.expiry, Modifier.testTag("account_expiry"), color = if (lines.warn) p.error else p.muted)
                     lines.connections?.let { Text(it, Modifier.testTag("account_connections"), color = p.muted) }
                 }
-                else -> Text("Press Check to ask your provider. The app only asks when you do.", Modifier.testTag("account_line"), color = p.muted)
+                else -> Text(Words.notChecked(), Modifier.testTag("account_line"), color = p.muted)
             }
         }
     }
@@ -66,26 +66,26 @@ fun SubscriptionDialog(playlist: SavedPlaylist, check: AccountCheck?, onCheck: (
 /** What the dialog says about [account] at [nowMs]; [warn] marks an account that is not active or ends within a week. */
 internal class AccountLines(val state: String, val expiry: String, val connections: String?, val warn: Boolean)
 
-internal fun accountLines(account: ProviderAccount, nowMs: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = Locale.getDefault()): AccountLines {
+internal fun accountLines(account: ProviderAccount, nowMs: Long, zone: ZoneId = ZoneId.systemDefault(), locale: Locale = AppLanguage.dates): AccountLines {
     val expires = account.expiresAtMs
     val daysLeft = expires?.let { ((it - nowMs) / DAY_MS).toInt() }
     val warn = account.state != AccountState.ACTIVE || (daysLeft != null && daysLeft < 7)
     val state = when (account.state) {
-        AccountState.ACTIVE -> if (account.trial) "Active (trial)" else "Active"
-        AccountState.EXPIRED -> "Expired"
-        AccountState.DISABLED -> "Disabled by your provider"
+        AccountState.ACTIVE -> if (account.trial) Words.accountTrial() else Words.accountActive()
+        AccountState.EXPIRED -> Words.expired()
+        AccountState.DISABLED -> Words.disabledByProvider()
     }
     val date = expires?.let { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale).format(Instant.ofEpochMilli(it).atZone(zone)) }
     val expiry = when {
-        date == null -> "No expiry date"
-        account.state == AccountState.EXPIRED || daysLeft == null || expires <= nowMs -> "Ended $date"
-        else -> "Expires $date · $daysLeft ${if (daysLeft == 1) "day" else "days"} left"
+        date == null -> Words.noExpiry()
+        account.state == AccountState.EXPIRED || daysLeft == null || expires <= nowMs -> Words.endedOn(date)
+        else -> Words.expiresOn(date, Words.daysLeft(daysLeft))
     }
     val active = account.activeConnections
     val max = account.maxConnections
     val connections = when {
-        max != null -> "Connections in use: ${active ?: 0} of $max"
-        active != null -> "Connections in use: $active"
+        max != null -> Words.connectionsOf(active ?: 0, max)
+        active != null -> Words.connections(active)
         else -> null
     }
     return AccountLines(state, expiry, connections, warn)

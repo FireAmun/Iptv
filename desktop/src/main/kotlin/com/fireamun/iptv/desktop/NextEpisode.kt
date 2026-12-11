@@ -59,11 +59,11 @@ fun UpNextCard(next: PlaylistEntry, seconds: Int, onPlay: () -> Unit, onCancel: 
     Surface(modifier.testTag("up_next"), shape = RoundedCornerShape(16.dp), color = p.panel, contentColor = p.text, border = BorderStroke(1.dp, p.outline)) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Next episode in $seconds s", Modifier.testTag("up_next_countdown"), color = p.muted, style = MaterialTheme.typography.labelLarge)
+                Text(Words.nextEpisodeIn(seconds), Modifier.testTag("up_next_countdown"), color = p.muted, style = MaterialTheme.typography.labelLarge)
                 Text(episodeName(next), Modifier.testTag("up_next_title"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            CinemaButton("Cancel", onCancel, Modifier.testTag("up_next_cancel"))
-            CinemaButton("Play now", onPlay, Modifier.testTag("up_next_play"), icon = CinemaSymbol.PLAY, primary = true)
+            CinemaButton(Words.cancel(), onCancel, Modifier.testTag("up_next_cancel"))
+            CinemaButton(Words.playNow(), onPlay, Modifier.testTag("up_next_play"), icon = CinemaSymbol.PLAY, primary = true)
         }
     }
 }

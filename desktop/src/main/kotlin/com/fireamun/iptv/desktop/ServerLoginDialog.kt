@@ -43,24 +43,24 @@ fun ServerLoginDialog(onConnect: (name: String, origin: PlaylistOrigin.Server) -
     }
     fun dismiss() { clear(); onDismiss() }
     val p = cinemaPalette()
-    CinemaDialog(if (editing == null) "Server login" else "Edit login", ::dismiss, actions = {
-        CinemaButton("Cancel", ::dismiss, Modifier.testTag("login_cancel"))
-        CinemaButton("Connect", ::connect, Modifier.testTag("submit_login"), enabled = valid, primary = true)
+    CinemaDialog(if (editing == null) Words.serverLogin() else Words.editLogin(), ::dismiss, actions = {
+        CinemaButton(Words.cancel(), ::dismiss, Modifier.testTag("login_cancel"))
+        CinemaButton(Words.connect(), ::connect, Modifier.testTag("submit_login"), enabled = valid, primary = true)
     }) {
-        Text(if (editing == null) "Use your Xtream-compatible provider details. Your playlist is saved on this computer."
-            else "Change what your provider gave you. The playlist keeps its favourites and recently watched.",
+        Text(if (editing == null) Words.loginIntro()
+            else Words.editLoginIntro(),
             color = p.muted, style = MaterialTheme.typography.bodyMedium)
-        LoginField(name, { if (it.length <= 128) name = it }, "Playlist name", "playlist_name")
-        LoginField(server, { if (it.length <= 2048) { server = it; refused = false } }, "Server address", "server_url")
-        if (isUnencrypted(server)) Text(HTTP_NOTICE_TYPING, Modifier.testTag("login_http_notice"), color = p.muted, style = MaterialTheme.typography.bodySmall)
-        LoginField(username, { if (it.length <= 512) { username = it; refused = false } }, "User name", "server_username")
-        LoginField(password, { if (it.length <= 512) { password = it; refused = false } }, "Password", "server_password", secret = true)
-        if (refused) Text("Check the server address (it starts with http:// or https://), user name and password.",
+        LoginField(name, { if (it.length <= 128) name = it }, Words.playlistName(), "playlist_name", address = false)
+        LoginField(server, { if (it.length <= 2048) { server = it; refused = false } }, Words.serverAddress(), "server_url")
+        if (isUnencrypted(server)) Text(Words.httpTyping(), Modifier.testTag("login_http_notice"), color = p.muted, style = MaterialTheme.typography.bodySmall)
+        LoginField(username, { if (it.length <= 512) { username = it; refused = false } }, Words.userName(), "server_username")
+        LoginField(password, { if (it.length <= 512) { password = it; refused = false } }, Words.password(), "server_password", secret = true)
+        if (refused) Text(Words.loginRefused(),
             Modifier.testTag("login_error"), color = p.error, style = MaterialTheme.typography.bodySmall)
     }
 }
 
 @Composable
-private fun LoginField(value: String, onChange: (String) -> Unit, label: String, tag: String, secret: Boolean = false) {
-    CinemaField(value, onChange, Modifier.fillMaxWidth().testTag(tag), label = label, hidden = if (secret) PasswordVisualTransformation() else VisualTransformation.None)
+private fun LoginField(value: String, onChange: (String) -> Unit, label: String, tag: String, secret: Boolean = false, address: Boolean = true) {
+    CinemaField(value, onChange, Modifier.fillMaxWidth().testTag(tag), label = label, hidden = if (secret) PasswordVisualTransformation() else VisualTransformation.None, address = address)
 }

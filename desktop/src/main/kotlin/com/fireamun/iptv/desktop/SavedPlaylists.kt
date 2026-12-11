@@ -317,7 +317,7 @@ class SavedPlaylists(
             is PlaylistOrigin.Web -> runCatching { java.net.URI(origin.address.reveal()).host }.getOrNull()
             is PlaylistOrigin.Server -> runCatching { java.net.URI(origin.server).host }.getOrNull()
             is PlaylistOrigin.LocalFile -> File(origin.path).nameWithoutExtension
-        }?.let(::normalizeSourceName) ?: "Playlist"
+        }?.let(::normalizeSourceName) ?: Words.playlist()
 
         internal fun encodeEntries(entries: List<PlaylistEntry>): ByteArray = ByteArrayOutputStream().also { out ->
             DataOutputStream(out).use { output ->

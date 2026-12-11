@@ -45,10 +45,11 @@ class DesktopLookTest {
     @get:Rule val temporary = TemporaryFolder()
 
     /** A server login with a small catalogue and artwork drawn here. */
-    private fun catalogue(asked: MutableList<String> = mutableListOf()) = MockWebServer().apply {
+    private fun catalogue(asked: MutableList<String> = mutableListOf(), arabicNames: Boolean = false) = MockWebServer().apply {
         val films = listOf("Harbour Lights", "The Long Way Up", "Night Ferry", "Paper Moons", "Salt Road", "Second Sunrise", "Glass Garden", "Northbound", "Low Tide", "Ember", "The Clockmaker", "Wide Open")
         val shows = listOf("Station Nine", "Old Town", "Deep Field", "Kitchen Wars", "The Archive", "Cold Harbour")
         val channels = listOf("News One", "World News", "Sport Live", "Sport Two", "Cinema Gold", "Kids Club", "Nature HD", "Music Box", "City Radio TV", "History Now", "Food Network One", "Retro TV")
+            .mapIndexed { i, name -> if (!arabicNames) name else when (i) { 0 -> "News One (HD)!"; 1 -> "قناة الأخبار"; 4 -> "سينما الذهبية HD"; else -> name } }
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val path = request.url.encodedPath
@@ -109,13 +110,13 @@ class DesktopLookTest {
     /** The app's background, read from a corner that nothing covers. */
     private fun ComposeUiTest.background() = onRoot().captureToImage().toPixelMap().let { it[4, 4] }
 
-    private fun ComposeUiTest.login(server: MockWebServer) {
+    private fun ComposeUiTest.login(server: MockWebServer, shots: Boolean = true) {
         onNodeWithTag("server_login").performClick()
         onNodeWithTag("playlist_name").performTextInput("Living room")
         onNodeWithTag("server_url").performTextInput(server.url("/").toString())
         onNodeWithTag("server_username").performTextInput("amar")
         onNodeWithTag("server_password").performTextInput("secret")
-        shot("02-server-login")
+        if (shots) shot("02-server-login")
         onNodeWithTag("submit_login").performClick()
         waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().isNotEmpty() }
     }
@@ -256,6 +257,121 @@ class DesktopLookTest {
             page(LibraryPage.LIVE)
             assertEquals(false, settings.choices.display.liveLogos)
             shot("23-live-no-logos-blue")
+        }
+    }
+
+    /** Arabic, chosen on the first screen: every page in Arabic from right to left, with the player's bar from left to right. */
+    @Test fun arabicRunsFromRightToLeft() = runDesktopComposeUiTest(width = 1280, height = 800) {
+        catalogue(arabicNames = true).use { server ->
+            val settings = DesktopSettings(file = null).apply { setDark(true); setArabic(false) }
+            var hooks: PlaybackHooks? = null
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = settings, saved = androidx.compose.runtime.remember { SavedPlaylists(File(temporary.root, "arabic"), TestProtector) }, openFile = { null },
+                        player = { entry, modifier, full, _ ->
+                            hooks = LocalPlayback.current
+                            Column(modifier) {
+                                Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black).testTag("player"))
+                                PlayerControls(titleOf(entry), PlayerSnapshot.Closed.copy(timeMs = 754_000, lengthMs = 6_000_000, seekable = true, volume = 80,
+                                    audioTracks = listOf(Track(-1, "Disable"), Track(1, "English"), Track(2, "")), audioTrack = 1), PlaybackOutcome.PLAYING, LocalPlayerSetup.current, full,
+                                    Modifier.fillMaxWidth(), {}, {}, {}, {}, {}, {}, {}, { _, done -> done() }, {})
+                            }
+                        })
+                }
+            }
+            fun left(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.left
+            assertTrue(left("nav_live") < left("nav_settings"))
+            onNodeWithTag("language_ar", useUnmergedTree = true).performClick()
+            waitForIdle()
+            assertEquals(true, settings.choices.arabic)
+            onNodeWithText("مكتبتك على شاشتك").assertExists()
+            assertTrue(left("nav_live") > left("nav_settings"))
+            shot("40-ar-welcome")
+            onNodeWithTag("address").performTextInput("http://example.com/")
+            shot("41-ar-address")
+            onNodeWithTag("address").performTextClearance()
+            login(server, shots = false)
+            Thread.sleep(700)
+            shot("42-ar-live")
+            assertEquals("\u2068News One (HD)!\u2069", titles().first())
+            page(LibraryPage.MOVIES)
+            onAllNodesWithTag("channel")[2].performClick()
+            Thread.sleep(500)
+            shot("43-ar-details")
+            onNodeWithTag("detail_play").assertTextEquals("تشغيل").performClick()
+            runOnIdle { hooks!!.onProgress(2_400_000, 6_000_000, false) }
+            onNodeWithTag("player_back").performClick()
+            Thread.sleep(500)
+            shot("44-ar-movies")
+            page(LibraryPage.SERIES)
+            onAllNodesWithTag("channel")[1].performClick()
+            onNodeWithTag("detail_play").performClick()
+            waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("episode").fetchSemanticsNodes().size >= 6 }
+            shot("45-ar-episodes")
+            onAllNodesWithTag("episode")[1].performClick()
+            // The player's bar keeps the order of time and of the Left and Right keys.
+            assertTrue(left("player_rewind") < left("player_forward"))
+            assertTrue(left("player_back") > left("player_options"))
+            shot("46-ar-player")
+            onNodeWithTag("player_audio").performClick()
+            shot("47-ar-audio-menu")
+            onAllNodesWithTag("player_audio_option")[2].assertTextEquals("المسار 2").performClick()
+            onNodeWithTag("player_sleep").performClick()
+            shot("48-ar-sleep-menu")
+            onNodeWithTag("player_sleep_120").assertTextEquals("ساعتان").performClick()
+            onNodeWithTag("player_back").performClick()
+            page(LibraryPage.FAVOURITES)
+            shot("49-ar-favourites")
+            onNodeWithTag("nav_search").performClick()
+            onNodeWithTag("search").performTextInput("قناة")
+            waitForIdle()
+            assertEquals(1, titles().size)
+            shot("50-ar-search")
+            page(LibraryPage.SETTINGS)
+            shot("51-ar-settings")
+            onNodeWithTag("settings_picture_fit").performScrollTo()
+            shot("52-ar-settings-player")
+            onNodeWithTag("licences").performScrollTo().performClick()
+            shot("53-ar-licences")
+            onNodeWithTag("licences_close").performClick()
+            onNodeWithTag("saved_menu").performScrollTo().performClick()
+            shot("54-ar-playlist-menu")
+            onNodeWithTag("saved_edit_login").performClick()
+            waitForIdle()
+            shot("55-ar-edit-login")
+            onNodeWithTag("login_cancel").performClick()
+            onNodeWithTag("language_en", useUnmergedTree = true).performScrollTo().performClick()
+            waitForIdle()
+            assertEquals(false, settings.choices.arabic)
+            onNodeWithText("Your library").assertExists()
+        }
+    }
+
+    /** The narrowest window, in Arabic and light colours. */
+    @Test fun aSmallArabicWindowStillFits() = runDesktopComposeUiTest(width = 860, height = 600) {
+        catalogue(arabicNames = true).use { server ->
+            setContent {
+                MaterialTheme { DesktopApp(settings = DesktopSettings(file = null).apply { setDark(false); setArabic(true) }, saved = androidx.compose.runtime.remember { SavedPlaylists(File(temporary.root, "small-ar"), TestProtector) },
+                    openFile = { null }, player = { _, modifier, full, _ ->
+                        Column(modifier) {
+                            Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black))
+                            PlayerControls(null, PlayerSnapshot.Closed.copy(timeMs = 754_000, lengthMs = 6_000_000, seekable = true, volume = 80,
+                                audioTracks = listOf(Track(-1, "Disable"), Track(1, "English"), Track(2, "Arabic")), audioTrack = 1, subtitleTracks = listOf(Track(-1, "Disable"), Track(3, "English")), subtitleTrack = 3),
+                                PlaybackOutcome.PLAYING, LocalPlayerSetup.current, full, Modifier.fillMaxWidth(), {}, {}, {}, {}, {}, {}, {}, { _, done -> done() }, {})
+                        }
+                    }) }
+            }
+            shot("60-ar-small-welcome")
+            login(server, shots = false)
+            Thread.sleep(500)
+            shot("61-ar-small-live")
+            page(LibraryPage.SETTINGS)
+            shot("62-ar-small-settings")
+            page(LibraryPage.LIVE)
+            onAllNodesWithTag("channel")[0].performClick()
+            onNodeWithTag("player_fullscreen").assertIsDisplayed()
+            onNodeWithTag("player_pause").assertIsDisplayed()
+            shot("63-ar-small-player")
         }
     }
 
