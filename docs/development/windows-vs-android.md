@@ -16,7 +16,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 | 6 | **TV guide** in lists and the player, with a schedule per channel | None | L | **Skip** (owner, December 2026) | |
 | 7 | **Quality** menu for streams that offer several | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
 | 8 | **Phone remote**: pair by QR code or number, move, type, send a playlist | Made in December 2026, with the PC as the TV; the phone scans the code or types the address, because the PC does not announce itself on the Wi-Fi yet | L | **Make** (owner, December 2026) | Done |
-| 9 | **Favourites and Continue Watching sync** between a paired phone and TV | Kept on each computer | L | **Make** (owner, December 2026) | Next |
+| 9 | **Favourites and Continue Watching sync** between a paired phone and TV | Made in December 2026: a paired phone shares them with the PC while connected | L | **Make** (owner, December 2026) | Done |
 | 10 | **Anonymous usage statistics**, with a switch to turn them off | Nothing is collected | S | | **Skip.** Collecting nothing is simpler to explain |
 
 ## Same on both now

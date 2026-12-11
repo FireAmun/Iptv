@@ -30,6 +30,7 @@ You can pair a phone that has Amar Iptv for Android with this computer to use th
 - Pairing needs your approval on the computer. The computer keeps each paired phone's name and a one-way hash of its secret in the Amar Iptv folder named above; its own security key is encrypted with a key that Windows protects for your Windows account. The phone keeps the computer's name (its Windows computer name), network address, certificate identifier and its secret.
 - The connection between the devices is encrypted, and the phone connects only to the computer it paired with.
 - The phone sends remote button presses, text you type into the app's selected text box, and playlist addresses or server logins that you choose to send; the computer asks before adding them. The computer never sends the contents of its text boxes to the phone.
+- While a paired phone is connected, the two devices also share your favourites and where you stopped films and episodes, for playlists that both have (the same server and user name, or the same stream links). Only an identifier made from each item's server number or stream link is sent, with no names, addresses or passwords, except the name and number of an episode you were watching. So that the newer change wins on both devices, the computer keeps when each favourite was last added or removed, encrypted with your playlists.
 - Removing a phone in Settings, or forgetting this computer on the phone, ends the pairing.
 
 ## Sharing

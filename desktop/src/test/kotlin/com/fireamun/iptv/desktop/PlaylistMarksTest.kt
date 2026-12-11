@@ -111,9 +111,10 @@ class PlaylistMarksTest {
         val marks = PlaylistMarks(setOf(key), listOf(key), mapOf(key to WatchProgress(5_000, null, false, 7), "b".repeat(64) + ":1" to WatchProgress(9, 10, true, 8)))
             .hide(LibrarySection.LIVE, "News", true).hide(LibrarySection.LIVE, "رياضة", true).hide(LibrarySection.SERIES, "Drama", true)
         assertEquals(marks, SavedPlaylists.decodeMarks(SavedPlaylists.encodeMarks(marks)))
-        // So does a file from the previews before hidden categories (version 2): the same, without the last part.
+        // So does a file from the previews before hidden categories (version 2): the same, without the last three parts
+        // (hidden categories, and the sync details that version 4 added).
         val shown = marks.copy(hidden = CategoryLocks())
-        val second = SavedPlaylists.encodeMarks(shown).let { it.copyOf(it.size - 4) }.also { it[0] = 2 }
+        val second = SavedPlaylists.encodeMarks(shown).let { it.copyOf(it.size - 12) }.also { it[0] = 2 }
         assertEquals(shown, SavedPlaylists.decodeMarks(second))
         // A file from the first Windows preview (version 1, no progress) still opens.
         val first = java.io.ByteArrayOutputStream().also { out ->
@@ -123,6 +124,6 @@ class PlaylistMarksTest {
             }
         }.toByteArray()
         assertEquals(PlaylistMarks(setOf(key), listOf(key)), SavedPlaylists.decodeMarks(first))
-        assertThrows(IllegalArgumentException::class.java) { SavedPlaylists.decodeMarks(byteArrayOf(4)) }
+        assertThrows(IllegalArgumentException::class.java) { SavedPlaylists.decodeMarks(byteArrayOf(5)) }
     }
 }

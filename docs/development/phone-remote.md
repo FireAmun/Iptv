@@ -9,7 +9,7 @@ Version 1 requirement D29, all four parts. Owner choices (26 November 2026): bui
 | 3 | Sending a playlist or login from the phone to the TV (D26) | Done (PR #45) |
 | 4 | Favourites and Continue watching sync between paired devices | Done (PR #46) |
 
-The Windows app can take the TV's place (December 2026): it pairs, takes keys and typing, and asks before adding a sent playlist, with this same protocol. Sync and announcing on the Wi-Fi are not there yet. See [Windows phone remote](windows-desktop.md#phone-remote).
+The Windows app can take the TV's place (December 2026): it pairs, takes keys and typing, and asks before adding a sent playlist, with this same protocol. It also shares favourites and Continue Watching with a connected phone. Announcing on the Wi-Fi is not there yet. See [Windows phone remote](windows-desktop.md#phone-remote).
 
 ## Behaviour
 

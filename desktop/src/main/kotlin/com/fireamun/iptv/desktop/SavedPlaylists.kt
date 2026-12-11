@@ -13,6 +13,9 @@ import com.fireamun.iptv.core.model.MediaAddress
 import com.fireamun.iptv.core.model.SourceKind
 import com.fireamun.iptv.core.model.normalizeSourceName
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -88,6 +91,52 @@ class SavedPlaylists(
 ) {
     private val lock = Mutex()
     private var key: SecretKeySpec? = null
+
+    /** A favourite or position that changed in saved playlist [id], for the phone remote's sync. */
+    internal data class Touch(val id: String, val key: String, val favourite: Boolean)
+    private val changeCount = MutableStateFlow(0L)
+    // The newest changes, in memory only: a phone that connects again is sent everything, as on Android.
+    private val journal = ArrayDeque<Pair<Long, Touch>>()
+    private var journalFloor = 0L
+
+    /** Increases whenever a favourite or position changes in any saved playlist, also when a phone's change was applied. */
+    val marksChanges: StateFlow<Long> = changeCount.asStateFlow()
+
+    /** The cursor now, with what changed after [after]; null when everything should be sent (first time or too old). */
+    internal fun touchedAfter(after: Long): Pair<Long, List<Touch>?> = synchronized(journal) {
+        val now = changeCount.value
+        if (after <= 0 || after < journalFloor || after > now) now to null
+        else now to journal.filter { it.first > after }.map { it.second }.distinct()
+    }
+
+    private fun record(id: String, before: PlaylistMarks, after: PlaylistMarks) {
+        val touched = ArrayList<Touch>()
+        for (key in (before.changedAt.keys + after.changedAt.keys + before.favourites + after.favourites).toSet())
+            if ((key in before.favourites) != (key in after.favourites) || before.changedAt[key] != after.changedAt[key]) touched += Touch(id, key, true)
+        for ((key, value) in after.progress) if (before.progress[key] != value || before.episodes[key] != after.episodes[key]) touched += Touch(id, key, false)
+        if (touched.isEmpty()) return
+        synchronized(journal) {
+            for (touch in touched) {
+                val next = changeCount.value + 1
+                journal.addLast(next to touch)
+                changeCount.value = next
+            }
+            while (journal.size > MAX_JOURNAL) journalFloor = journal.removeFirst().first
+        }
+    }
+
+    /** A saved playlist as the phone remote's sync sees it: where it came from, when it was saved, and its marks. */
+    internal class SyncSource(val id: String, val savedAtMillis: Long, val origin: PlaylistOrigin, val marks: PlaylistMarks)
+
+    /** Every saved playlist whose marks can be read. */
+    internal suspend fun syncSources(): List<SyncSource> = locked {
+        readIndex().records.mapNotNull { record -> marksOrNull(record.id)?.let { SyncSource(record.id, record.savedAtMillis, record.origin, it) } }
+    }
+
+    /** The channels of saved playlist [id], or null when it is gone. */
+    internal suspend fun entriesOf(id: String): List<PlaylistEntry>? = locked {
+        readIndex().records.firstOrNull { it.id == id }?.let { decodeEntries(readSealed(playlistFile(it.id), "playlist:${it.id}")) }
+    }
 
     private class Record(val id: String, val name: String, val savedAtMillis: Long, val count: Int, val origin: PlaylistOrigin) {
         fun shown() = SavedPlaylist(id, name, origin.kind, savedAtMillis, count, origin.unencrypted, origin.xtream != null)
@@ -169,8 +218,11 @@ class SavedPlaylists(
      */
     suspend fun updateMarks(id: String, change: (PlaylistMarks) -> PlaylistMarks): PlaylistMarks = locked {
         if (readIndex().records.none { it.id == id }) throw ImportFailure(ImportError.STORAGE)
-        val next = change(marksOrNull(id) ?: PlaylistMarks())
-        writeMarks(id, next)
+        val read = marksOrNull(id)
+        val before = read ?: PlaylistMarks()
+        val next = change(before)
+        // Unchanged marks are not written again, but marks that could not be read are always replaced.
+        if (next != before || read == null) { writeMarks(id, next); record(id, before, next) }
         next
     }
 
@@ -304,7 +356,8 @@ class SavedPlaylists(
     companion object {
         private const val VERSION = 1
         private const val SEALED = 1
-        private const val MARKS_VERSION = 3
+        private const val MARKS_VERSION = 4
+        private const val MAX_JOURNAL = 2_000
         private const val INDEX = "library.bin"
         private const val KEY = "key.bin"
         private const val KEY_CONTEXT = "amar-iptv-desktop-library-key-v1"
@@ -370,11 +423,18 @@ class SavedPlaylists(
                 }
                 output.writeInt(marks.hidden.byKind.size)
                 marks.hidden.byKind.forEach { (kind, names) -> output.writeText(kind.name); output.writeInt(names.size); names.forEach { output.writeText(it) } }
+                output.writeInt(marks.changedAt.size)
+                marks.changedAt.forEach { (key, at) -> output.writeText(key); output.writeLong(at) }
+                output.writeInt(marks.episodes.size)
+                marks.episodes.forEach { (key, ref) ->
+                    output.writeText(key); output.writeText(ref.series); output.writeText(ref.providerKey)
+                    output.writeOptional(ref.title); output.writeOptionalInt(ref.season); output.writeOptionalInt(ref.episode)
+                }
             }
         }.toByteArray()
 
         internal fun decodeMarks(bytes: ByteArray): PlaylistMarks = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            // Earlier Windows previews: version 1 had no progress, and version 2 no hidden categories.
+            // Earlier Windows previews: version 1 had no progress, version 2 no hidden categories, version 3 no sync details.
             val version = input.readUnsignedByte().also { require(it in 1..MARKS_VERSION) }
             fun key() = input.readText().also { require(it.matches(PlaylistMarks.KEY)) }
             fun keys() = List(input.readInt().also { require(it in 0..MAX_CATALOGUE_ENTRIES) }) { key() }
@@ -390,8 +450,17 @@ class SavedPlaylists(
                 val kind = ContentKind.valueOf(input.readText())
                 hidden[kind] = List(input.readInt().also { require(it in 0..MAX_CATALOGUE_ENTRIES) }) { input.readText() }.toSet()
             }
+            val changedAt = LinkedHashMap<String, Long>()
+            val episodes = LinkedHashMap<String, EpisodeRef>()
+            if (version >= 4) {
+                repeat(input.readInt().also { require(it in 0..MAX_CATALOGUE_ENTRIES + PlaylistMarks.MAX_REMOVED) }) { changedAt[key()] = input.readLong() }
+                repeat(input.readInt().also { require(it in 0..PlaylistMarks.MAX_PROGRESS) }) {
+                    val key = key()
+                    episodes[key] = EpisodeRef(key(), input.readText(), input.readOptional(), input.readOptionalInt(), input.readOptionalInt())
+                }
+            }
             require(input.available() == 0)
-            PlaylistMarks(favourites, recent, progress, CategoryLocks(hidden))
+            PlaylistMarks(favourites, recent, progress, CategoryLocks(hidden), changedAt, episodes)
         }
 
         // Strings as an int length and UTF-8 bytes (writeUTF stops at 64 KB).

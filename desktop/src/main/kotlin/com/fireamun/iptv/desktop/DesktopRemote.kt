@@ -18,8 +18,10 @@ import com.fireamun.iptv.core.remote.RemoteKey
 import com.fireamun.iptv.core.remote.RemoteRefusal
 import com.fireamun.iptv.core.remote.RemoteServer
 import com.fireamun.iptv.core.remote.RemoteServerState
+import com.fireamun.iptv.core.remote.RemoteSync
 import com.fireamun.iptv.core.remote.RemoteTrust
 import com.fireamun.iptv.core.remote.SentSource
+import com.fireamun.iptv.core.remote.SyncBatch
 import com.fireamun.iptv.core.remote.TrustedPhone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -75,6 +77,7 @@ class DesktopRemoteHost(
     private val mutable = MutableStateFlow(RemoteHostUi(enabled = store.enabled, server = RemoteServerState(phones = store.phones())))
     val state: StateFlow<RemoteHostUi> = mutable.asStateFlow()
     @Volatile private var actions: RemoteActions? = null
+    @Volatile private var sync: RemoteSync? = null
     private var offering = false
     private var server: RemoteServer? = null
 
@@ -87,8 +90,17 @@ class DesktopRemoteHost(
     }
 
     /** The library window shows and takes the phone's keys. */
-    @Synchronized fun attach(target: RemoteActions) { actions = target; update() }
-    @Synchronized fun detach(target: RemoteActions) { if (actions === target) { actions = null; offering = false; update() } }
+    // Favourites and Continue Watching go through the library that is attached; the server only runs while one is.
+    private val idle = MutableStateFlow(0L)
+    private val forwardingSync = object : RemoteSync {
+        override val changes: StateFlow<Long> get() = sync?.changes ?: idle
+        override suspend fun changesAfter(cursor: Long): Pair<SyncBatch, Long> = sync?.changesAfter(cursor) ?: (SyncBatch() to cursor)
+        override suspend fun receive(batch: SyncBatch) { sync?.receive(batch) }
+    }
+
+    /** The library's keys, typing and playlists; with [library], its favourites and Continue Watching are shared too. */
+    @Synchronized fun attach(target: RemoteActions, library: RemoteSync? = null) { actions = target; sync = library; update() }
+    @Synchronized fun detach(target: RemoteActions) { if (actions === target) { actions = null; sync = null; offering = false; update() } }
 
     @Synchronized fun setEnabled(on: Boolean) {
         store.enabled = on
@@ -134,7 +146,7 @@ class DesktopRemoteHost(
     private fun server(): RemoteServer? {
         server?.let { return it }
         val identity = try { identity() } catch (_: Exception) { mutable.update { it.copy(unavailable = true) }; return null }
-        return RemoteServer(identity, store, forwarding, computerName, scope, preferredPort = preferredPort).also { created ->
+        return RemoteServer(identity, store, forwarding, computerName, scope, preferredPort = preferredPort, sync = forwardingSync).also { created ->
             server = created
             // The newest state is copied each time, so a late collector never puts back an older one.
             scope.launch { created.state.collect { mutable.update { it.copy(server = created.state.value) } } }
