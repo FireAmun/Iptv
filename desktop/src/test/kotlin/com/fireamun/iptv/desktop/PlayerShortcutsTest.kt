@@ -19,6 +19,7 @@ class PlayerShortcutsTest {
         assertEquals(PlayerCommand.QUIETER, playerCommand(Key.DirectionDown))
         assertEquals(PlayerCommand.MUTE, playerCommand(Key.M))
         assertEquals(PlayerCommand.FULL_SCREEN, playerCommand(Key.F))
+        assertEquals(PlayerCommand.SMALL_PLAYER, playerCommand(Key.P))
         // Other keys, and keys held with Ctrl, Alt or the Windows key, are not the player's.
         assertNull(playerCommand(Key.A))
         assertNull(playerCommand(Key.Escape))
