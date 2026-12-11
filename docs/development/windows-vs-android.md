@@ -9,7 +9,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 | # | What the Android app has | On Windows today | Size | Make or skip | Suggestion |
 |---|---|---|---|---|---|
 | 1 | **Arabic**, with the whole app laid out right to left, and a language switch | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
-| 2 | **First-launch Terms**, and Terms, Privacy and the support contact inside the app | A web link in About and licences | S | | **Make** before anyone outside the test downloads it |
+| 2 | **First-launch Terms**, and Terms, Privacy and the support contact inside the app | Made in December 2026 | S | **Make** (owner, December 2026) | Done |
 | 3 | **Hidden categories**: leave categories out of every list | All categories show | S | | **Make** |
 | 4 | **Parental PIN** that locks chosen categories | No locks | M | | **Make**, after hidden categories |
 | 5 | **Picture-in-picture**: a small player that stays in view | The player fills its page or the screen | M | | **Make**, as a small window that stays on top |
@@ -31,6 +31,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 
 - Live channels start as a **grid**; a window has more room than a phone. Settings changes it.
 - Light or dark, and the language, follow **Windows** until their switches are pressed.
+- The **Privacy Policy** is a separate one for Windows: no usage statistics, no phone remote, and saved playlists stay after uninstalling.
 - In Arabic the **player's bar** still runs from left to right: it matches the ← and → keys.
 - The list a channel was chosen from (or the series' episodes) stays **beside the player**.
 

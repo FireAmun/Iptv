@@ -296,12 +296,25 @@ object Words {
     val keyVolume = Phrase("Volume up or down", "رفع الصوت أو خفضه")
     val keyMute = Phrase("Mute or unmute", "كتم الصوت أو إعادته")
     val keyboardDetail = Phrase("They work while a video shows.", "تعمل أثناء عرض الفيديو.")
-    val about = Phrase("About", "حول التطبيق")
+    val about = Phrase("Legal & About", "القانونية وحول التطبيق")
     val aboutBody = Phrase("Amar Iptv for Windows (preview). It is free and does not provide channels; it plays the playlists you add.", "تطبيق Amar Iptv لنظام Windows (نسخة تجريبية). التطبيق مجاني ولا يقدّم قنوات، بل يشغّل القوائم التي تضيفها.")
-    val aboutLicences = Phrase("About and licences", "حول التطبيق والتراخيص")
-    val termsOnline = Phrase("Terms and privacy: %s", "الشروط والخصوصية: %s")
+    val terms = Phrase("Terms of Use", "شروط الاستخدام")
+    val privacy = Phrase("Privacy Policy", "سياسة الخصوصية")
+    val notices = Phrase("Open-source notices", "تراخيص البرمجيات مفتوحة المصدر")
+    val support = Phrase("Support: %s", "الدعم: %s")
+    val version = Phrase("Version %s", "الإصدار %s")
     val madeWith = Phrase("Made with", "مكوّنات التطبيق")
     val licenceTexts = Phrase("Licence texts and VLC's source code", "نصوص التراخيص والشيفرة المصدرية لبرنامج VLC")
+
+    // The Terms on the first start
+    val beforeYouStart = Phrase("Before you start", "قبل أن تبدأ")
+    val gatePlayerOnly = Phrase("Amar Iptv is a player only. It does not provide channels, films or any other content.", "تطبيق Amar Iptv مشغّل فقط، ولا يقدّم قنوات أو أفلامًا أو أي محتوى آخر.")
+    val gateAuthorized = Phrase("Add only playlists and logins that you own or have permission to use.", "أضف فقط قوائم التشغيل وبيانات الدخول التي تملكها أو المسموح لك باستخدامها.")
+    val gatePrivate = Phrase("Your playlists and logins stay encrypted on this computer, and the app collects no usage statistics.", "تبقى قوائمك وبيانات دخولك مشفّرة على هذا الكمبيوتر، ولا يجمع التطبيق أي إحصاءات استخدام.")
+    val gateAgree = Phrase("I agree to the Terms of Use and have read the Privacy Policy", "أوافق على شروط الاستخدام وقد قرأت سياسة الخصوصية")
+    val agreeAndContinue = Phrase("Agree and continue", "موافقة ومتابعة")
+    val decline = Phrase("Decline", "رفض")
+    val gateDeclineHint = Phrase("Declining closes the app.", "يؤدي الرفض إلى إغلاق التطبيق.")
 
     // Player
     val playerSettings = Phrase("Player settings", "إعدادات المشغّل")

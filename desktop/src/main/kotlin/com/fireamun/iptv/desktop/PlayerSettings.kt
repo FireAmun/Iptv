@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import com.fireamun.iptv.core.designsystem.AccentColour
+import com.fireamun.iptv.core.designsystem.AmarLegal
 import com.fireamun.iptv.core.designsystem.LiveLayout
 import com.fireamun.iptv.core.designsystem.StartPage
 import com.fireamun.iptv.core.designsystem.TextSize
@@ -99,7 +100,12 @@ data class PlayerChoices(
     val display: DisplayLook = DisplayLook(),
     /** Arabic or English; null follows Windows until the switch in Settings is pressed. */
     val arabic: Boolean? = null,
+    /** The version of the Terms of Use that was accepted (0 for none) and when. */
+    val termsVersion: Int = 0,
+    val termsAcceptedAtMs: Long? = null,
 ) {
+    val termsAccepted get() = termsVersion >= AmarLegal.TERMS_VERSION
+
     /** libVLC media options that pick the remembered languages when a stream starts. */
     fun mediaOptions(): List<String> = buildList {
         audioLanguage?.let { add(":audio-language=$it") }
@@ -152,6 +158,8 @@ class DesktopSettings(private val file: File? = defaultFile()) {
                 stored.getProperty(LIVE_LOGOS) != "false",
             ),
             stored.getProperty(LANGUAGE)?.let { it == "ar" },
+            stored.getProperty(TERMS_VERSION)?.toIntOrNull() ?: 0,
+            stored.getProperty(TERMS_ACCEPTED_AT)?.toLongOrNull(),
         )
     }
 
@@ -181,6 +189,8 @@ class DesktopSettings(private val file: File? = defaultFile()) {
             setProperty(LIVE_LAYOUT, next.display.liveLayout.name)
             setProperty(LIVE_LOGOS, next.display.liveLogos.toString())
             next.arabic?.let { setProperty(LANGUAGE, if (it) "ar" else "en") }
+            if (next.termsVersion > 0) setProperty(TERMS_VERSION, next.termsVersion.toString())
+            next.termsAcceptedAtMs?.let { setProperty(TERMS_ACCEPTED_AT, it.toString()) }
         }
         try {
             target.parentFile?.mkdirs()
@@ -203,6 +213,7 @@ class DesktopSettings(private val file: File? = defaultFile()) {
     fun setStartPage(page: StartPage) = save { it.copy(startPage = page) }
     fun setDark(on: Boolean) = save { it.copy(dark = on) }
     fun setArabic(on: Boolean) = save { it.copy(arabic = on) }
+    fun acceptTerms() = save { it.copy(termsVersion = AmarLegal.TERMS_VERSION, termsAcceptedAtMs = System.currentTimeMillis()) }
     fun setDisplay(change: (DisplayLook) -> DisplayLook) = save { it.copy(display = change(it.display)) }
     fun setGroupOrder(order: GroupOrder) = save { it.copy(groupOrder = order) }
 
@@ -239,6 +250,8 @@ class DesktopSettings(private val file: File? = defaultFile()) {
         private const val LIVE_LAYOUT = "live_layout"
         private const val LIVE_LOGOS = "live_logos"
         private const val LANGUAGE = "language"
+        private const val TERMS_VERSION = "terms_version"
+        private const val TERMS_ACCEPTED_AT = "terms_accepted_at"
 
         fun defaultFile(): File = File(SavedPlaylists.defaultFolder().parentFile, "settings.properties")
     }

@@ -132,22 +132,6 @@ fun MobileLegalDocument(document: LegalDocument, onClose: () -> Unit) {
     }
 }
 
-@Composable
-private fun MobileLegalBlock(block: LegalBlock) {
-    val p = cinemaPalette()
-    when (block) {
-        is LegalBlock.Title -> Text(block.text, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, modifier = Modifier.semantics { heading() })
-        is LegalBlock.Heading -> Text(block.text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 8.dp).semantics { heading() })
-        is LegalBlock.Paragraph -> Text(block.text, style = MaterialTheme.typography.bodyMedium)
-        is LegalBlock.Bullet -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("•", style = MaterialTheme.typography.bodyMedium, color = p.focus)
-            Text(block.text, style = MaterialTheme.typography.bodyMedium)
-        }
-        is LegalBlock.License -> Text(block.text, style = MaterialTheme.typography.bodySmall, color = p.muted)
-    }
-}
-
 /** Settings card: documents, the usage-statistics switch, contact and version. */
 @Composable
 internal fun MobileAboutCard(analyticsEnabled: Boolean, onAnalyticsChange: (Boolean) -> Unit, appVersion: String, onRead: (LegalDocument) -> Unit) {

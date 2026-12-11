@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,7 +37,7 @@ internal class PlaylistActions(val open: (SavedPlaylist) -> Unit, val refresh: (
  * its keyboard shortcuts, and the app's details. Wide windows show it in two columns. Choices apply at once and are kept.
  */
 @Composable
-internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirectory, unencrypted: Boolean, enabled: Boolean, actions: PlaylistActions, addSource: @Composable () -> Unit, onLicences: () -> Unit,
+internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirectory, unencrypted: Boolean, enabled: Boolean, actions: PlaylistActions, addSource: @Composable () -> Unit, onRead: (LegalDocument) -> Unit,
     modifier: Modifier = Modifier) {
     val scroll = rememberScrollState()
     Box(modifier.fillMaxWidth()) {
@@ -48,7 +49,7 @@ internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirector
                     if (directory.playlists.isNotEmpty()) PlaylistsCard(directory, unencrypted, enabled, actions)
                     CinemaCard(Words.addPlaylist()) { addSource() }
                     CinemaCard(Words.keyboard()) { KeyboardHelp() }
-                    AboutCard(onLicences)
+                    AboutCard(onRead)
                 }
                 val choices: @Composable ColumnScope.() -> Unit = {
                     CinemaCard(Words.display()) { DisplaySettings(settings) }
@@ -66,7 +67,7 @@ internal fun SettingsPage(settings: DesktopSettings, directory: PlaylistDirector
 
 /** Arabic or English, showing the one in use. Until it is pressed the app follows Windows. */
 @Composable
-private fun LanguageSwitch(settings: DesktopSettings) {
+internal fun LanguageSwitch(settings: DesktopSettings) {
     val arabic = AppLanguage.arabic
     val style = TextStyle(fontFamily = cinemaFont(), fontWeight = FontWeight.Bold, fontSize = 16.sp)
     AmarSwitch(Words.language(),
@@ -247,14 +248,24 @@ private fun KeyboardHelp() {
 }
 
 @Composable
-private fun AboutCard(onLicences: () -> Unit) {
+private fun AboutCard(onRead: (LegalDocument) -> Unit) {
     val p = cinemaPalette()
     CinemaCard(Words.about()) {
         AmarWordmark(p.text, fontSize = 20.sp)
         Text(Words.aboutBody(), color = p.muted)
-        CinemaButton(Words.aboutLicences(), onLicences, Modifier.testTag("licences"))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CinemaButton(Words.terms(), { onRead(LegalDocument.TERMS) }, Modifier.testTag("about_terms"))
+            CinemaButton(Words.privacy(), { onRead(LegalDocument.PRIVACY) }, Modifier.testTag("about_privacy"))
+            CinemaButton(Words.notices(), { onRead(LegalDocument.NOTICES) }, Modifier.testTag("licences"))
+        }
+        // Selectable, to copy the address.
+        SelectionContainer { Text(Words.support(AmarLegal.SUPPORT_EMAIL), Modifier.testTag("about_support"), color = p.muted) }
+        APP_VERSION?.let { Text(Words.version(it), Modifier.testTag("about_version"), color = p.muted, style = MaterialTheme.typography.bodySmall) }
     }
 }
+
+/** Set by the installed app's launcher; null when it runs from the source code. */
+private val APP_VERSION: String? = System.getProperty("jpackage.app-version")
 
 /** Choices tagged `<tag>_<value>`, such as `subtitle_size_large`. */
 @Composable

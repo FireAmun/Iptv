@@ -40,6 +40,7 @@ import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.data.WatchProgress
 import com.fireamun.iptv.core.designsystem.AmarStartupArt
 import com.fireamun.iptv.core.designsystem.CinemaSymbol
+import com.fireamun.iptv.core.designsystem.LegalDocument
 import com.fireamun.iptv.core.designsystem.LiveLayout
 import com.fireamun.iptv.core.designsystem.LocalArabic
 import com.fireamun.iptv.core.designsystem.LocalAccent
@@ -90,10 +91,10 @@ private fun app() = application {
         val dark = settings.choices.dark ?: isSystemInDarkTheme()
         LaunchedEffect(window, dark) { styleTitleBar(window, dark) }
         LaunchedEffect(window) { window.minimumSize = java.awt.Dimension(860, 600) }
-        DesktopApp(settings = settings, openFile = {
+        TermsGate(settings, onDecline = ::exitApplication) { DesktopApp(settings = settings, openFile = {
             FileDialog(null as Frame?, Words.choosePlaylist(), FileDialog.LOAD).apply { isVisible = true }
                 .let { dialog -> dialog.file?.let { File(dialog.directory, it).path } }
-        }, fullScreen = fullScreen, onFullScreen = ::setFullScreen, shortcuts = shortcuts, intro = true)
+        }, fullScreen = fullScreen, onFullScreen = ::setFullScreen, shortcuts = shortcuts, intro = true) }
     }
 }
 
@@ -145,7 +146,8 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     // The list the playing channel was chosen from, shown beside the player, and its name.
     var queue by remember { mutableStateOf<Pair<String, List<PlaylistEntry>>?>(null) }
     var unencrypted by remember { mutableStateOf(false) }
-    var licences by remember { mutableStateOf(false) }
+    // The Terms, Privacy Policy or notices being read.
+    var reading by remember { mutableStateOf<LegalDocument?>(null) }
     var playerOptions by remember { mutableStateOf(false) }
     var directory by remember { mutableStateOf(PlaylistDirectory()) }
     var renaming by remember { mutableStateOf<SavedPlaylist?>(null) }
@@ -476,7 +478,7 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
             val openedSeries = series
             when {
                 page == LibraryPage.SETTINGS -> SettingsPage(settings, directory, unencrypted, enabled = !loading, PlaylistActions(open = { switchTo(it.id) }, refresh = { refresh(it.id) }, rename = { renaming = it },
-                    editLogin = { editLogin(it) }, subscription = { subscription = it }, remove = { removing = it }), addSource, onLicences = { licences = true }, body)
+                    editLogin = { editLogin(it) }, subscription = { subscription = it }, remove = { removing = it }), addSource, onRead = { reading = it }, body)
                 entries.isEmpty() && directory.playlists.isEmpty() -> WelcomePage(settings, body, addSource)
                 openedSeries != null -> {
                     PageTitle(titleOf(openedSeries), groupOf(openedSeries), Modifier.padding(bottom = 12.dp), onBack = { series = null }) {
@@ -530,13 +532,13 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
         }) { Text(Words.youStoppedAt(clock(resume.atMs)), color = cinemaPalette().muted) }
     }
     // While a dialog is open its keys are its own, never the player's.
-    val dialogOpen = asking != null || detail != null || licences || playerOptions || loggingIn || editingLogin != null || subscription != null ||
+    val dialogOpen = asking != null || detail != null || reading != null || playerOptions || loggingIn || editingLogin != null || subscription != null ||
         renaming != null || clearing || removing != null
     DisposableEffect(shortcuts, dialogOpen) {
         shortcuts.typing("dialog", dialogOpen)
         onDispose { shortcuts.typing("dialog", false) }
     }
-    if (licences) LicencesDialog { licences = false }
+    reading?.let { LegalDialog(it) { reading = null } }
     if (playerOptions) PlayerTheme { PlayerOptionsDialog(settings) { playerOptions = false } }
     if (loggingIn) ServerLoginDialog(onConnect = { name, origin -> loggingIn = false; busy { loadAndSave(origin, name) } }, onDismiss = { loggingIn = false })
     editingLogin?.let { (id, draft) ->
