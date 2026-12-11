@@ -78,7 +78,7 @@ internal fun PlayerPage(entry: PlaylistEntry, subtitle: String?, full: Boolean, 
 @Composable
 internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: PlaybackOutcome, setup: PlayerSetup, fullScreen: Boolean, modifier: Modifier, onMenu: (Boolean) -> Unit,
     onRetry: () -> Unit, onPause: (Boolean) -> Unit, onSeek: (Long) -> Unit, onAudio: (Track) -> Unit, onSubtitles: (Track) -> Unit, onMute: () -> Unit, onVolume: (Int, () -> Unit) -> Unit,
-    onFullScreen: () -> Unit) = PlayerTheme {
+    onFullScreen: () -> Unit, quality: QualityMenu = QualityMenu()) = PlayerTheme {
     val p = cinemaPalette()
     val failed = outcome == PlaybackOutcome.FAILED
     val playing = outcome == PlaybackOutcome.PLAYING
@@ -118,6 +118,7 @@ internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: P
                 // A picked track's language is remembered for the next videos, as on Android.
                 TrackMenu(CinemaSymbol.AUDIO, Words.audio(), "player_audio", snapshot.audioTracks, snapshot.audioTrack, minimum = 3, compact, onMenu, onAudio)
                 TrackMenu(CinemaSymbol.SUBTITLES, Words.subtitles(), "player_subtitles", snapshot.subtitleTracks, snapshot.subtitleTrack, minimum = 2, compact, onMenu, onSubtitles)
+                QualityMenuButton(quality, compact, onMenu)
                 SleepMenu(setup.sleep, compact, onMenu)
                 CinemaIconButton(if (snapshot.muted) CinemaSymbol.MUTED else CinemaSymbol.VOLUME, if (snapshot.muted) Words.unmute() else Words.mute(), onMute, Modifier.testTag("player_mute"))
                 var volume by remember { mutableStateOf<Float?>(null) }
@@ -168,6 +169,32 @@ private fun TrackMenu(symbol: CinemaSymbol, label: String, tag: String, tracks: 
         tracks.forEach { track -> CinemaMenuItem(trackName(track), "${tag}_option", chosen = track.id == current) { close(); onSelect(track) } }
     }
 }
+
+/**
+ * The stream's qualities, as on Android: Automatic, then each size from the highest. The list is read when the menu opens.
+ * It is always there, and says so when a stream has nothing to choose.
+ */
+@Composable
+private fun QualityMenuButton(quality: QualityMenu, compact: Boolean, onMenu: (Boolean) -> Unit) {
+    val opened by rememberUpdatedState(quality.onOpen)
+    ToolMenu(CinemaSymbol.QUALITY, Words.quality(), "player_quality", compact, onMenu) { close ->
+        LaunchedEffect(Unit) { opened() }
+        val choices = (quality.known as? Qualities.Listed)?.choices.orEmpty()
+        when (quality.known) {
+            Qualities.Unread, Qualities.Reading -> QualityNote(Words.qualityReading())
+            Qualities.Unknown -> QualityNote(Words.qualityUnknown())
+            is Qualities.Listed -> if (choices.size < 2) QualityNote(Words.oneQuality())
+        }
+        if (choices.size >= 2) {
+            CinemaMenuItem(Words.automatic(), "player_quality_auto", chosen = quality.chosen == null) { close(); quality.onSelect(null) }
+            choices.forEach { one -> CinemaMenuItem(one.label(), "player_quality_option", chosen = one == quality.chosen) { close(); quality.onSelect(one) } }
+        }
+    }
+}
+
+@Composable
+private fun QualityNote(text: String) =
+    Text(text, Modifier.widthIn(max = 260.dp).padding(horizontal = 14.dp, vertical = 10.dp).testTag("player_quality_note"), color = cinemaPalette().muted, style = MaterialTheme.typography.bodyMedium)
 
 /** Stops playback after 15 minutes to 2 hours; shows the minutes left while it runs. */
 @Composable

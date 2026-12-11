@@ -274,7 +274,8 @@ class DesktopLookTest {
                                 Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black).testTag("player"))
                                 PlayerControls(titleOf(entry), PlayerSnapshot.Closed.copy(timeMs = 754_000, lengthMs = 6_000_000, seekable = true, volume = 80,
                                     audioTracks = listOf(Track(-1, "Disable"), Track(1, "English"), Track(2, "")), audioTrack = 1), PlaybackOutcome.PLAYING, LocalPlayerSetup.current, full,
-                                    Modifier.fillMaxWidth(), {}, {}, {}, {}, {}, {}, {}, { _, done -> done() }, {})
+                                    Modifier.fillMaxWidth(), {}, {}, {}, {}, {}, {}, {}, { _, done -> done() }, {},
+                                    QualityMenu(Qualities.Listed(listOf(Quality(1920, 1080, 6_200_000), Quality(1280, 720, 2_500_000))), Quality(1280, 720, 2_500_000)))
                             }
                         })
                 }
@@ -316,6 +317,9 @@ class DesktopLookTest {
             onNodeWithTag("player_audio").performClick()
             shot("47-ar-audio-menu")
             onAllNodesWithTag("player_audio_option")[2].assertTextEquals("المسار 2").performClick()
+            onNodeWithTag("player_quality").performClick()
+            shot("47-ar-quality-menu")
+            onNodeWithTag("player_quality_auto").assertTextEquals("تلقائي").performClick()
             onNodeWithTag("player_sleep").performClick()
             shot("48-ar-sleep-menu")
             onNodeWithTag("player_sleep_120").assertTextEquals("ساعتان").performClick()

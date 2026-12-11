@@ -14,7 +14,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 | 4 | **Parental PIN** that locks chosen categories | No locks | M | | **Make**, after hidden categories |
 | 5 | **Picture-in-picture**: a small player that stays in view | The player fills its page or the screen | M | | **Make**, as a small window that stays on top |
 | 6 | **TV guide** in lists and the player, with a schedule per channel | None | L | **Skip** (owner, December 2026) | |
-| 7 | **Quality** menu for streams that offer several | VLC picks the quality by itself | M | | **Skip** for now. VLC 3 can only limit the height, not list the qualities |
+| 7 | **Quality** menu for streams that offer several | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
 | 8 | **Phone remote**: pair by QR code or number, move, type, send a playlist | None; keyboard and mouse | L | | **Skip** for now |
 | 9 | **Favourites and Continue Watching sync** between a paired phone and TV | Kept on each computer | L | | **Skip** for now; it needs row 8 |
 | 10 | **Anonymous usage statistics**, with a switch to turn them off | Nothing is collected | S | | **Skip.** Collecting nothing is simpler to explain |
@@ -25,7 +25,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 - **Look:** colours, font, icons, wordmark, welcome animation, light and dark, the five highlight colours and the four text sizes. Both apps compile the same files.
 - **Library:** Live TV, Movies, Series, Favourites, Settings and Search pages; category chips and the searchable category list; posters with year, rating and heart; live channels as a list or a grid, with or without logos; film and series details; Continue Watching; seasons and episodes.
 - **Playlists:** web address, file and server login; several saved, encrypted playlists; refresh, rename, edit login, remove; subscription status; the `http://` notice.
-- **Player:** continue where it stopped, seek, audio and subtitle tracks, remembered languages, picture size, subtitle look, sleep timer and next episode.
+- **Player:** continue where it stopped, seek, audio and subtitle tracks, remembered languages, picture size, subtitle look, sleep timer, next episode, and the quality of HLS and DASH streams.
 
 ## Done differently on Windows, on purpose
 
@@ -33,6 +33,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 - Light or dark, and the language, follow **Windows** until their switches are pressed.
 - The **Privacy Policy** is a separate one for Windows: no usage statistics, no phone remote, and saved playlists stay after uninstalling.
 - In Arabic the **player's bar** still runs from left to right: it matches the ← and → keys.
+- The **Quality** menu shows one choice for each picture height, and picking one starts the stream again for a moment (from the same place in a film).
 - The list a channel was chosen from (or the series' episodes) stays **beside the player**.
 
 ## Only on Windows

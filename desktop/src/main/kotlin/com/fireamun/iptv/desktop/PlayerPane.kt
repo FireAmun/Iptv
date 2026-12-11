@@ -15,6 +15,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.designsystem.cinemaPalette
+import com.fireamun.iptv.core.model.ContentKind
 import com.sun.jna.Native
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -118,6 +119,12 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     // It starts where the window asks (Continue), then follows playback.
     var resumeAt by remember(address, hooks) { mutableStateOf(hooks.startAtMs) }
     val seen = remember(address, hooks) { LastSeen() }
+    // The quality picked for this stream; the next one starts on Automatic again, as on Android.
+    var quality by remember(address) { mutableStateOf<Quality?>(null) }
+    var qualities by remember(address) { mutableStateOf<Qualities>(Qualities.Unread) }
+    val reader = remember { QualityReader() }
+    // Set when playback starts again for a new quality while it was paused, so that it stays paused.
+    val stayPaused = remember(address) { booleanArrayOf(false) }
     LaunchedEffect(address, hooks, attempt, player) {
         val report = hooks.onProgress
         val finish = hooks.onEnded
@@ -126,7 +133,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         // What lies under the canvas can show as a thin line at its edge; keep it as dark as the picture's bars.
         generateSequence(canvas.parent) { it.parent }.forEach { it.background = java.awt.Color.BLACK }
         player.attach(Native.getComponentPointer(canvas))
-        if (!player.play(address, setup.settings.choices.mediaOptions())) { outcome = PlaybackOutcome.FAILED; return@LaunchedEffect }
+        if (!player.play(address, setup.settings.choices.mediaOptions() + quality?.mediaOptions().orEmpty())) { outcome = PlaybackOutcome.FAILED; return@LaunchedEffect }
         var played = false
         // Where to start: libVLC ignores a seek while a stream is still opening (HLS especially), so the seek waits
         // until the picture moves and is repeated until it holds. Nothing is reported before that.
@@ -138,7 +145,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         var reportedAt = System.nanoTime() / 1_000_000
         var lastState = PlaybackState.IDLE
         while (isActive) {
-            val now = player.snapshot()
+            val now = player.snapshot().playing(entry)
             // Progress is only known for a video that can seek, once it is where it should start.
             if (!resumed && now.state == PlaybackState.PLAYING && now.seekable && now.timeMs > 0) {
                 if (now.timeMs >= target - RESUME_SLACK_MS || seeks >= 5) { resumed = true; reportedAt = System.nanoTime() / 1_000_000 }
@@ -158,6 +165,8 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
             }
             // libVLC also reports a stream that never opened as ended; only one that played has finished.
             if (played && now.state == PlaybackState.ENDED && !seen.finished) { seen.finished = true; finish() }
+            // Paused again once it is back where it was, or at once when it has no place to go back to.
+            if (stayPaused[0] && resumed && now.state == PlaybackState.PLAYING && now.timeMs > 0) { stayPaused[0] = false; player.setPaused(true) }
             lastState = now.state
             if (now.state == PlaybackState.PLAYING) {
                 played = true
@@ -166,7 +175,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
                     subtitlesChecked = true
                     if (setup.settings.choices.subtitlesOff && now.subtitleTrack >= 0) player.selectSubtitles(-1)
                 }
-                if (now.seekable && now.timeMs > 0) resumeAt = now.timeMs
+                placeIn(entry, now)?.let { resumeAt = it }
             }
             snapshot = now
             outcome = PlaybackOutcome.of(now.state, played)
@@ -252,13 +261,29 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     }
     LaunchedEffect(canvas, fullScreen, controlsShown) { canvas.cursor = if (fullScreen && !controlsShown) blankCursor else java.awt.Cursor.getDefaultCursor() }
 
+    /** Plays the stream again in [picked], from the same place; VLC takes the limit only when a stream starts. */
+    fun choose(picked: Quality?) {
+        if (picked == quality) return
+        quality = picked
+        if (outcome == PlaybackOutcome.FINISHED) return
+        if (outcome == PlaybackOutcome.PLAYING || outcome == PlaybackOutcome.PAUSED) {
+            stayPaused[0] = outcome == PlaybackOutcome.PAUSED
+            resumeAt = placeIn(entry, snapshot) ?: 0
+        }
+        attempt++
+    }
+    fun readQualities() {
+        if (qualities == Qualities.Reading || qualities is Qualities.Listed) return
+        qualities = Qualities.Reading
+        scope.launch { qualities = reader.read(address) }
+    }
     val controls: @Composable (Modifier) -> Unit = { place ->
         PlayerControls(titleOf(entry).takeIf { fullScreen }, snapshot, outcome, setup, fullScreen, place, onMenu = { open -> menus += if (open) 1 else -1 },
             onRetry = { attempt++ }, onPause = ::requestPause, onSeek = { target -> scope.launch { player.seek(target) } },
             onAudio = { track -> setup.settings.audioChosen(track); scope.launch { player.selectAudio(track.id) } },
             onSubtitles = { track -> setup.settings.subtitlesChosen(track); scope.launch { player.selectSubtitles(track.id) } },
             onMute = { scope.launch { player.setMuted(!snapshot.muted) } }, onVolume = { level, done -> scope.launch { player.setVolume(level); done() } },
-            onFullScreen = { onFullScreen(!fullScreen) })
+            onFullScreen = { onFullScreen(!fullScreen) }, quality = QualityMenu(qualities, quality, ::readQualities, ::choose))
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (fullScreen) 0.dp else 10.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
@@ -278,6 +303,17 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     DisposableEffect(player) { onDispose { player.closeAndWait() } }
 }
 
+/** VLC reports a live HLS channel as a short video that can seek: the last half minute or so the server keeps. It is live. */
+internal fun PlayerSnapshot.playing(entry: PlaylistEntry) = if (entry.channel.kind == ContentKind.LIVE) copy(seekable = false) else this
+
+/**
+ * Where [entry] would carry on when its stream has to start again, or null when it has no such place. A plain playlist
+ * does not say whether an item is live, so a short one that does not look like a film or episode counts as live.
+ */
+internal fun placeIn(entry: PlaylistEntry, now: PlayerSnapshot): Long? =
+    now.timeMs.takeIf { it > 0 && now.seekable && now.lengthMs > 0 && (tracksProgress(entry) || now.lengthMs >= LONGEST_LIVE_WINDOW_MS) }
+
+private const val LONGEST_LIVE_WINDOW_MS = 5 * 60_000L
 private const val PROGRESS_EVERY_MS = 10_000L
 private const val RESUME_SLACK_MS = 3_000L
 private const val PENDING_MS = 1_500L

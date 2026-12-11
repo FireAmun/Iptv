@@ -93,6 +93,23 @@ class VlcPlayerTest {
         }
     }
 
+    /** A picked quality plays that version of the stream and no other, with the stream's own audio tracks. */
+    @Test fun aPickedQualityIsTheOneThatPlays() {
+        for (path in listOf("/player-tracks/quality-master.m3u8", "/quality/manifest.mpd")) for (height in listOf(180, 360)) served { server ->
+            val player = headless()
+            try {
+                runBlocking {
+                    val quality = (QualityReader().read(address(server, path)) as Qualities.Listed).choices.single { it.height == height }
+                    assertTrue(player.play(address(server, path), quality.mediaOptions()))
+                    await("playing $path in $height", detail = { "state ${player.snapshot().state}" }) { player.snapshot().let { it.state == PlaybackState.PLAYING && it.timeMs >= 1000 } }
+                    if (path.endsWith("m3u8")) assertEquals(2, player.snapshot().audioTracks.count { it.id >= 0 })
+                }
+            } finally { player.closeAndWait() }
+            val segments = generateSequence { server.takeRequest(10, java.util.concurrent.TimeUnit.MILLISECONDS) }.map { it.url.encodedPath }.filter { "/video-" in it && it.endsWith(".ts") }.toList()
+            assertTrue("$path in $height loaded $segments", segments.isNotEmpty() && segments.all { "/video-$height-" in it })
+        }
+    }
+
     /** Every picture mode and a custom subtitle look are accepted while a video plays. */
     @Test fun picturesAndSubtitleLooksAreAccepted() = playing("/player-tracks/master.m3u8", "--vout=dummy", "--aout=dummy", "--avcodec-hw=none",
         *SubtitleStyle(false, SubtitleSize.LARGE, SubtitleColour.YELLOW, SubtitleBackground.BOX, SubtitlePosition.RAISED).vlcOptions().toTypedArray()) { player ->
