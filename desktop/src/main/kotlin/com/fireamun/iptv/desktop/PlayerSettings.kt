@@ -280,7 +280,7 @@ class SleepTimer(private val now: () -> Long = { System.nanoTime() / 1_000_000 }
 }
 
 /** What the player needs from its window: the kept choices, the sleep timer and the window's keyboard shortcuts. */
-class PlayerSetup(val settings: DesktopSettings, val sleep: SleepTimer, val shortcuts: PlayerShortcuts = PlayerShortcuts())
+class PlayerSetup(val settings: DesktopSettings, val sleep: SleepTimer, val shortcuts: PlayerShortcuts = PlayerShortcuts(), val shape: WindowShape = WindowShape(), val onClose: () -> Unit = {})
 
 /** Without a window's own (a player on its own, in a test), choices are kept in memory only. */
 val LocalPlayerSetup = staticCompositionLocalOf { PlayerSetup(DesktopSettings(file = null), SleepTimer()) }

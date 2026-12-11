@@ -12,7 +12,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 | 2 | **First-launch Terms**, and Terms, Privacy and the support contact inside the app | Made in December 2026 | S | **Make** (owner, December 2026) | Done |
 | 3 | **Hidden categories**: leave categories out of every list | Made in December 2026 | S | **Make** (owner, December 2026) | Done |
 | 4 | **Parental PIN** that locks chosen categories | No locks | M | | **Make**, next |
-| 5 | **Picture-in-picture**: a small player that stays in view | The player fills its page or the screen | M | | **Make**, as a small window that stays on top |
+| 5 | **Picture-in-picture**: a small player that stays in view | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
 | 6 | **TV guide** in lists and the player, with a schedule per channel | None | L | **Skip** (owner, December 2026) | |
 | 7 | **Quality** menu for streams that offer several | Made in December 2026 | M | **Make** (owner, December 2026) | Done |
 | 8 | **Phone remote**: pair by QR code or number, move, type, send a playlist | None; keyboard and mouse | L | | **Skip** for now |
@@ -25,7 +25,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 - **Look:** colours, font, icons, wordmark, welcome animation, light and dark, the five highlight colours and the four text sizes. Both apps compile the same files.
 - **Library:** Live TV, Movies, Series, Favourites, Settings and Search pages; category chips and the searchable category list; posters with year, rating and heart; live channels as a list or a grid, with or without logos; film and series details; Continue Watching; seasons and episodes; hidden categories for each playlist.
 - **Playlists:** web address, file and server login; several saved, encrypted playlists; refresh, rename, edit login, remove; subscription status; the `http://` notice.
-- **Player:** continue where it stopped, seek, audio and subtitle tracks, remembered languages, picture size, subtitle look, sleep timer, next episode, and the quality of HLS and DASH streams.
+- **Player:** continue where it stopped, seek, audio and subtitle tracks, remembered languages, picture size, subtitle look, sleep timer, next episode, the quality of HLS and DASH streams, and a small player that stays in front.
 
 ## Done differently on Windows, on purpose
 
@@ -34,6 +34,7 @@ Sizes: **S** about one small change, **M** one full pull request, **L** several.
 - The **Privacy Policy** is a separate one for Windows: no usage statistics, no phone remote, and saved playlists stay after uninstalling.
 - In Arabic the **player's bar** still runs from left to right: it matches the ← and → keys.
 - The **Quality** menu shows one choice for each picture height, and picking one starts the stream again for a moment (from the same place in a film).
+- The **small player** is the app's own window made small, so the library waits until it is closed or brought back. Closing it leaves the app in the taskbar.
 - The list a channel was chosen from (or the series' episodes) stays **beside the player**.
 
 ## Only on Windows

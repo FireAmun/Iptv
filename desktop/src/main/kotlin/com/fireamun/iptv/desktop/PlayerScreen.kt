@@ -11,6 +11,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -29,8 +30,9 @@ internal fun PlayerTheme(content: @Composable () -> Unit) = CompositionLocalProv
 
 /**
  * The player's page: Back, the app's name and what is playing along the top; the [player]; and beside it the list it was
- * started from ([side], called [sideTitle]), which the button at the top hides. Full screen leaves only the player, which
- * keeps its place in the composition and carries on playing. [notice] sits under the player.
+ * started from ([side], called [sideTitle]), which the button at the top hides. Full screen and the small player leave
+ * only the player, which keeps its place in the composition and carries on playing. [notice] sits under the player, or
+ * over it with the controls when only the player shows.
  */
 @Composable
 internal fun PlayerPage(entry: PlaylistEntry, subtitle: String?, full: Boolean, marks: EntryMarks, sideTitle: String?, onBack: () -> Unit, onFavourite: (Boolean) -> Unit, onOptions: () -> Unit,
@@ -56,8 +58,8 @@ internal fun PlayerPage(entry: PlaylistEntry, subtitle: String?, full: Boolean, 
             Row(Modifier.fillMaxWidth().weight(1f).padding(start = if (full) 0.dp else 24.dp, end = if (full) 0.dp else 24.dp, bottom = if (full) 0.dp else 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (full) 0.dp else 16.dp)) {
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(if (full) 0.dp else 12.dp)) {
-                    player(Modifier.fillMaxWidth().weight(1f))
-                    notice()
+                    CompositionLocalProvider(LocalPlayerNotice provides if (full) notice else ({})) { player(Modifier.fillMaxWidth().weight(1f)) }
+                    if (!full) notice()
                 }
                 if (!full && sideTitle != null && sideOpen) Surface(Modifier.width(sideWidth).fillMaxHeight(), shape = RoundedCornerShape(16.dp), color = p.panel, contentColor = p.text) {
                     Column {
@@ -72,8 +74,8 @@ internal fun PlayerPage(entry: PlaylistEntry, subtitle: String?, full: Boolean, 
 }
 
 /**
- * The player's bar: the seek bar (or Live), Pause and Play, skips, tracks, the sleep timer, volume and full screen. It runs
- * from left to right in Arabic too, as time does on every player and as the Left and Right keys do.
+ * The player's bar: the seek bar (or Live), Pause and Play, skips, tracks, the sleep timer, volume, the small player and
+ * full screen. It runs from left to right in Arabic too, as time does on every player and as the Left and Right keys do.
  */
 @Composable
 internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: PlaybackOutcome, setup: PlayerSetup, fullScreen: Boolean, modifier: Modifier, onMenu: (Boolean) -> Unit,
@@ -86,8 +88,10 @@ internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: P
     val seekable = snapshot.seekable && snapshot.lengthMs > 0
     Surface(modifier, shape = RoundedCornerShape(16.dp), color = p.panel, contentColor = p.text, border = androidx.compose.foundation.BorderStroke(1.dp, p.outline.copy(alpha = .3f))) {
         BoxWithConstraints {
-        // In a small window the choices are icons without their names.
-        val compact = maxWidth < 700.dp
+        // In a small window the choices are icons without their names; in the smallest the seek bar does without the skips.
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val compact = maxWidth < 900.dp * scale
+        val tight = maxWidth < 620.dp * scale
         Column(Modifier.padding(horizontal = if (compact) 10.dp else 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             title?.let { Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (failed) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -108,12 +112,16 @@ internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: P
                     CinemaIconButton(if (playing) CinemaSymbol.PAUSE else CinemaSymbol.PLAY, if (playing) Words.pause() else Words.play(), { onPause(playing) }, Modifier.testTag("player_pause"), enabled = started,
                         tint = if (started) Cinema.Night else p.muted, size = 46.dp, round = true)
                 }
-                if (seekable) {
+                if (seekable && !tight) {
                     CinemaTextTool(Words.backTen(), Words.backTenLabel(), "player_rewind") { onSeek((snapshot.timeMs - SEEK_STEP_MS).coerceAtLeast(0)) }
                     CinemaTextTool(Words.forwardTen(), Words.forwardTenLabel(), "player_forward") { onSeek((snapshot.timeMs + SEEK_STEP_MS).coerceAtMost(snapshot.lengthMs)) }
-                } else if (started) Text(Words.liveNow(), Modifier.padding(start = 6.dp).background(p.focus.copy(alpha = .14f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp).testTag("player_live"),
-                    color = p.focus, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                if (!failed && !(compact && seekable)) Text(describe(outcome), Modifier.padding(start = 6.dp).weight(1f).testTag("player_state"), color = p.muted, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (started && !seekable) Box(if (tight) Modifier.weight(1f) else Modifier) {
+                    Text(Words.liveNow(), Modifier.padding(start = 6.dp).background(p.focus.copy(alpha = .14f), RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 3.dp).testTag("player_live"),
+                        color = p.focus, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+                // The live mark takes the room that is left in the smallest bar.
+                if (tight && started && !seekable) Unit
+                else if (!failed && !(compact && seekable)) Text(describe(outcome), Modifier.padding(start = 6.dp).weight(1f).testTag("player_state"), color = p.muted, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 else Spacer(Modifier.weight(1f))
                 // A picked track's language is remembered for the next videos, as on Android.
                 TrackMenu(CinemaSymbol.AUDIO, Words.audio(), "player_audio", snapshot.audioTracks, snapshot.audioTrack, minimum = 3, compact, onMenu, onAudio)
@@ -122,9 +130,10 @@ internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: P
                 SleepMenu(setup.sleep, compact, onMenu)
                 CinemaIconButton(if (snapshot.muted) CinemaSymbol.MUTED else CinemaSymbol.VOLUME, if (snapshot.muted) Words.unmute() else Words.mute(), onMute, Modifier.testTag("player_mute"))
                 var volume by remember { mutableStateOf<Float?>(null) }
-                CinemaSlider(volume ?: snapshot.volume.coerceIn(0, 100).toFloat(), { volume = it }, Modifier.width(if (compact) 76.dp else 110.dp).testTag("player_volume").semantics { contentDescription = Words.volume() }, 0f..100f) {
+                CinemaSlider(volume ?: snapshot.volume.coerceIn(0, 100).toFloat(), { volume = it }, Modifier.width(if (tight) 64.dp else if (compact) 76.dp else 110.dp).testTag("player_volume").semantics { contentDescription = Words.volume() }, 0f..100f) {
                     volume?.let { level -> onVolume(level.toInt()) { volume = null } }
                 }
+                CinemaIconButton(CinemaSymbol.SMALL_PLAYER, Words.smallPlayer(), setup.shape::enter, Modifier.testTag("player_small"))
                 CinemaIconButton(if (fullScreen) CinemaSymbol.LEAVE_FULL_SCREEN else CinemaSymbol.FULL_SCREEN, if (fullScreen) Words.leaveFullScreen() else Words.fullScreen(), onFullScreen, Modifier.testTag("player_fullscreen"))
             } }
         }
@@ -134,7 +143,7 @@ internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: P
 
 /** A small text button in the player's bar; [label] is what screen readers hear. */
 @Composable
-private fun CinemaTextTool(text: String, label: String, tag: String, onClick: () -> Unit) {
+internal fun CinemaTextTool(text: String, label: String, tag: String, onClick: () -> Unit) {
     CinemaTarget(onClick, Modifier.testTag(tag).semantics { contentDescription = label }, quiet = true) {
         Text(text, Modifier.padding(horizontal = 10.dp, vertical = 12.dp), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
     }

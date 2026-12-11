@@ -1,9 +1,13 @@
 package com.fireamun.iptv.desktop
 
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.semantics.getOrNull
 import com.fireamun.iptv.core.data.PlaylistEntry
@@ -314,6 +318,8 @@ class PlayerWindowTest {
         assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
         served { server ->
             val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests", com.fireamun.iptv.core.model.ContentKind.MOVIE), address(server, "/player-tracks/quality-master.m3u8"))
+            val sleep = SleepTimer()
+            val setup = PlayerSetup(DesktopSettings(file = null), sleep)
             lateinit var window: ComposeWindow
             lateinit var roots: Collection<RootForTest>
             SwingUtilities.invokeAndWait {
@@ -322,7 +328,7 @@ class PlayerWindowTest {
                     roots = composeRoots(this)
                     setSize(1100, 640)
                     setLocation(80, 80)
-                    setContent { PlayerTheme { CompositionLocalProvider(LocalPlayback provides androidx.compose.runtime.remember { PlaybackHooks(startAtMs = 6_000) }) { PlayerPane(entry, Modifier.fillMaxSize()) } } }
+                    setContent { PlayerTheme { CompositionLocalProvider(LocalPlayerSetup provides setup, LocalPlayback provides androidx.compose.runtime.remember { PlaybackHooks(startAtMs = 6_000) }) { PlayerPane(entry, Modifier.fillMaxSize()) } } }
                     isVisible = true
                 }
             }
@@ -344,6 +350,17 @@ class PlayerWindowTest {
                 await("playing from 6 s") { text("player_state") == Words.playing() && (position() ?: 0f) > 5_500f }
                 click("player_pause")
                 await("paused") { text("player_state") == Words.paused() }
+                // A menu takes the keyboard while it is open: Esc closes it, and the down arrow and Enter choose in it.
+                fun menus() = onUi { java.awt.Window.getWindows().count { it !== window && it.isShowing } }
+                fun type(vararg keys: Int) = Robot().run { for (key in keys) { keyPress(key); keyRelease(key); delay(200) } }
+                onUi { window.toFront() }
+                Thread.sleep(500)
+                click("player_sleep"); await("the sleep menu") { menus() == 1 }; Thread.sleep(500)
+                type(java.awt.event.KeyEvent.VK_ESCAPE); await("Esc to close the menu") { menus() == 0 }
+                assertEquals(null, sleep.minutesLeft())
+                click("player_sleep"); await("the sleep menu") { menus() == 1 }; Thread.sleep(500)
+                type(java.awt.event.KeyEvent.VK_DOWN, java.awt.event.KeyEvent.VK_ENTER); await("Enter to choose") { menus() == 0 }
+                assertTrue("Nothing was chosen", sleep.minutesLeft() != null)
                 val paused = position()!!
                 requests()
                 click("player_quality")
@@ -389,26 +406,26 @@ class PlayerWindowTest {
         served { server ->
             val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests"), address(server, "/player-tracks/master.m3u8"))
             val list = listOf(entry, PlaylistEntry(Channel(2, "Another channel", "Tests"), address(server, "/synthetic-test.mp4")))
-            val full = androidx.compose.runtime.mutableStateOf(false)
+            val shape = WindowShape()
             val created = java.util.concurrent.atomic.AtomicInteger()
             lateinit var window: ComposeWindow
             SwingUtilities.invokeAndWait {
                 window = ComposeWindow().apply {
                     title = "Amar Iptv full screen check"
-                    isUndecorated = true
                     setSize(1200, 700)
                     setLocation(60, 60)
                     setContent {
                         DesktopTheme(PlayerChoices()) {
-                            PlayerPage(entry, "Tests", full.value, EntryMarks(favourite = true, canMark = true, detail = null), "Live TV", onBack = {}, onFavourite = {}, onOptions = {}, notice = {},
+                            PlayerPage(entry, "Tests", shape.fullScreen, EntryMarks(favourite = true, canMark = true, detail = null), "Live TV", onBack = {}, onFavourite = {}, onOptions = {}, notice = {},
                                 side = { place -> CatalogueList(list, androidx.compose.foundation.lazy.rememberLazyListState(), true, false, { EntryMarks(false, true, null) }, {}, { _, _ -> }, place, current = entry, sidePadding = androidx.compose.ui.unit.Dp(8f)) }) { place ->
                                 androidx.compose.runtime.remember { created.incrementAndGet() }
-                                PlayerPane(entry, place, full.value, { full.value = it })
+                                PlayerPane(entry, place, shape.fullScreen, { on -> if (on) shape.enterFullScreen() else shape.leave() })
                             }
                         }
                     }
                     isVisible = true
                 }
+                shape.attach(window)
             }
             val robot = Robot()
             fun capture(name: String): java.awt.image.BufferedImage {
@@ -433,7 +450,7 @@ class PlayerWindowTest {
                 Thread.sleep(500)
                 capture("player-page.png")
                 robot.mouseMove(500, 300)
-                SwingUtilities.invokeAndWait { full.value = true }
+                SwingUtilities.invokeAndWait { shape.enterFullScreen() }
                 Thread.sleep(1_500)
                 val shown = panel(capture("player-full-controls.png"))
                 Thread.sleep(4_000)
@@ -441,9 +458,193 @@ class PlayerWindowTest {
                 robot.mouseMove(560, 320); robot.delay(250); robot.mouseMove(600, 340)
                 Thread.sleep(800)
                 val again = panel(capture("player-full-again.png"))
+                // The controls' window covers the whole video; a double-click between them still reaches it.
+                robot.mouseMove(600, 300)
+                repeat(2) { robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK); robot.delay(60) }
+                Thread.sleep(1_000)
+                assertEquals("full screen after a double-click", false, shape.fullScreen)
                 assertTrue("The controls do not float over the video ($shown% panel)", shown > 60)
                 assertTrue("The controls stayed over the video ($hidden% panel)", hidden < 40)
                 assertTrue("The controls did not come back ($again% panel)", again > 60)
+                assertEquals("times the player was created", 1, created.get())
+            } finally {
+                SwingUtilities.invokeAndWait { window.dispose() }
+            }
+        }
+    }
+
+    /**
+     * The small player in a real window: in the corner, without a frame and in front, still playing; the mouse moves and
+     * resizes it, a double-click goes back; and the window returns to where it was, from maximised and full screen too.
+     */
+    @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+    @Test fun theSmallPlayerKeepsPlayingInFront() {
+        assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
+        assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
+        served { server ->
+            val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests"), address(server, "/synthetic-test.mp4"))
+            val shape = WindowShape()
+            val setup = PlayerSetup(DesktopSettings(file = null), SleepTimer(), PlayerShortcuts(), shape)
+            val created = java.util.concurrent.atomic.AtomicInteger()
+            val next = androidx.compose.runtime.mutableStateOf(false)
+            val nextPlayed = java.util.concurrent.atomic.AtomicInteger()
+            lateinit var window: ComposeWindow
+            val usual = Rectangle(140, 90, 1100, 700)
+            SwingUtilities.invokeAndWait {
+                window = ComposeWindow().apply {
+                    title = "Amar Iptv small player check"
+                    minimumSize = SMALLEST_WINDOW
+                    bounds = usual
+                    setContent(onPreviewKeyEvent = { event ->
+                        if (event.type == KeyEventType.KeyUp) setup.shortcuts.released(event.key)
+                        setup.shortcuts.handle(event.key, event.type == KeyEventType.KeyDown)
+                    }) {
+                        DesktopTheme(PlayerChoices()) {
+                            CompositionLocalProvider(LocalPlayerSetup provides setup) {
+                                PlayerPage(entry, "Tests", shape.fullScreen || shape.small, EntryMarks(favourite = true, canMark = true, detail = null), null, onBack = {}, onFavourite = {}, onOptions = {},
+                                    notice = { if (next.value) UpNextCard(entry, 7, { nextPlayed.incrementAndGet() }, {}, Modifier.fillMaxWidth(), small = shape.small) }, side = {}) { place ->
+                                    androidx.compose.runtime.remember { created.incrementAndGet() }
+                                    PlayerPane(entry, place, shape.fullScreen) { on -> if (on) shape.enterFullScreen() else shape.leave() }
+                                }
+                            }
+                        }
+                    }
+                    isVisible = true
+                }
+                shape.attach(window)
+            }
+            val robot = Robot().apply { autoDelay = 30 }
+            fun <T> onUi(block: () -> T): T { var result: Result<T>? = null; SwingUtilities.invokeAndWait { result = runCatching(block) }; return result!!.getOrThrow() }
+            fun settle(block: () -> Unit) { onUi(block); Thread.sleep(1_500) }
+            fun capture(name: String, around: Int = 0): java.awt.image.BufferedImage = robot.createScreenCapture(onUi { window.bounds.apply { grow(around, around) } }).also { image ->
+                System.getProperty("desktop.screenshots")?.let { folder -> File(folder).mkdirs(); ImageIO.write(image, "png", File(folder, name)) }
+            }
+            fun coloured(image: java.awt.image.BufferedImage): Int {
+                var found = 0; var all = 0
+                for (y in image.height / 4 until image.height * 3 / 4 step 3) for (x in image.width / 4 until image.width * 3 / 4 step 3) {
+                    val rgb = image.getRGB(x, y); val r = rgb shr 16 and 0xff; val g = rgb shr 8 and 0xff; val b = rgb and 0xff
+                    all++; if (maxOf(r, g, b) - minOf(r, g, b) > 60) found++
+                }
+                return found * 100 / all
+            }
+            /** How dark the right half of the bottom bar's place is. */
+            fun bars(image: java.awt.image.BufferedImage): Int {
+                var dark = 0; var all = 0
+                for (y in image.height - 60 until image.height - 20 step 3) for (x in image.width * 3 / 5 until image.width - 70 step 3) {
+                    val rgb = image.getRGB(x, y); all++
+                    if (maxOf(rgb shr 16 and 0xff, rgb shr 8 and 0xff, rgb and 0xff) < 50) dark++
+                }
+                return dark * 100 / all
+            }
+            fun drag(fromX: Int, fromY: Int, dx: Int, dy: Int) {
+                robot.mouseMove(fromX, fromY); robot.mousePress(InputEvent.BUTTON1_DOWN_MASK)
+                for (step in 1..10) robot.mouseMove(fromX + dx * step / 10, fromY + dy * step / 10)
+                robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(600)
+            }
+            try {
+                Thread.sleep(6_000)
+                settle { window.toFront() }
+                capture("small-before.png")
+                val frame = onUi { window.insets.top }
+                assertTrue("The window has a title bar at first", frame > 0)
+
+                settle { shape.enter() }
+                val first = onUi { window.bounds }
+                assertEquals(java.awt.Dimension(SMALL_WIDTH, 270), first.size)
+                assertEquals("title bar", 0, onUi { window.insets.top })
+                assertTrue(onUi { window.isAlwaysOnTop })
+                capture("small-open.png", 30)
+
+                // The next episode's card floats above the bottom bar, where the mouse reaches it.
+                settle { next.value = true }
+                capture("small-next.png", 30)
+                robot.mouseMove(first.x + first.width - 38, first.y + first.height - 100); robot.delay(300)
+                robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK)
+                settle { next.value = false }
+                assertEquals("Play now", 1, nextPlayed.get())
+
+                drag(first.centerX.toInt(), first.centerY.toInt(), -300, -200)
+                assertEquals(Rectangle(first.x - 300, first.y - 200, first.width, first.height), onUi { window.bounds })
+                capture("small-moved.png", 30)
+                drag(first.x - 300 + 2, first.y - 200 + 2, -160, -90)
+                assertEquals(Rectangle(first.x - 460, first.y - 290, 640, 360), onUi { window.bounds })
+                capture("small-resized.png", 30)
+                // The bars take the new width, then go when the mouse rests.
+                val wide = bars(robot.createScreenCapture(onUi { window.bounds }))
+                assertTrue("The bars do not fit the new size ($wide% dark)", wide > 60)
+                Thread.sleep(3_500)
+                val picture = coloured(capture("small-video.png", 30))
+                assertTrue("The video does not fill the small player ($picture% coloured)", picture > 60)
+                val rest = bars(robot.createScreenCapture(onUi { window.bounds }))
+                assertTrue("The bars stayed over the video ($rest% dark)", rest < 30)
+
+                // A double-click goes back to the window as it was.
+                val shown = onUi { window.bounds }
+                robot.mouseMove(shown.centerX.toInt(), shown.centerY.toInt())
+                repeat(2) { robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK) }
+                Thread.sleep(1_500)
+                assertEquals(false, shape.small)
+                assertEquals(usual, onUi { window.bounds })
+                assertEquals(frame, onUi { window.insets.top })
+                assertEquals(false, onUi { window.isAlwaysOnTop })
+                capture("small-after.png")
+
+                // It opens where it was last, also from a maximised window, which comes back maximised.
+                settle { window.placement = androidx.compose.ui.window.WindowPlacement.Maximized }
+                settle { shape.enter() }
+                assertEquals(shown, onUi { window.bounds })
+                settle { shape.leave() }
+                assertEquals(androidx.compose.ui.window.WindowPlacement.Maximized, onUi { window.placement })
+                settle { window.placement = androidx.compose.ui.window.WindowPlacement.Floating }
+                assertEquals(usual, onUi { window.bounds })
+
+                // From full screen and to it: the whole screen, also while the controls open and close over it, and Windows' taskbar under it.
+                val screen = onUi { window.graphicsConfiguration.bounds }
+                settle { shape.enterFullScreen() }
+                assertEquals(screen, onUi { window.bounds })
+                settle { shape.enter() }
+                assertEquals(shown, onUi { window.bounds })
+                assertTrue(onUi { window.isAlwaysOnTop })
+                settle { shape.enterFullScreen() }
+                assertEquals(screen, onUi { window.bounds })
+                assertEquals(false, onUi { window.isAlwaysOnTop })
+                Thread.sleep(4_000)
+                assertTrue("The video does not fill the screen", coloured(capture("full-video.png")) > 60)
+                assertEquals(screen, onUi { window.bounds })
+                settle { shape.leave() }
+                assertEquals(usual, onUi { window.bounds })
+                assertEquals(frame, onUi { window.insets.top })
+
+                // The keyboard stays with the player: P opens and leaves it, also after a click on a bar or the video.
+                fun press(key: Int = java.awt.event.KeyEvent.VK_P) { robot.keyPress(key); robot.keyRelease(key); Thread.sleep(1_500) }
+                fun click(x: Int, y: Int) { robot.mouseMove(x, y); robot.delay(300); robot.mousePress(InputEvent.BUTTON1_DOWN_MASK); robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK); Thread.sleep(800) }
+                fun focus() = onUi { java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().focusOwner.toString() }
+                settle { window.toFront() }
+                press(); assertTrue("P opens the small player; focus ${focus()}", shape.small)
+                press(); assertEquals("P leaves the small player; focus ${focus()}", false, shape.small)
+                press(); click(shown.x + 120, shown.y + 28)
+                press(); assertEquals("P after a click on a bar; focus ${focus()}", false, shape.small)
+                press(); click(shown.centerX.toInt(), shown.centerY.toInt())
+                press(); assertEquals("P after a click on the video; focus ${focus()}", false, shape.small)
+
+                // F fills the screen from the small player and from the window, where its controls float too, and goes back.
+                val full = java.awt.event.KeyEvent.VK_F
+                fun place() = onUi { if (window.isMinimized) null else window.bounds }
+                press(); press(full)
+                assertEquals(false, shape.small)
+                assertEquals(screen, place())
+                press(full); assertEquals(usual, place())
+                press(full); assertEquals(screen, place())
+                robot.mouseMove(screen.centerX.toInt(), screen.centerY.toInt()); Thread.sleep(800)
+                capture("full-from-window.png")
+                press(full); assertEquals(usual, place())
+
+                // Closed, it waits in the taskbar and comes back as it was.
+                settle { shape.enter() }
+                settle { shape.leave(minimise = true) }
+                assertTrue(onUi { window.isMinimized })
+                settle { window.isMinimized = false }
+                assertEquals(usual, onUi { window.bounds })
                 assertEquals("times the player was created", 1, created.get())
             } finally {
                 SwingUtilities.invokeAndWait { window.dispose() }

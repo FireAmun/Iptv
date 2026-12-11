@@ -31,7 +31,6 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -72,13 +71,7 @@ fun main() {
 
 private fun app() = application {
     val state = rememberWindowState(size = DpSize(1280.dp, 800.dp), position = WindowPosition(Alignment.Center))
-    // Full screen remembers where the window was, to go back to it.
-    var before by remember { mutableStateOf(WindowPlacement.Floating) }
-    val fullScreen = state.placement == WindowPlacement.Fullscreen
-    fun setFullScreen(on: Boolean) {
-        if (on == fullScreen) return
-        if (on) { before = state.placement; state.placement = WindowPlacement.Fullscreen } else state.placement = before
-    }
+    val shape = remember { WindowShape() }
     val shortcuts = remember { PlayerShortcuts() }
     val settings = remember { DesktopSettings() }
     // Keys reach the player before any button: Space pauses rather than pressing the button that has focus. Dialogs and
@@ -86,22 +79,24 @@ private fun app() = application {
     Window(onCloseRequest = ::exitApplication, title = "Amar Iptv", state = state, icon = AppIcon, onPreviewKeyEvent = { event ->
         val down = event.type == KeyEventType.KeyDown
         if (event.type == KeyEventType.KeyUp) shortcuts.released(event.key)
-        if (fullScreen && down && event.key == Key.Escape) { setFullScreen(false); true }
+        if ((shape.small || shape.fullScreen) && down && event.key == Key.Escape) { shape.leave(); true }
         else shortcuts.handle(event.key, down, event.isCtrlPressed, event.isAltPressed, event.isMetaPressed)
     }) {
         val dark = settings.choices.dark ?: isSystemInDarkTheme()
         LaunchedEffect(window, dark) { styleTitleBar(window, dark) }
-        LaunchedEffect(window) { window.minimumSize = java.awt.Dimension(860, 600) }
+        LaunchedEffect(window) { window.minimumSize = SMALLEST_WINDOW }
+        DisposableEffect(window) { onDispose(shape.attach(window)) }
         TermsGate(settings, onDecline = ::exitApplication) { DesktopApp(settings = settings, openFile = {
             FileDialog(null as Frame?, Words.choosePlaylist(), FileDialog.LOAD).apply { isVisible = true }
                 .let { dialog -> dialog.file?.let { File(dialog.directory, it).path } }
-        }, fullScreen = fullScreen, onFullScreen = ::setFullScreen, shortcuts = shortcuts, intro = true) }
+        }, fullScreen = shape.fullScreen, onFullScreen = { on -> if (on) shape.enterFullScreen() else if (shape.fullScreen) shape.leave() }, shortcuts = shortcuts, shape = shape, intro = true) }
     }
 }
 
 /** The Android app's theme with the choices made in Settings: language (and its direction), light or dark, highlight colour and text size. */
 @Composable
 internal fun DesktopTheme(choices: PlayerChoices, content: @Composable () -> Unit) {
+    remember { popupKeys }
     val density = LocalDensity.current
     CompositionLocalProvider(LocalArabic provides AppLanguage.arabic, LocalDarkChoice provides choices.dark, LocalAccent provides choices.display.accent,
         LocalDensity provides Density(density.density, density.fontScale * choices.display.textSize.scale)) { AppDirection { CinemaTheme(content) } }
@@ -115,6 +110,7 @@ fun DesktopApp(
     settings: DesktopSettings = remember { DesktopSettings() },
     sleep: SleepTimer = remember { SleepTimer() },
     shortcuts: PlayerShortcuts = remember { PlayerShortcuts() },
+    shape: WindowShape = remember { WindowShape() },
     openFile: () -> String?,
     fullScreen: Boolean = false,
     onFullScreen: (Boolean) -> Unit = {},
@@ -123,11 +119,11 @@ fun DesktopApp(
         { entry, modifier, full, setFull -> PlayerPane(entry, modifier, full, setFull) },
 ) {
     AppLanguage.Follow(settings)
-    DesktopTheme(settings.choices) { Library(library, saved, settings, sleep, shortcuts, openFile, fullScreen, onFullScreen, intro, player) }
+    DesktopTheme(settings.choices) { Library(library, saved, settings, sleep, shortcuts, shape, openFile, fullScreen, onFullScreen, intro, player) }
 }
 
 @Composable
-private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: DesktopSettings, sleep: SleepTimer, shortcuts: PlayerShortcuts, openFile: () -> String?, fullScreen: Boolean,
+private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: DesktopSettings, sleep: SleepTimer, shortcuts: PlayerShortcuts, shape: WindowShape, openFile: () -> String?, fullScreen: Boolean,
     onFullScreen: (Boolean) -> Unit, intro: Boolean, player: @Composable (PlaylistEntry, Modifier, Boolean, (Boolean) -> Unit) -> Unit) {
     val scope = rememberCoroutineScope()
     var address by remember { mutableStateOf("") }
@@ -390,7 +386,8 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
         if (isSeries(entry) || entry.channel.kind == ContentKind.MOVIE) detail = entry
         else playFrom(entry, group?.let(::named) ?: if (page == LibraryPage.FAVOURITES && recent) Words.recentlyWatched() else page.label(), shown)
     }
-    fun closePlayer() { selected = null; queue = null; onFullScreen(false) }
+    /** Closing the small player leaves the app in the taskbar, as on Android: other work is in front. */
+    fun closePlayer() { selected = null; queue = null; if (shape.small) shape.leave(minimise = true) else onFullScreen(false) }
     fun marksOf(entry: PlaylistEntry): EntryMarks = keys[entry].let { key -> EntryMarks(key != null && key in marks.favourites, key != null, progressLabel(entry, key, marks)) }
     fun favourite(entry: PlaylistEntry, on: Boolean) { keys[entry]?.let { key -> mark { it.favourite(key, on) } } }
 
@@ -419,7 +416,7 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     }
     // Closing the player turns the timer off; changing channel keeps it counting.
     val playing = selected != null
-    LaunchedEffect(playing) { if (!playing) sleep.cancel() }
+    LaunchedEffect(playing) { if (!playing) { sleep.cancel(); shape.leave() } }
 
     // What stopped part way in the page's section, newest first; Series also offers the series watched lately.
     val watching = remember(page, group, inPage, marks, keys) {
@@ -439,6 +436,9 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     }
 
     val playingNow = selected
+    // Only the player shows, without the rest of its page.
+    val bare = fullScreen || shape.small
+    val closing by rememberUpdatedState(::closePlayer)
     if (playingNow != null) {
         val shownQueue = queue
         val onSeries = playingSeries?.takeIf { playingEpisodes.isNotEmpty() }
@@ -448,15 +448,15 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
         }
         PlayerPage(playingNow,
             playingSeries?.let { listOfNotNull(titleOf(it), playingNow.channel.season?.let { number -> Words.season(number) }).joinToString(" · ") } ?: groupOf(playingNow),
-            fullScreen, marksOf(playingSeries ?: playingNow), if (onSeries != null) Words.episodes() else shownQueue?.first, onBack = ::closePlayer, onFavourite = { favourite(playingSeries ?: playingNow, it) }, onOptions = { playerOptions = true },
+            bare, marksOf(playingSeries ?: playingNow), if (onSeries != null) Words.episodes() else shownQueue?.first, onBack = ::closePlayer, onFavourite = { favourite(playingSeries ?: playingNow, it) }, onOptions = { playerOptions = true },
             notice = {
-                if (!fullScreen) error?.let { Text(it(), Modifier.testTag("error"), color = cinemaPalette().error) }
+                if (!bare) error?.let { Text(it(), Modifier.testTag("error"), color = cinemaPalette().error) }
                 // At the end of an episode the next one in its series starts after a countdown, unless turned off
-                // or cancelled. The card sits under the player: nothing can be drawn over VLC's video window.
+                // or cancelled. The card sits under the player, or floats over it with the controls.
                 val upNext = playingNow.takeIf { it === finished && settings.choices.autoplayNext && !upNextCancelled }?.let { nextEpisode(playingEpisodes, it) }
                 if (upNext != null) {
                     val seconds = rememberUpNextCountdown(upNext) { playNext(upNext) }
-                    UpNextCard(upNext, seconds, onPlay = { playNext(upNext) }, onCancel = { upNextCancelled = true }, Modifier.fillMaxWidth())
+                    UpNextCard(upNext, seconds, onPlay = { playNext(upNext) }, onCancel = { upNextCancelled = true }, Modifier.fillMaxWidth(), small = shape.small)
                 }
             },
             side = { place ->
@@ -465,7 +465,7 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
                     current = playingNow, sidePadding = 8.dp)
             }) { place ->
             CompositionLocalProvider(
-                LocalPlayerSetup provides remember(settings, sleep, shortcuts) { PlayerSetup(settings, sleep, shortcuts) },
+                LocalPlayerSetup provides remember(settings, sleep, shortcuts, shape) { PlayerSetup(settings, sleep, shortcuts, shape, onClose = { closing() }) },
                 LocalPlayback provides remember(playingNow, startAt, starts) { hooksFor(playingNow, startAt) },
             ) { player(playingNow, place, fullScreen, onFullScreen) }
         }

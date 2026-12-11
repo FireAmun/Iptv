@@ -303,6 +303,8 @@ object Words {
     val keySeek = Phrase("Back or forward 10 seconds", "رجوع أو تقديم 10 ثوانٍ")
     val keyVolume = Phrase("Volume up or down", "رفع الصوت أو خفضه")
     val keyMute = Phrase("Mute or unmute", "كتم الصوت أو إعادته")
+    val keySmallPlayer = Phrase("Small player that stays in front", "مشغّل مصغّر يبقى في المقدمة")
+    val keyLeave = Phrase("Leave full screen or the small player", "الخروج من ملء الشاشة أو من المشغّل المصغّر")
     val keyboardDetail = Phrase("They work while a video shows.", "تعمل أثناء عرض الفيديو.")
     val about = Phrase("Legal & About", "القانونية وحول التطبيق")
     val aboutBody = Phrase("Amar Iptv for Windows (preview). It is free and does not provide channels; it plays the playlists you add.", "تطبيق Amar Iptv لنظام Windows (نسخة تجريبية). التطبيق مجاني ولا يقدّم قنوات، بل يشغّل القوائم التي تضيفها.")
@@ -349,6 +351,9 @@ object Words {
     val unmute = Phrase("Unmute", "إعادة الصوت")
     val fullScreen = Phrase("Full screen", "ملء الشاشة")
     val leaveFullScreen = Phrase("Leave full screen", "الخروج من ملء الشاشة")
+    val smallPlayer = Phrase("Small player", "المشغّل المصغّر")
+    val leaveSmallPlayer = Phrase("Back to the window", "العودة إلى النافذة")
+    val closePlayer = Phrase("Close player", "إغلاق المشغّل")
     val sleep = Phrase("Sleep", "النوم")
     val minutesLeft = Phrase("%s min", "\u2067%s د\u2069")
     // The choices are 15 to 120 minutes, all of which take the same Arabic form.

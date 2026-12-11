@@ -3,7 +3,7 @@ package com.fireamun.iptv.desktop
 import androidx.compose.ui.input.key.Key
 
 /** What a key asks of the player. */
-enum class PlayerCommand { PLAY_PAUSE, BACK, FORWARD, LOUDER, QUIETER, MUTE, FULL_SCREEN }
+enum class PlayerCommand { PLAY_PAUSE, BACK, FORWARD, LOUDER, QUIETER, MUTE, FULL_SCREEN, SMALL_PLAYER }
 
 /** How far the arrow keys seek and change the volume. */
 internal const val SEEK_STEP_MS = 10_000L
@@ -11,8 +11,8 @@ internal const val VOLUME_STEP = 5
 
 /**
  * The player's keys: Space (or the keyboard's play/pause key) pauses and plays, Left and Right go back and forward 10
- * seconds, Up and Down change the volume, M mutes and F toggles full screen. Esc leaves full screen (the window handles
- * it). Keys held with Ctrl, Alt or the Windows key are left to the system.
+ * seconds, Up and Down change the volume, M mutes, F toggles full screen and P the small player. Esc leaves either (the
+ * window handles it). Keys held with Ctrl, Alt or the Windows key are left to the system.
  */
 internal fun playerCommand(key: Key, ctrl: Boolean = false, alt: Boolean = false, meta: Boolean = false): PlayerCommand? {
     if (ctrl || alt || meta) return null
@@ -24,6 +24,7 @@ internal fun playerCommand(key: Key, ctrl: Boolean = false, alt: Boolean = false
         Key.DirectionDown -> PlayerCommand.QUIETER
         Key.M -> PlayerCommand.MUTE
         Key.F -> PlayerCommand.FULL_SCREEN
+        Key.P -> PlayerCommand.SMALL_PLAYER
         else -> null
     }
 }
@@ -35,7 +36,8 @@ internal val SHORTCUT_HELP = listOf(
     "↑ ↓" to Words.keyVolume,
     "M" to Words.keyMute,
     "F" to Words.fullScreen,
-    "Esc" to Words.leaveFullScreen,
+    "P" to Words.keySmallPlayer,
+    "Esc" to Words.keyLeave,
 )
 
 /**
@@ -68,7 +70,7 @@ class PlayerShortcuts {
 
     /**
      * True when the key was a player shortcut and the player acted on it, so the key goes no further. A key held down
-     * repeats: seeking and volume follow the repeats, but pause, mute and full screen change once per press.
+     * repeats: seeking and volume follow the repeats, but pause, mute, full screen and the small player change once per press.
      */
     fun handle(key: Key, down: Boolean, ctrl: Boolean = false, alt: Boolean = false, meta: Boolean = false): Boolean {
         if (!down || typing) return false
@@ -79,6 +81,6 @@ class PlayerShortcuts {
     }
 
     private companion object {
-        val TOGGLES = setOf(PlayerCommand.PLAY_PAUSE, PlayerCommand.MUTE, PlayerCommand.FULL_SCREEN)
+        val TOGGLES = setOf(PlayerCommand.PLAY_PAUSE, PlayerCommand.MUTE, PlayerCommand.FULL_SCREEN, PlayerCommand.SMALL_PLAYER)
     }
 }

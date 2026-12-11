@@ -52,15 +52,20 @@ fun rememberUpNextCountdown(next: PlaylistEntry, onPlay: () -> Unit): Int {
     return seconds
 }
 
-/** Shown under the episode that ended: Play now starts the next one at once and Cancel stays on this one. */
+/** Shown under the episode that ended: Play now starts the next one at once and Cancel stays on this one. In the [small] player both are icons. */
 @Composable
-fun UpNextCard(next: PlaylistEntry, seconds: Int, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier) {
+fun UpNextCard(next: PlaylistEntry, seconds: Int, onPlay: () -> Unit, onCancel: () -> Unit, modifier: Modifier = Modifier, small: Boolean = false) {
     val p = cinemaPalette()
     Surface(modifier.testTag("up_next"), shape = RoundedCornerShape(16.dp), color = p.panel, contentColor = p.text, border = BorderStroke(1.dp, p.outline)) {
-        Row(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.padding(horizontal = if (small) 10.dp else 16.dp, vertical = if (small) 4.dp else 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(if (small) 4.dp else 12.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(Words.nextEpisodeIn(seconds), Modifier.testTag("up_next_countdown"), color = p.muted, style = MaterialTheme.typography.labelLarge)
                 Text(episodeName(next), Modifier.testTag("up_next_title"), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (small) {
+                CinemaIconButton(CinemaSymbol.CLOSE, Words.cancel(), onCancel, Modifier.testTag("up_next_cancel"), size = 36.dp)
+                CinemaIconButton(CinemaSymbol.PLAY, Words.playNow(), onPlay, Modifier.testTag("up_next_play"), size = 36.dp, tint = p.focus)
+                return@Row
             }
             CinemaButton(Words.cancel(), onCancel, Modifier.testTag("up_next_cancel"))
             CinemaButton(Words.playNow(), onPlay, Modifier.testTag("up_next_play"), icon = CinemaSymbol.PLAY, primary = true)
