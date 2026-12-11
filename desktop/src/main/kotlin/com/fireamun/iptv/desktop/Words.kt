@@ -136,6 +136,8 @@ object Words {
     val nothingHere = Phrase("Nothing here yet", "لا توجد نتائج هنا")
     val tryAnotherSearch = Phrase("Try another search.", "جرّب بحثًا آخر.")
     val nothingHereBody = Phrase("Try another category or search. Add or refresh a playlist in Settings.", "جرّب تصنيفًا أو بحثًا آخر. يمكنك إضافة قائمة أو تحديثها من الإعدادات.")
+    val allHidden = Phrase("Everything here is hidden", "كل ما هنا مخفي")
+    val allHiddenBody = Phrase("You hid the categories of this page. Bring them back in Settings, under Display.", "أخفيت تصنيفات هذه الصفحة. يمكنك إظهارها من الإعدادات، ضمن العرض.")
     val startOver = Phrase("Start over", "البدء من جديد")
     val continueAt = Phrase("Continue at %s", "متابعة من %s")
     val youStoppedAt = Phrase("You stopped watching at %s.", "توقفت عن المشاهدة عند %s.")
@@ -184,8 +186,8 @@ object Words {
     val playlist = Phrase("Playlist", "قائمة تشغيل")
 
     // What went wrong
-    val marksUnread = Phrase("The favourites and recently watched channels of this playlist could not be read. New ones are saved from now on.", "تعذّرت قراءة المفضلة وما شوهد مؤخرًا في هذه القائمة. سيُحفظ الجديد منها من الآن.")
-    val marksUnsaved = Phrase("Favourites and recently watched could not be saved on this computer.", "تعذّر حفظ المفضلة وما شوهد مؤخرًا على هذا الكمبيوتر.")
+    val marksUnread = Phrase("The favourites, recently watched channels and hidden categories of this playlist could not be read. New ones are saved from now on.", "تعذّرت قراءة المفضلة وما شوهد مؤخرًا والتصنيفات المخفية في هذه القائمة. سيُحفظ الجديد منها من الآن.")
+    val marksUnsaved = Phrase("Favourites, recently watched and hidden categories could not be saved on this computer.", "تعذّر حفظ المفضلة وما شوهد مؤخرًا والتصنيفات المخفية على هذا الكمبيوتر.")
     val loginInUse = Phrase("Another saved playlist already uses this server and user name.", "تستخدم قائمة محفوظة أخرى هذا الخادم واسم المستخدم.")
     val openFailed = Phrase("The playlist could not be opened.", "تعذّر فتح قائمة التشغيل.")
     val openedUnsaved = Phrase("The playlist opened, but it could not be saved on this computer.", "فُتحت القائمة، لكن تعذّر حفظها على هذا الكمبيوتر.")
@@ -252,6 +254,12 @@ object Words {
     val categoryOrder = Phrase("Category order", "ترتيب التصنيفات")
     val aToZ = Phrase("A to Z", "أبجدي")
     val playlistOrder = Phrase("Playlist order", "ترتيب القائمة")
+    val hiddenCategories = Phrase("Hidden categories", "التصنيفات المخفية")
+    val hiddenCategoriesDetail = Phrase("Hidden categories leave the open playlist's lists, search and favourites. They are not a lock: anyone can bring them back here.",
+        "لا تظهر التصنيفات المخفية في صفحات القائمة المفتوحة ولا في بحثها ولا في مفضلتها. هذا ليس قفلًا: يمكن لأي شخص إظهارها من هنا.")
+    val hiddenCount = Phrase("%s · %s hidden", "%s · %s مخفية")
+    val hiddenNoPlaylist = Phrase("Open a playlist to choose categories to hide.", "افتح قائمة تشغيل لاختيار التصنيفات المخفية.")
+    val categoriesToHide = Phrase("Categories to hide", "اختر التصنيفات لإخفائها")
 
     // Settings: player
     val player = Phrase("Player", "المشغّل")

@@ -5,6 +5,7 @@ import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.data.WatchProgress
 import com.fireamun.iptv.core.data.XtreamConnection
 import com.fireamun.iptv.core.model.Channel
+import com.fireamun.iptv.core.model.CategoryLocks
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.MAX_CATALOGUE_ENTRIES
@@ -303,7 +304,7 @@ class SavedPlaylists(
     companion object {
         private const val VERSION = 1
         private const val SEALED = 1
-        private const val MARKS_VERSION = 2
+        private const val MARKS_VERSION = 3
         private const val INDEX = "library.bin"
         private const val KEY = "key.bin"
         private const val KEY_CONTEXT = "amar-iptv-desktop-library-key-v1"
@@ -367,12 +368,14 @@ class SavedPlaylists(
                     output.writeText(key); output.writeLong(value.positionMs); output.writeLong(value.durationMs ?: -1)
                     output.writeBoolean(value.completed); output.writeLong(value.watchedAtMs)
                 }
+                output.writeInt(marks.hidden.byKind.size)
+                marks.hidden.byKind.forEach { (kind, names) -> output.writeText(kind.name); output.writeInt(names.size); names.forEach { output.writeText(it) } }
             }
         }.toByteArray()
 
         internal fun decodeMarks(bytes: ByteArray): PlaylistMarks = DataInputStream(ByteArrayInputStream(bytes)).use { input ->
-            // Version 1 (the first Windows preview) had no progress.
-            val version = input.readUnsignedByte().also { require(it == 1 || it == MARKS_VERSION) }
+            // Earlier Windows previews: version 1 had no progress, and version 2 no hidden categories.
+            val version = input.readUnsignedByte().also { require(it in 1..MARKS_VERSION) }
             fun key() = input.readText().also { require(it.matches(PlaylistMarks.KEY)) }
             fun keys() = List(input.readInt().also { require(it in 0..MAX_CATALOGUE_ENTRIES) }) { key() }
             val favourites = keys().toCollection(LinkedHashSet())
@@ -382,8 +385,13 @@ class SavedPlaylists(
                 val key = key()
                 progress[key] = WatchProgress(input.readLong(), input.readLong().takeIf { it >= 0 }, input.readBoolean(), input.readLong())
             }
+            val hidden = HashMap<ContentKind, Set<String>>()
+            if (version >= 3) repeat(input.readInt().also { require(it in 0..CategoryLocks.TAB_KINDS.size) }) {
+                val kind = ContentKind.valueOf(input.readText())
+                hidden[kind] = List(input.readInt().also { require(it in 0..MAX_CATALOGUE_ENTRIES) }) { input.readText() }.toSet()
+            }
             require(input.available() == 0)
-            PlaylistMarks(favourites, recent, progress)
+            PlaylistMarks(favourites, recent, progress, CategoryLocks(hidden))
         }
 
         // Strings as an int length and UTF-8 bytes (writeUTF stops at 64 KB).

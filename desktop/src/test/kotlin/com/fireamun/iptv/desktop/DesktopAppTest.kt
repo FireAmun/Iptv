@@ -302,6 +302,68 @@ class DesktopAppTest {
         onNodeWithTag("subtitle_colour_yellow").performScrollTo().assertIsSelected()
     }
 
+    /** Hiding a category takes its channels off every page at once and after a restart, until Settings brings it back. */
+    @Test fun hiddenCategoriesLeaveEveryList() = runDesktopComposeUiTest(width = 1100, height = 720) {
+        val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }
+        var launch by mutableStateOf(0)
+        setContent {
+            MaterialTheme { key(launch) { DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { file.path },
+                player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) }) } }
+        }
+        fun pickHidden(name: String) { onAllNodesWithTag("category_pick").filterToOne(hasText(name)).performClick(); waitForIdle() }
+        nav(LibraryPage.SETTINGS)
+        onNodeWithTag("hidden_detail").performScrollTo().assertTextEquals("Open a playlist to choose categories to hide.")
+        onAllNodesWithTag("hide_live").assertCountEquals(0)
+        onNodeWithTag("choose_file").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().size == 3 }
+        // A favourite that was also watched, in the category to hide.
+        onAllNodesWithTag("favourite_toggle")[0].performClick()
+        pick("News One"); back()
+        nav(LibraryPage.FAVOURITES)
+        assertEquals(listOf("News One"), titles())
+
+        nav(LibraryPage.SETTINGS)
+        onNodeWithTag("hide_movies").performScrollTo().assertIsNotEnabled()
+        onNodeWithTag("hide_live").assertTextEquals("Live TV · 0 hidden").performClick()
+        pickHidden("News")
+        onAllNodesWithTag("category_pick").filterToOne(hasText("News")).assertIsSelected()
+        onNodeWithTag("category_picker_close").performClick()
+        onNodeWithTag("hide_live").assertTextEquals("Live TV · 1 hidden")
+
+        fun checkHidden() {
+            nav(LibraryPage.LIVE)
+            assertEquals(listOf("Sport Live"), titles()); assertEquals(listOf("Sport"), categories())
+            nav(LibraryPage.FAVOURITES)
+            onNodeWithTag("empty_view").assertExists()
+            onNodeWithTag("view_recent").performClick(); waitForIdle()
+            onNodeWithTag("empty_view").assertExists()
+            nav(LibraryPage.SEARCH)
+            onNodeWithTag("search").performTextInput("news"); waitForIdle()
+            onNodeWithTag("empty_view").assertExists()
+        }
+        checkHidden()
+        launch++
+        waitForIdle()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithTag("channel").fetchSemanticsNodes().isNotEmpty() }
+        checkHidden()
+
+        // With everything hidden the page says so; unticking brings the channels and the favourite back.
+        nav(LibraryPage.SETTINGS)
+        onNodeWithTag("hide_live").performScrollTo().performClick()
+        pickHidden("Sport")
+        onNodeWithTag("category_picker_close").performClick()
+        nav(LibraryPage.LIVE)
+        onNodeWithText("Everything here is hidden").assertExists()
+        nav(LibraryPage.SETTINGS)
+        onNodeWithTag("hide_live").performScrollTo().performClick()
+        pickHidden("News"); pickHidden("Sport")
+        onNodeWithTag("category_picker_close").performClick()
+        nav(LibraryPage.LIVE)
+        assertEquals(listOf("News One", "Sport Live", "World News"), titles())
+        nav(LibraryPage.FAVOURITES)
+        assertEquals(listOf("News One"), titles())
+    }
+
     /** When the sleep timer runs out, the player closes and full screen ends; changing channel keeps it counting. */
     @Test fun theSleepTimerClosesThePlayer() = runDesktopComposeUiTest(width = 1100, height = 720) {
         val file = File.createTempFile("desktop-fixture", ".m3u").apply { deleteOnExit(); writeText(playlist) }

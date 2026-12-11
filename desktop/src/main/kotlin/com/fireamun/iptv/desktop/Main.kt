@@ -47,6 +47,7 @@ import com.fireamun.iptv.core.designsystem.LocalAccent
 import com.fireamun.iptv.core.designsystem.LocalDarkChoice
 import com.fireamun.iptv.core.designsystem.StartPage
 import com.fireamun.iptv.core.designsystem.cinemaPalette
+import com.fireamun.iptv.core.model.CategoryLocks
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.normalizeSourceName
@@ -188,18 +189,22 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     val playingEpisodes = remember(playingSeries, episodes) { playingSeries?.seriesId?.let { episodeCache[it] }.orEmpty() }
     val playingKeys = remember(playingEpisodes) { PlaylistMarks.keysOf(playingEpisodes) }
     // A playlist with nothing for a page shows it empty, as on Android; categories follow the page.
-    val sections = remember(entries) { DesktopLibrary.sections(entries) }
-    val inPage = remember(entries, page) {
-        page.section?.let { section -> if (sections.size == 1 && sections[0].first == section) entries else entries.filter { LibrarySection.of(it) == section } }.orEmpty()
+    // Hidden categories are left out of every list; channels keep their keys, which number repeats over the whole playlist.
+    val visible = remember(entries, marks.hidden) { DesktopLibrary.withoutHidden(entries, marks.hidden) }
+    val sections = remember(visible) { DesktopLibrary.sections(visible) }
+    val inPage = remember(visible, page) {
+        page.section?.let { section -> if (sections.size == 1 && sections[0].first == section) visible else visible.filter { LibrarySection.of(it) == section } }.orEmpty()
     }
+    // The page has items, but every one is in a hidden category.
+    val allHidden = remember(entries, inPage, page) { inPage.isEmpty() && page.section?.let { section -> entries.any { LibrarySection.of(it) == section } } == true }
     val groupOrder = settings.choices.groupOrder
     val groups = remember(inPage, groupOrder) { DesktopLibrary.groups(inPage, groupOrder) }
     // Only the Favourites page follows the marks, which change every few seconds while something plays.
-    val marked = if (page == LibraryPage.FAVOURITES) remember(entries, recent, marks, keys) { if (recent) recentIn(entries, keys, marks) else favouritesIn(entries, keys, marks) } else null
-    val shown = marked ?: remember(entries, inPage, page, group, query) {
+    val marked = if (page == LibraryPage.FAVOURITES) remember(visible, recent, marks, keys) { if (recent) recentIn(visible, keys, marks) else favouritesIn(visible, keys, marks) } else null
+    val shown = marked ?: remember(visible, inPage, page, group, query) {
         when (page) {
             LibraryPage.FAVOURITES -> emptyList()
-            LibraryPage.SEARCH -> DesktopLibrary.browse(entries, null, query)
+            LibraryPage.SEARCH -> DesktopLibrary.browse(visible, null, query)
             LibraryPage.SETTINGS -> emptyList()
             else -> DesktopLibrary.browse(inPage, group, "")
         }
@@ -211,7 +216,7 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     fun show(list: List<PlaylistEntry>, cleartext: Boolean, id: String? = null, kept: PlaylistMarks? = PlaylistMarks(), origin: PlaylistOrigin? = null) {
         // A playlist opens on the page chosen in Settings, as on Android; a section it lacks gives way to its first one.
         val start = settings.choices.startPage
-        val held = DesktopLibrary.sections(list).map { it.first }
+        val held = DesktopLibrary.sections(DesktopLibrary.withoutHidden(list, kept?.hidden ?: CategoryLocks())).map { it.first }
         val wanted = when (start) { StartPage.MOVIES -> LibrarySection.MOVIES; StartPage.SERIES -> LibrarySection.SERIES; else -> LibrarySection.LIVE }
         page = if (start == StartPage.FAVOURITES && list.isNotEmpty()) LibraryPage.FAVOURITES else LibraryPage.of(wanted.takeIf { it in held } ?: held.firstOrNull() ?: wanted)
         recent = false; detail = null; queue = null
@@ -478,7 +483,10 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
             val openedSeries = series
             when {
                 page == LibraryPage.SETTINGS -> SettingsPage(settings, directory, unencrypted, enabled = !loading, PlaylistActions(open = { switchTo(it.id) }, refresh = { refresh(it.id) }, rename = { renaming = it },
-                    editLogin = { editLogin(it) }, subscription = { subscription = it }, remove = { removing = it }), addSource, onRead = { reading = it }, body)
+                    editLogin = { editLogin(it) }, subscription = { subscription = it }, remove = { removing = it }),
+                    remember(entries, groupOrder) { DesktopLibrary.categories(entries, groupOrder) }.takeIf { entries.isNotEmpty() }?.let { categories ->
+                        CategoryHiding(categories, marks.hidden) { section, name, on -> mark { it.hide(section, name, on) } }
+                    }, addSource, onRead = { reading = it }, body)
                 entries.isEmpty() && directory.playlists.isEmpty() -> WelcomePage(settings, body, addSource)
                 openedSeries != null -> {
                     PageTitle(titleOf(openedSeries), groupOf(openedSeries), Modifier.padding(bottom = 12.dp), onBack = { series = null }) {
@@ -508,6 +516,8 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
                     when {
                         shown.isEmpty() && watched -> EmptyPage(CinemaSymbol.GUIDE, Words.nothingWatched(), Words.nothingWatchedBody(), body)
                         shown.isEmpty() && page == LibraryPage.FAVOURITES -> EmptyPage(CinemaSymbol.FAVOURITE, Words.noFavourites(), Words.noFavouritesBody(), body)
+                        allHidden ->
+                            EmptyPage(page.symbol, Words.allHidden(), Words.allHiddenBody(), body)
                         shown.isEmpty() -> EmptyPage(page.symbol, Words.nothingHere(), if (page == LibraryPage.SEARCH) Words.tryAnotherSearch() else Words.nothingHereBody(), body)
                         page == LibraryPage.SEARCH || page == LibraryPage.LIVE && display.liveLayout == LiveLayout.LIST ->
                             CatalogueList(shown, lists.getOrPut(listOf(page, group, query.takeIf { page == LibraryPage.SEARCH })) { LazyListState() }, display.liveLogos, showKind = page == LibraryPage.SEARCH,

@@ -20,8 +20,8 @@ import java.util.Locale
  * The Android app's Live TV, Movies and Series tabs. Items without a kind (plain M3U playlists) are Live TV and episodes
  * belong to Series, by the Android rule ([CategoryLocks.tabKind]).
  */
-enum class LibrarySection(val label: Phrase, val tag: String) {
-    LIVE(Words.live, "section_live"), MOVIES(Words.movies, "section_movies"), SERIES(Words.series, "section_series");
+enum class LibrarySection(val label: Phrase, val tag: String, val kind: ContentKind) {
+    LIVE(Words.live, "section_live", ContentKind.LIVE), MOVIES(Words.movies, "section_movies", ContentKind.MOVIE), SERIES(Words.series, "section_series", ContentKind.SERIES);
 
     companion object {
         fun of(entry: PlaylistEntry): LibrarySection = when (CategoryLocks.tabKind(entry.channel.kind)) {
@@ -95,6 +95,16 @@ class DesktopLibrary(
             val names = entries.mapNotNull { it.channel.group?.trim()?.takeIf(String::isNotEmpty) }.distinct()
             return if (order == GroupOrder.PLAYLIST) names else names.sortedWith(String.CASE_INSENSITIVE_ORDER.thenBy { it })
         }
+
+        /** The [groups] of each section, for choosing which to hide. */
+        fun categories(entries: List<PlaylistEntry>, order: GroupOrder): Map<LibrarySection, List<String>> {
+            val bySection = entries.groupBy(LibrarySection::of)
+            return LibrarySection.entries.associateWith { groups(bySection[it].orEmpty(), order) }
+        }
+
+        /** [entries] without the ones in a category [hidden] from its section. */
+        fun withoutHidden(entries: List<PlaylistEntry>, hidden: CategoryLocks): List<PlaylistEntry> =
+            if (hidden.isEmpty) entries else entries.filterNot { hidden.blocks(it.channel.kind, it.channel.group?.trim()) }
 
         /** Entries in [group] (all when null) whose title contains [query], ignoring case. */
         fun browse(entries: List<PlaylistEntry>, group: String?, query: String): List<PlaylistEntry> {

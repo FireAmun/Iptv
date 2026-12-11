@@ -2,6 +2,7 @@ package com.fireamun.iptv.desktop
 
 import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.data.WatchProgress
+import com.fireamun.iptv.core.model.CategoryLocks
 import com.fireamun.iptv.core.model.ContentKind
 import java.security.MessageDigest
 import java.util.IdentityHashMap
@@ -9,12 +10,14 @@ import java.util.IdentityHashMap
 /**
  * A saved playlist's favourites, recently watched channels and where films and episodes stopped ([progress]), by keys
  * from [keysOf]. Keys follow the Android app's rule for a channel's identity, so all of them survive refreshing the
- * playlist. Recently watched is newest first.
+ * playlist. Recently watched is newest first. The categories the person chose not to see ([hidden]) are kept with them,
+ * by the playlist's own names; as on Android they only tidy the lists and are not a lock.
  */
 data class PlaylistMarks(
     val favourites: Set<String> = emptySet(),
     val recent: List<String> = emptyList(),
     val progress: Map<String, WatchProgress> = emptyMap(),
+    val hidden: CategoryLocks = CategoryLocks(),
 ) {
     fun favourite(key: String, on: Boolean): PlaylistMarks = when {
         on && key !in favourites -> copy(favourites = favourites + key)
@@ -23,7 +26,7 @@ data class PlaylistMarks(
     }
 
     fun watched(key: String): PlaylistMarks = copy(recent = (listOf(key) + recent.filter { it != key }).take(MAX_RECENT))
-    /** Forgets what was watched: the recent list and where films and episodes stopped. Favourites stay. */
+    /** Forgets what was watched: the recent list and where films and episodes stopped. Favourites and hidden categories stay. */
     fun forgetRecent(): PlaylistMarks = copy(recent = emptyList(), progress = emptyMap())
 
     /** Keeps where [key] stopped; only the [MAX_PROGRESS] most recently watched are kept. */
@@ -36,6 +39,9 @@ data class PlaylistMarks(
     /** Where to start [key] again, or null when it was not stopped part way (as on Android: finished or under a second). */
     fun resumeAt(key: String?): Long? = progress[key]?.takeIf { !it.completed && it.positionMs >= 1_000 }
         ?.let { com.fireamun.iptv.core.model.resumeOffset(it.positionMs, it.durationMs) }
+
+    /** Takes category [name] out of [section]'s lists, or ([on] false) brings it back. */
+    fun hide(section: LibrarySection, name: String, on: Boolean): PlaylistMarks = copy(hidden = hidden.with(section.kind, name, on))
 
     override fun toString() = "[playlist favourites and history]"
 
