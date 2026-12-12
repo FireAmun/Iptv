@@ -617,6 +617,7 @@ class DesktopAppTest {
             nav(LibraryPage.SEARCH)
             onNodeWithTag("search").performTextInput("fixture")
             waitForIdle()
+            onNodeWithTag("search_in_all").performClick(); waitForIdle()
             assertEquals(listOf("Live fixture", "Film fixture", "Series fixture"), titles())
             nav(LibraryPage.FAVOURITES)
             onNodeWithTag("view_recent").performClick()
@@ -688,6 +689,41 @@ class DesktopAppTest {
                 assertEquals(field, "", onNodeWithTag(field).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text)
             }
             onNodeWithTag("login_cancel").performClick()
+        }
+    }
+
+    /**
+     * Search opened on the Movies or Series page looks through that section first, as posters; Everything widens it.
+     * Its back arrow returns to the page it was opened from.
+     */
+    @Test fun searchFromMoviesOrSeriesStaysThere() = runDesktopComposeUiTest(width = 1100, height = 900) {
+        seriesServer().use { server ->
+            setContent {
+                MaterialTheme {
+                    DesktopApp(settings = remember { DesktopSettings(file = null) }, saved = remember { library() }, openFile = { null },
+                        player = { entry, modifier, _, _ -> Text("Now playing ${entry.channel.title}", modifier.testTag("player")) })
+                }
+            }
+            onNodeWithTag("server_login").performClick()
+            onNodeWithTag("playlist_name").performTextInput("My provider")
+            onNodeWithTag("server_url").performTextInput(server.url("/").toString())
+            onNodeWithTag("server_username").performTextInput("amar")
+            onNodeWithTag("server_password").performTextInput("secret")
+            onNodeWithTag("submit_login").performClick()
+            waitUntil(timeoutMillis = 10_000) { titles() == listOf("Live fixture") }
+            for ((page, wanted) in listOf(LibraryPage.MOVIES to "Film fixture", LibraryPage.SERIES to "Series fixture")) {
+                nav(page)
+                nav(LibraryPage.SEARCH)
+                onNodeWithTag("search").assertExists()
+                onNodeWithTag("search").performTextReplacement("fixture")
+                waitForIdle()
+                assertEquals(page.name, listOf(wanted), titles())
+                onNodeWithTag("search_in_${page.name.lowercase()}").assertIsSelected()
+                onNodeWithTag("search_in_all").performClick(); waitForIdle()
+                assertEquals(listOf("Live fixture", "Film fixture", "Series fixture"), titles())
+                onNodeWithTag("search_back").performClick(); waitForIdle()
+                onNodeWithTag(page.tag).assertIsSelected()
+            }
         }
     }
 

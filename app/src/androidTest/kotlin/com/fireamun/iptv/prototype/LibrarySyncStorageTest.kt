@@ -142,4 +142,22 @@ class LibrarySyncStorageTest {
         tv.favourite(tvSource, "Server movie", true)
         assertFalse(phone.applySync(tv.syncChanges(0, everything).snapshot).changed)
     }
+
+    /** One device added the account by its login, the other by its playlist link: the same films and channels match. */
+    @Test fun anAccountAddedByLinkAndByLoginShareFavouritesAndPositions() = pair { tv, phone ->
+        val tvSource = tv.save(login("same"), serverList).sourceId!!
+        // The export streams from another host, with the account in each stream link.
+        val export = listOf(entry("Export movie", ContentKind.MOVIE, "Films", MediaAddress.parse("https://cdn.example.invalid/movie/family/same/5.mkv")))
+        val byLink = SourceSpec.url(MediaAddress.parse("https://xtream.example.invalid/get.php?username=family&password=same&type=m3u_plus&output=ts")!!)
+        val phoneSource = phone.save(byLink, export).sourceId!!
+        tv.favourite(tvSource, "Server movie", true)
+        assertTrue(phone.applySync(tv.syncChanges(0, everything).snapshot).favouritesChanged)
+        assertEquals(listOf("Export movie"), phone.favourites(phoneSource))
+
+        // And back: the phone's removal reaches the login copy.
+        val start = phone.syncChanges(0, everything).cursor
+        phone.favourite(phoneSource, "Export movie", false)
+        assertTrue(tv.applySync(phone.syncChanges(start, everything).snapshot).favouritesChanged)
+        assertEquals(emptyList<String?>(), tv.favourites(tvSource))
+    }
 }

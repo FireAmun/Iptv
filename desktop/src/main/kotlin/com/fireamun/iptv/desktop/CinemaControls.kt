@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -199,6 +200,6 @@ internal fun CinemaMenu(open: Boolean, onDismiss: () -> Unit, content: @Composab
 internal fun CinemaMenuItem(label: String, tag: String, icon: CinemaSymbol? = null, chosen: Boolean = false, danger: Boolean = false, onClick: () -> Unit) {
     val p = cinemaPalette()
     val colour = if (danger) p.error else if (chosen) p.focus else p.text
-    DropdownMenuItem(text = { Text(label, color = colour, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium) }, onClick = onClick, modifier = Modifier.testTag(tag),
+    DropdownMenuItem(text = { Text(label, color = colour, fontWeight = if (chosen) FontWeight.Bold else FontWeight.Medium) }, onClick = onClick, modifier = Modifier.testTag(tag).then(if (chosen) Modifier.semantics { selected = true } else Modifier),
         leadingIcon = icon?.let { { CinemaIcon(it, Modifier.size(20.dp), tint = colour) } }, trailingIcon = if (chosen) { { CinemaIcon(CinemaSymbol.CHECK, Modifier.size(18.dp), tint = p.focus) } } else null)
 }

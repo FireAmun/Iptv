@@ -15,11 +15,16 @@ object SyncKeys {
 
     fun valid(key: String): Boolean = HEX.matches(key)
 
-    /** Null when the item has neither a server item number nor a link (it cannot be matched elsewhere). */
+    /**
+     * Null when the item has neither a server item number nor a link (it cannot be matched elsewhere). An item of a
+     * server account's playlist link has the server item number in its link, so it gets the same key as when the
+     * account was added by its login.
+     */
     fun forItem(source: SourceSpec, providerKey: String?, address: MediaAddress?): String? {
         val xtream = source.xtream
+        val number = providerKey ?: address?.let { xtream?.providerKeyOf(it) }
         val material = when {
-            providerKey != null && xtream != null -> "provider\u0000${xtream.accountIdentity()}\u0000$providerKey"
+            number != null && xtream != null -> "provider\u0000${xtream.accountIdentity()}\u0000$number"
             address != null -> "locator\u0000${address.reveal()}"
             else -> return null
         }

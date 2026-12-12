@@ -135,7 +135,7 @@ class SmallPlayerTest {
                     PlayerControls(null, snapshot, PlaybackOutcome.PLAYING, PlayerSetup(settings, sleep), false, Modifier.width(width.dp), {}, {}, {}, {}, {}, {}, {}, { _, done -> done() }, {})
                 }
             }
-            for (size in TextSize.entries) for (language in listOf(false, true)) for (live in listOf(false, true)) for (wide in 520..1_100 step 20) {
+            for (size in TextSize.entries) for (language in listOf(false, true)) for (live in listOf(false, true)) for (wide in 520..1_200 step 20) {
                 width = wide; arabic = language; text = size; snapshot = if (live) full.copy(seekable = false) else full
                 waitForIdle()
                 for (tag in listOf("player_small", "player_fullscreen")) {
@@ -143,6 +143,34 @@ class SmallPlayerTest {
                     assertTrue("$tag at $wide, $size, Arabic $language, live $live: $place", place.width >= 43f && place.right <= wide)
                 }
             }
+        }
+    }
+
+    /** The player's Picture button changes the same choice as Settings, marks the one in use, and leaves the smallest bar. */
+    @Test fun thePictureButtonChangesThePictureSetting() {
+        runDesktopComposeUiTest(width = 1300, height = 400) {
+            var width by mutableStateOf(1_100)
+            val settings = DesktopSettings(file = null)
+            setContent {
+                DesktopTheme(PlayerChoices()) {
+                    PlayerControls(null, PlayerSnapshot.Closed.copy(lengthMs = 60_000, seekable = true), PlaybackOutcome.PLAYING, PlayerSetup(settings, SleepTimer()), false,
+                        Modifier.width(width.dp), {}, {}, {}, {}, {}, {}, {}, { _, done -> done() }, {})
+                }
+            }
+            assertEquals(PictureMode.FIT, settings.choices.picture)
+            onNodeWithTag("player_picture").assertContentDescriptionEquals(Words.picture()).performClick()
+            waitForIdle()
+            onNodeWithTag("player_picture_fit").assertIsSelected()
+            onNodeWithTag("player_picture_stretch").performClick()
+            waitForIdle()
+            assertEquals(PictureMode.STRETCH, settings.choices.picture)
+            onNodeWithTag("player_picture_stretch").assertDoesNotExist()
+            onNodeWithTag("player_picture").performClick(); waitForIdle()
+            onNodeWithTag("player_picture_stretch").assertIsSelected()
+            onNodeWithTag("player_picture_fill").performClick(); waitForIdle()
+            assertEquals(PictureMode.FILL, settings.choices.picture)
+            width = 560; waitForIdle()
+            onNodeWithTag("player_picture").assertDoesNotExist()
         }
     }
 

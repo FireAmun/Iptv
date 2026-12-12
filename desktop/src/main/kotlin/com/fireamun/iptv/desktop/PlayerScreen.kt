@@ -90,8 +90,8 @@ internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: P
         BoxWithConstraints {
         // In a small window the choices are icons without their names; in the smallest the seek bar does without the skips.
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val compact = maxWidth < 900.dp * scale
-        val tight = maxWidth < 620.dp * scale
+        val compact = maxWidth < 980.dp * scale
+        val tight = maxWidth < 700.dp * scale
         Column(Modifier.padding(horizontal = if (compact) 10.dp else 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             title?.let { Text(it, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
             if (failed) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -126,6 +126,8 @@ internal fun PlayerControls(title: String?, snapshot: PlayerSnapshot, outcome: P
                 // A picked track's language is remembered for the next videos, as on Android.
                 TrackMenu(CinemaSymbol.AUDIO, Words.audio(), "player_audio", snapshot.audioTracks, snapshot.audioTrack, minimum = 3, compact, onMenu, onAudio)
                 TrackMenu(CinemaSymbol.SUBTITLES, Words.subtitles(), "player_subtitles", snapshot.subtitleTracks, snapshot.subtitleTrack, minimum = 2, compact, onMenu, onSubtitles)
+                // An icon only, with its name for screen readers, and left to Settings in the smallest bar.
+                if (!tight) PictureMenu(setup.settings, compact = true, onMenu)
                 QualityMenuButton(quality, compact, onMenu)
                 SleepMenu(setup.sleep, compact, onMenu)
                 CinemaIconButton(if (snapshot.muted) CinemaSymbol.MUTED else CinemaSymbol.VOLUME, if (snapshot.muted) Words.unmute() else Words.mute(), onMute, Modifier.testTag("player_mute"))
@@ -176,6 +178,17 @@ private fun TrackMenu(symbol: CinemaSymbol, label: String, tag: String, tracks: 
     if (tracks.size < minimum) return
     ToolMenu(symbol, label, tag, compact, onMenu) { close ->
         tracks.forEach { track -> CinemaMenuItem(trackName(track), "${tag}_option", chosen = track.id == current) { close(); onSelect(track) } }
+    }
+}
+
+/** Fit, Fill or Stretch while watching; the choice is the one in Settings, kept for the next videos too. */
+@Composable
+private fun PictureMenu(settings: DesktopSettings, compact: Boolean, onMenu: (Boolean) -> Unit) {
+    val current = settings.choices.picture
+    ToolMenu(CinemaSymbol.PICTURE, Words.picture(), "player_picture", compact, onMenu) { close ->
+        listOf(PictureMode.FIT to Words.fit, PictureMode.FILL to Words.fill, PictureMode.STRETCH to Words.stretch).forEach { (mode, name) ->
+            CinemaMenuItem(name(), "player_picture_${mode.name.lowercase()}", chosen = mode == current) { close(); settings.setPicture(mode) }
+        }
     }
 }
 

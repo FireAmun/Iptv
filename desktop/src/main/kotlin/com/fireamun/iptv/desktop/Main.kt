@@ -145,6 +145,8 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     var page by remember { mutableStateOf(LibraryPage.LIVE) }
     // The page Search was opened from, to go back to.
     var beforeSearch by remember { mutableStateOf(LibraryPage.LIVE) }
+    // What Search looks through: the section it was opened from (Live TV, Movies or Series), or everything.
+    var searchIn by remember { mutableStateOf<LibrarySection?>(null) }
     var group by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     // A film or series shown before it opens.
@@ -200,6 +202,8 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     // Hidden categories are left out of every list; channels keep their keys, which number repeats over the whole playlist.
     val visible = remember(entries, marks.hidden) { DesktopLibrary.withoutHidden(entries, marks.hidden) }
     val sections = remember(visible) { DesktopLibrary.sections(visible) }
+    // Another playlist may not have the section Search was opened from: it then looks through everything.
+    if (searchIn != null && sections.none { it.first == searchIn }) searchIn = null
     val inPage = remember(visible, page) {
         page.section?.let { section -> if (sections.size == 1 && sections[0].first == section) visible else visible.filter { LibrarySection.of(it) == section } }.orEmpty()
     }
@@ -209,10 +213,10 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     val groups = remember(inPage, groupOrder) { DesktopLibrary.groups(inPage, groupOrder) }
     // Only the Favourites page follows the marks, which change every few seconds while something plays.
     val marked = if (page == LibraryPage.FAVOURITES) remember(visible, recent, marks, keys) { if (recent) recentIn(visible, keys, marks) else favouritesIn(visible, keys, marks) } else null
-    val shown = marked ?: remember(visible, inPage, page, group, query) {
+    val shown = marked ?: remember(visible, inPage, page, group, query, searchIn) {
         when (page) {
             LibraryPage.FAVOURITES -> emptyList()
-            LibraryPage.SEARCH -> DesktopLibrary.browse(visible, null, query)
+            LibraryPage.SEARCH -> DesktopLibrary.browse(searchIn?.let { section -> visible.filter { LibrarySection.of(it) == section } } ?: visible, null, query)
             LibraryPage.SETTINGS -> emptyList()
             else -> DesktopLibrary.browse(inPage, group, "")
         }
@@ -388,7 +392,7 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     }
     /** Moves to [next], from its first category; a series that was open is closed. */
     fun go(next: LibraryPage) {
-        if (next == LibraryPage.SEARCH && page != LibraryPage.SEARCH) beforeSearch = page
+        if (next == LibraryPage.SEARCH && page != LibraryPage.SEARCH) { beforeSearch = page; searchIn = page.section?.takeIf { sections.size > 1 } }
         if (next != page) { group = null; recent = false }
         page = next; series = null
     }
@@ -604,6 +608,14 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
                         CinemaField(query, { query = it }, Modifier.fillMaxWidth().padding(horizontal = PagePadding).padding(bottom = 10.dp).focusRequester(ready).typing(shortcuts, "search").testTag("search"),
                             hint = Words.searchLibrary(), icon = CinemaSymbol.SEARCH)
                         LaunchedEffect(Unit) { ready.requestFocus() }
+                        // Opened from Movies it looks through films first; a chip widens it to everything or another section.
+                        if (sections.size > 1) Row(Modifier.padding(horizontal = PagePadding).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            CinemaChip(Words.everything(), searchIn == null, { searchIn = null }, Modifier.testTag("search_in_all"))
+                            sections.forEach { (section, _) ->
+                                val named = LibraryPage.of(section)
+                                CinemaChip(named.label(), searchIn == section, { searchIn = section }, Modifier.testTag("search_in_${named.name.lowercase()}"))
+                            }
+                        }
                     }
                     if (page == LibraryPage.FAVOURITES) Row(Modifier.padding(horizontal = PagePadding).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         CinemaChip(Words.favourites(), !recent, { recent = false }, Modifier.testTag("view_favourites"))
@@ -617,8 +629,12 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
                         allHidden ->
                             EmptyPage(page.symbol, Words.allHidden(), Words.allHiddenBody(), body)
                         shown.isEmpty() -> EmptyPage(page.symbol, Words.nothingHere(), if (page == LibraryPage.SEARCH) Words.tryAnotherSearch() else Words.nothingHereBody(), body)
+                        // Films and series show as posters, as on their own pages.
+                        page == LibraryPage.SEARCH && (searchIn == LibrarySection.MOVIES || searchIn == LibrarySection.SERIES) ->
+                            CatalogueGrid(shown, grids.getOrPut(listOf(page, searchIn, query)) { LazyGridState() }, tiles = false, display.liveLogos,
+                                showKind = false, watching, ::marksOf, ::choose, ::favourite, body)
                         page == LibraryPage.SEARCH || page == LibraryPage.LIVE && display.liveLayout == LiveLayout.LIST ->
-                            CatalogueList(shown, lists.getOrPut(listOf(page, group, query.takeIf { page == LibraryPage.SEARCH })) { LazyListState() }, display.liveLogos, showKind = page == LibraryPage.SEARCH,
+                            CatalogueList(shown, lists.getOrPut(listOf(page, group, query.takeIf { page == LibraryPage.SEARCH }, searchIn)) { LazyListState() }, display.liveLogos, showKind = page == LibraryPage.SEARCH && searchIn == null,
                                 ::marksOf, ::choose, ::favourite, body)
                         else -> CatalogueGrid(shown, grids.getOrPut(listOf(page, group, recent)) { LazyGridState() }, tiles = page == LibraryPage.LIVE, display.liveLogos,
                             showKind = page == LibraryPage.FAVOURITES, watching, ::marksOf, ::choose, ::favourite, body)
