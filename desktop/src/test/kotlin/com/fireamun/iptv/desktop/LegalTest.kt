@@ -55,14 +55,16 @@ class LegalTest {
     }
 
     /**
-     * What is true on Android only must not be promised on Windows: usage statistics, the camera, the Keystore, a TV
-     * announcing itself on the network and favourites shared with a phone. The phone remote itself is on both.
+     * What is true on Android only must not be promised on Windows: usage statistics, the camera, the Keystore and the
+     * TV. The phone remote itself is on both, with favourites shared with a phone and the computer announced on the
+     * network.
      */
     @Test fun thePrivacyPolicyIsAboutWindows() {
         val text = loadLegalDocument(LegalDocument.PRIVACY, arabic = false).blocks.joinToString("\n", transform = LegalBlock::text)
-        for (other in listOf("PostHog", "camera", " TV", "key store", "announces")) assertFalse("mentions $other", other in text)
+        for (other in listOf("PostHog", "camera", " TV", "key store")) assertFalse("mentions $other", other in text)
         assertTrue("the computer asks before adding them" in text)
         assertTrue("share your favourites and where you stopped films and episodes" in text)
+        assertTrue("Windows announces the computer's name" in text)
         assertTrue("collects no usage statistics" in text)
         assertTrue("%LOCALAPPDATA%" in text)
     }

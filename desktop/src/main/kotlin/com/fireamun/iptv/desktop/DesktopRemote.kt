@@ -25,6 +25,8 @@ import com.fireamun.iptv.core.remote.SyncBatch
 import com.fireamun.iptv.core.remote.TrustedPhone
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,8 +64,9 @@ data class RemoteHostUi(
  * This PC in the TV's place for the Android app's phone remote (docs/development/phone-remote.md), with the same TLS
  * server as the Android TV app. It listens only while the app is open with its library showing, the remote is allowed,
  * and either a phone is paired or a pairing code is on screen. Keys, typing and sent playlists go to the window that
- * [attach]ed. The identity is sealed with DPAPI; the trusted phones (names and secret hashes only) are kept in
- * `remote.properties` next to the saved library.
+ * [attach]ed. While it listens, it announces itself on the local network (DNS-SD) as the Android TV does, so phones list
+ * it for code pairing and find it again after its address changes. The identity is sealed with DPAPI; the trusted
+ * phones (names and secret hashes only) are kept in `remote.properties` next to the saved library.
  */
 class DesktopRemoteHost(
     folder: File = SavedPlaylists.defaultFolder().parentFile,
@@ -71,15 +74,24 @@ class DesktopRemoteHost(
     private val preferredPort: Int = REMOTE_DEFAULT_PORT,
     private val computerName: () -> String = ::computerName,
     private val localAddress: () -> String? = ::localAddress,
+    private val announcer: RemoteAnnouncer = WindowsDnsSd(),
+    private val hostName: () -> String = RemoteRecord::localHostName,
+    private val addressCheckMs: Long = 30_000,
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Announcing looks up the network address, so it runs off the caller's thread, one change at a time, newest last.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val announcing = Dispatchers.IO.limitedParallelism(1)
+    private val announceLock = Any()
+    @Volatile private var closed = false
+    @Volatile private var fingerprint: String? = null
     private val store = RemoteStore(File(folder, "remote.properties"))
     private val mutable = MutableStateFlow(RemoteHostUi(enabled = store.enabled, server = RemoteServerState(phones = store.phones())))
     val state: StateFlow<RemoteHostUi> = mutable.asStateFlow()
     @Volatile private var actions: RemoteActions? = null
     @Volatile private var sync: RemoteSync? = null
     private var offering = false
-    private var server: RemoteServer? = null
+    @Volatile private var server: RemoteServer? = null
 
     // A successful key returns null, so a missing window must be checked first rather than with ?:.
     private val forwarding = object : RemoteActions {
@@ -128,8 +140,16 @@ class DesktopRemoteHost(
     @Synchronized fun revoke(phoneId: String) { server?.revoke(phoneId) ?: store.save(store.phones().filterNot { it.id == phoneId }); refreshPhones(); update() }
     @Synchronized fun revokeAll() { server?.revokeAll() ?: store.save(emptyList()); refreshPhones(); update() }
 
-    /** Stops listening when the app closes; paired phones stay paired. */
-    @Synchronized override fun close() { actions = null; offering = false; server?.stop(); scope.cancel() }
+    /** Stops listening and announcing when the app closes; paired phones stay paired. */
+    @Synchronized override fun close() {
+        actions = null; offering = false; server?.stop(); scope.cancel()
+        synchronized(announceLock) { closed = true; announcer.stop() }
+    }
+
+    init {
+        // A new address from the router is announced, so a paired phone finds the PC again.
+        scope.launch(announcing) { while (true) { delay(addressCheckMs); announce() } }
+    }
 
     private fun refreshPhones() = mutable.update { it.copy(server = it.server.copy(phones = store.phones())) }
 
@@ -138,6 +158,19 @@ class DesktopRemoteHost(
         // Windows may ask once whether Amar Iptv may accept connections; listening waits for nothing else.
         if (wanted) runCatching { server()?.start() } else server?.stop()
         copyServer()
+        if (!closed) scope.launch(announcing) { announce() }
+    }
+
+    /** Announces the PC while it listens and has a home network address, and stops otherwise. */
+    private fun announce() = synchronized(announceLock) {
+        if (closed) return
+        val listening = server?.state?.value
+        val port = listening?.port?.takeIf { listening.listening }
+        val id = fingerprint
+        val address = if (port != null && id != null) localAddress() else null
+        if (port == null || id == null || address == null) { announcer.stop(); return }
+        val index = runCatching { NetworkInterface.getByInetAddress(InetAddress.getByName(address))?.index }.getOrNull() ?: 0
+        announcer.announce(RemoteRecord(computerName(), address, port, id, index, hostName()))
     }
 
     /** What the PC's own actions change shows at once; what phones change arrives through the collector. */
@@ -146,6 +179,7 @@ class DesktopRemoteHost(
     private fun server(): RemoteServer? {
         server?.let { return it }
         val identity = try { identity() } catch (_: Exception) { mutable.update { it.copy(unavailable = true) }; return null }
+        fingerprint = identity.fingerprint
         return RemoteServer(identity, store, forwarding, computerName, scope, preferredPort = preferredPort, sync = forwardingSync).also { created ->
             server = created
             // The newest state is copied each time, so a late collector never puts back an older one.

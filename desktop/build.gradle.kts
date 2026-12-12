@@ -135,6 +135,8 @@ tasks.test {
     System.getProperty("desktop.screenshots")?.let { systemProperty("desktop.screenshots", it) }
     // Opt-in real-window playback check (PlayerWindowTest); needs a visible desktop and VLC.
     System.getProperty("desktop.window")?.let { systemProperty("desktop.window", it) }
+    // Announces a test record on the real home network (RemoteAnnouncerTest).
+    System.getProperty("desktop.mdns")?.let { systemProperty("desktop.mdns", it) }
     // On Windows the tests play through the same trimmed VLC that the installer bundles.
     if (isWindows) {
         dependsOn(bundleVlc)
