@@ -134,5 +134,5 @@ internal interface LibraryDao {
     @Query("DELETE FROM guide_state") suspend fun clearGuideState()
 }
 @Database(entities = [SourceRow::class, IdentityRow::class, EntryRow::class, ActiveRow::class, SearchRow::class, FavouriteRow::class, WatchProgressRow::class,
-    GuideStateRow::class, GuideChannelRow::class, GuideProgrammeRow::class, FavouriteRemovalRow::class], version = 6, exportSchema = true)
+    GuideStateRow::class, GuideChannelRow::class, GuideProgrammeRow::class, FavouriteRemovalRow::class], version = 7, exportSchema = true)
 internal abstract class LibraryDatabase : RoomDatabase() { abstract fun library(): LibraryDao }

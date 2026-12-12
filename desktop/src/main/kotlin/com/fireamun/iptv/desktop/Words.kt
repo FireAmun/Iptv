@@ -108,6 +108,7 @@ object Words {
     // Library
     val welcomeTo = Phrase("Welcome to", "مرحبًا بك في")
     val allCategories = Phrase("All categories", "كل التصنيفات")
+    val everything = Phrase("Everything", "الكل")
     val browseCategories = Phrase("Browse all categories", "تصفح كل التصنيفات")
     val findCategory = Phrase("Find a category", "ابحث عن تصنيف")
     val noCategories = Phrase("No matching categories", "لا توجد تصنيفات مطابقة")

@@ -21,12 +21,39 @@ class XtreamConnection private constructor(private val server: HttpUrl, private 
     fun guideAddress(): MediaAddress? = MediaAddress.parse(server.newBuilder().addPathSegment("xmltv.php")
         .addQueryParameter("username", username).addQueryParameter("password", password).build().toString())
 
+    /**
+     * The server item number in one of this account's own stream links ("/live/<user>/<pass>/<id>.ts", "/movie/...",
+     * "/series/...", or the older "/<user>/<pass>/<id>" for channels), as the server login names it: "LIVE:<id>",
+     * "MOVIE:<id>" or "EPISODE:<id>". A playlist added by its link then matches the same playlist added by login on
+     * another device. The server's address is not compared, because exports often stream from another host; the
+     * account's user name and password in the link are.
+     */
+    internal fun providerKeyOf(address: MediaAddress): String? {
+        val url = address.reveal().toHttpUrlOrNull() ?: return null
+        val segments = url.pathSegments
+        if (segments.size < 3) return null
+        val name = segments.last()
+        val id = name.substringBefore('.').takeIf { NUMBER.matches(it) }?.toLongOrNull()?.takeIf { it > 0 } ?: return null
+        if (segments[segments.size - 3] != username || segments[segments.size - 2] != password) return null
+        val kind = when (segments.getOrNull(segments.size - 4)) {
+            "live" -> ContentKind.LIVE
+            "movie" -> ContentKind.MOVIE
+            "series" -> ContentKind.EPISODE
+            // The older channel link has no "/live/" (and sometimes no file extension) in some exports.
+            null -> ContentKind.LIVE
+            else -> return null
+        }
+        return "${kind.name}:$id"
+    }
+
     internal fun playbackAddress(kind: ContentKind, id: Long, extension: String): MediaAddress? {
         if (id <= 0 || !extension.matches(Regex("[A-Za-z0-9]{1,12}"))) return null
         val path = when (kind) { ContentKind.LIVE -> "live"; ContentKind.MOVIE -> "movie"; ContentKind.EPISODE -> "series"; else -> return null }
         return MediaAddress.parse(server.newBuilder().addPathSegment(path).addPathSegment(username).addPathSegment(password).addPathSegment("$id.$extension").build().toString())
     }
     companion object {
+        private val NUMBER = Regex("[1-9][0-9]{0,18}")
+
         /** Recognize only unambiguous, unfiltered account exports. Never guess from arbitrary URLs. */
         fun fromPlaylistUrl(address: MediaAddress): XtreamConnection? {
             val url = address.reveal().toHttpUrlOrNull() ?: return null

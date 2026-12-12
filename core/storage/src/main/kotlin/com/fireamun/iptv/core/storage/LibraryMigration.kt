@@ -69,3 +69,15 @@ internal val MIGRATION_5_6 = object : Migration(5, 6) {
         db.execSQL("CREATE TABLE IF NOT EXISTS favourite_removals (sourceId TEXT NOT NULL, itemId INTEGER NOT NULL, changedAt INTEGER NOT NULL, PRIMARY KEY(sourceId, itemId))")
     }
 }
+
+/**
+ * Items with no server item number work out their sync key again on first use: a server account's playlist link now
+ * gets the same keys as the account added by login (SyncKeys.forItem), so a phone and a TV that added it differently
+ * still share favourites and positions. Nothing else changes.
+ */
+internal val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("""UPDATE item_identities SET syncKey = NULL WHERE EXISTS (SELECT 1 FROM library_entries e
+            WHERE e.sourceId = item_identities.sourceId AND e.id = item_identities.id AND e.providerKey IS NULL)""")
+    }
+}
