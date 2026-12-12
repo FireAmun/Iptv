@@ -172,7 +172,9 @@ jobs:
           disable-animations: true
           # Keep headless software rendering on GLES; cloud emulator context failures
           # have interrupted mandatory post-suite persistence checks.
-          emulator-options: -no-window -gpu swiftshader -feature -Vulkan -noaudio -no-boot-anim -no-snapshot
+          # Decode H.264 inside the guest: the host-side decoder behind c2.goldfish.h264.decoder can
+          # stop serving new sessions mid-suite, stalling every later playback (see docs/development/device-playback-stall.md).
+          emulator-options: -no-window -gpu swiftshader -feature -Vulkan,-HardwareDecoder -noaudio -no-boot-anim -no-snapshot
           script: bash ./scripts/device-tests.sh
       - name: Save device test reports
         if: always()
