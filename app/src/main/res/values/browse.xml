@@ -19,6 +19,7 @@
     <string name="browse_favourites_caption">Everything you saved, in one place.</string>
     <string name="browse_search_caption">Find channels, movies and series.</string>
     <string name="browse_search_hint">Search your library</string>
+    <string name="browse_search_everything">Everything</string>
     <string name="browse_all_categories">All categories</string>
     <string name="browse_categories">Browse all categories</string>
     <string name="browse_find_category">Find a category</string>

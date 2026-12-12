@@ -17,7 +17,9 @@ class SyncKeysTest {
             SyncKeys.forItem(SourceSpec.xtream("Phone copy", XtreamConnection.create("https://tv.example.test", "family", "secret-two")!!), "MOVIE:42", null))
         assertNotEquals("Another item", tv, SyncKeys.forItem(login(), "MOVIE:43", link))
         assertNotEquals("Another account", tv, SyncKeys.forItem(login(user = "guest"), "MOVIE:42", link))
-        assertNotEquals("Another server", tv, SyncKeys.forItem(login(server = "https://other.example.test"), "MOVIE:42", link))
+        assertNotEquals("Another kind", tv, SyncKeys.forItem(login(), "LIVE:42", link))
+        for (server in listOf("http://tv.example.test", "http://tv.example.test:8080", "https://mirror.example.test/"))
+            assertEquals("The same account however its server is named: $server", tv, SyncKeys.forItem(login(server = server), "MOVIE:42", link))
     }
 
     @Test fun linkPlaylistsMatchByTheirStreamLink() {
@@ -37,10 +39,22 @@ class SyncKeysTest {
         assertEquals(SyncKeys.forItem(login(), "LIVE:7", null), SyncKeys.forItem(byLink, null, stream("live/family/secret-one/7.ts")))
         assertEquals(SyncKeys.forItem(login(), "LIVE:7", null), SyncKeys.forItem(byLink, null, stream("family/secret-one/7")))
         assertEquals(SyncKeys.forItem(login(), "EPISODE:9", null), SyncKeys.forItem(byLink, null, stream("series/family/secret-one/9.mp4")))
-        // Anything else in the export keeps its link: another account's stream, an odd path or a name that is no number.
-        for (other in listOf("movie/guest/secret-one/42.mkv", "movie/family/other/42.mkv", "radio/family/secret-one/42.mp3", "movie/family/secret-one/intro.mkv", "movie/family/secret-one/0.mkv")) {
+        // Links that name the server another way, carry other options or are not the strict export still match.
+        for (list in listOf("http://tv.example.test:8080/get.php?username=family&password=secret-one&type=m3u_plus&output=mpegts",
+                "https://short.example.test/abc123", "https://tv.example.test/playlist/family/secret-one/m3u_plus?output=hls")) {
+            val other = SourceSpec.url(MediaAddress.parse(list)!!)
+            assertEquals(list, SyncKeys.forItem(login(), "MOVIE:42", null), SyncKeys.forItem(other, null, stream("movie/family/secret-one/42.mkv")))
+        }
+        // A file playlist with the account's streams matches as well.
+        assertEquals(SyncKeys.forItem(login(), "MOVIE:42", null), SyncKeys.forItem(SourceSpec.file(), null, stream("movie/family/secret-one/42.mkv")))
+        // Another account's stream is another item; the old channel form needs the account it belongs to.
+        assertNotEquals(SyncKeys.forItem(login(), "MOVIE:42", null), SyncKeys.forItem(byLink, null, stream("movie/guest/secret-one/42.mkv")))
+        assertNotEquals(SyncKeys.forItem(login(), "LIVE:7", null), SyncKeys.forItem(SourceSpec.file(), null, stream("family/secret-one/7")))
+        // Anything that is not an account's stream keeps its link: an odd path or a name that is no number.
+        for (other in listOf("radio/family/secret-one/42.mp3", "movie/family/secret-one/intro.mkv", "movie/family/secret-one/0.mkv", "movie/family//42.mkv")) {
             val address = stream(other)
             assertEquals(other, SyncKeys.forItem(SourceSpec.file(), null, address), SyncKeys.forItem(byLink, null, address))
+            assertNotEquals(other, SyncKeys.forItem(login(), "MOVIE:42", null), SyncKeys.forItem(byLink, null, address))
         }
     }
 

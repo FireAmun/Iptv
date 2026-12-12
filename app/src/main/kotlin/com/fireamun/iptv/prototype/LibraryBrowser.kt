@@ -72,7 +72,7 @@ private fun LibraryTab.label() = when (this) {
 internal fun LibraryBrowser(state: LibraryState, items: LazyPagingItems<Channel>, television: Boolean, imageLoader: ImageLoader,
     onTab: (LibraryTab) -> Unit, onQuery: (String) -> Unit, onCategory: (String?) -> Unit, onPlay: (Int) -> Unit,
     onFavourite: (Channel) -> Unit, onBack: () -> Unit, onCloseSearch: () -> Unit,
-    watch: ContinueWatchingState = ContinueWatchingState(), onRecent: (ProgressReference) -> Unit = {}, settings: @Composable () -> Unit) {
+    watch: ContinueWatchingState = ContinueWatchingState(), onRecent: (ProgressReference) -> Unit = {}, onSearchIn: (ContentKind?) -> Unit = {}, settings: @Composable () -> Unit) {
     CompositionLocalProvider(LocalBrowserTv provides television) {
       CinemaTheme {
         val p = cinemaPalette()
@@ -103,7 +103,7 @@ internal fun LibraryBrowser(state: LibraryState, items: LazyPagingItems<Channel>
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (state.tab == LibraryTab.SETTINGS) settings()
                 else pages.FreshPage("${state.activeSourceId}:${state.catalogueGeneration}:${state.tab}:${state.canGoBack}") {
-                    ContentBrowser(state, items, television, imageLoader, onTab, onQuery, onCategory, onPlay, onFavourite, onBack, watch, onRecent, externalFocusEpoch)
+                    ContentBrowser(state, items, television, imageLoader, onTab, onQuery, onCategory, onPlay, onFavourite, onBack, watch, onRecent, externalFocusEpoch, onSearchIn)
                 }
             }
             HorizontalDivider(color = p.outline.copy(alpha = .2f))
@@ -151,7 +151,7 @@ internal fun SaveableStateHolder.FreshPage(page: String, content: @Composable ()
 @Composable
 private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>, television: Boolean, imageLoader: ImageLoader,
     onTab: (LibraryTab) -> Unit, onQuery: (String) -> Unit, onCategory: (String?) -> Unit, onPlay: (Int) -> Unit, onFavourite: (Channel) -> Unit, onBack: () -> Unit,
-    watch: ContinueWatchingState, onRecent: (ProgressReference) -> Unit, externalFocusEpoch: Long) {
+    watch: ContinueWatchingState, onRecent: (ProgressReference) -> Unit, externalFocusEpoch: Long, onSearchIn: (ContentKind?) -> Unit) {
     val p = cinemaPalette()
     val lockedCategories = LocalLockedCategories.current
     var detail by remember { mutableStateOf<Channel?>(null) }
@@ -179,7 +179,9 @@ private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>,
     val categoryFocus = remember { FocusRequester() }
     val window = LocalWindowInfo.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val posters = !state.canGoBack && state.tab in setOf(LibraryTab.MOVIES, LibraryTab.SERIES, LibraryTab.FAVOURITES)
+    // Search opened from Movies or Series shows its films and series as posters, as on their own tabs.
+    val searchingPosters = state.tab == LibraryTab.SEARCH && state.searchKind in setOf(ContentKind.MOVIE, ContentKind.SERIES)
+    val posters = !state.canGoBack && (state.tab in setOf(LibraryTab.MOVIES, LibraryTab.SERIES, LibraryTab.FAVOURITES) || searchingPosters)
     val display = LocalDisplayChoices.current
     val liveGrid = !state.canGoBack && state.tab == LibraryTab.LIVE && display.liveLayout == LiveLayout.GRID
     val useGrid = posters || liveGrid
@@ -275,6 +277,14 @@ private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>,
                 placeholder = { Text(stringResource(R.string.browse_search_hint)) }, leadingIcon = { CinemaIcon(CinemaSymbol.SEARCH, tint = p.muted) }, shape = RoundedCornerShape(12.dp),
                 colors = OutlinedTextFieldDefaults.colors(focusedContainerColor = p.panel, unfocusedContainerColor = p.panel, focusedBorderColor = p.focus, unfocusedBorderColor = p.outline.copy(alpha = .45f), cursorColor = p.focus),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }))
+            // Opened from Movies, Search looks through films; Everything or another kind widens or moves it.
+            if (state.tab == LibraryTab.SEARCH && !state.canGoBack) LazyRow(Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) { userMoved = true; restoreCategoryFocus = false } }.testTag("search_kinds"),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(listOf(null, ContentKind.LIVE, ContentKind.MOVIE, ContentKind.SERIES), key = { it?.name ?: "ALL" }) { kind ->
+                    FilterChip(selected = state.searchKind == kind, onClick = { onSearchIn(kind) }, modifier = Modifier.tvFocus().testTag("search_in_${kind?.name?.lowercase() ?: "all"}"),
+                        label = { Text(stringResource(when (kind) { null -> R.string.browse_search_everything; ContentKind.LIVE -> R.string.nav_live; ContentKind.MOVIE -> R.string.nav_movies; else -> R.string.nav_series })) })
+                }
+            }
             if (state.importing) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (state.error != null) Text(stringResource(R.string.browse_failed), color = p.error, modifier = Modifier.testTag("import_error"))
         }
@@ -330,7 +340,7 @@ private fun ContentBrowser(state: LibraryState, items: LazyPagingItems<Channel>,
                                 Text(channel.title ?: stringResource(R.string.browse_entry, channel.id + 1), fontSize = if (television) 17.sp else 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold)
                                 channel.group?.let { Text(it, color = p.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 channel.guide?.let { GuideLines(it, channel.id) }
-                                if (state.tab == LibraryTab.SEARCH && !state.canGoBack) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (state.tab == LibraryTab.SEARCH && !state.canGoBack && state.searchKind == null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text(stringResource(when (channel.kind) { ContentKind.MOVIE -> R.string.nav_movies; ContentKind.SERIES -> R.string.nav_series; else -> R.string.nav_live }), color = p.focus, style = MaterialTheme.typography.labelSmall)
                                     Metadata(channel)
                                 }

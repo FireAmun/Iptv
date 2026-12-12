@@ -81,3 +81,14 @@ internal val MIGRATION_6_7 = object : Migration(6, 7) {
             WHERE e.sourceId = item_identities.sourceId AND e.id = item_identities.id AND e.providerKey IS NULL)""")
     }
 }
+
+/**
+ * Every item works out its sync key again on first use: a server account's items are now named by the account's user
+ * name and item number without the server's address (SyncKeys.forItem), so the same account still matches when a
+ * login and a playlist link name its server differently. Nothing else changes.
+ */
+internal val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("UPDATE item_identities SET syncKey = NULL")
+    }
+}

@@ -388,7 +388,7 @@ abstract class LibraryActivity : AppCompatActivity() {
                 browserState.SaveableStateProvider("browser") { CompositionLocalProvider(LocalLockedCategories provides lockedCategories, LocalGuideClock provides guideClock, LocalGuideSchedule provides library::schedule) {
                     LibraryBrowser(state, catalogue, television, (application as IptvApplication).artworkLoader,
                         library::selectTab, library::search, library::selectCategory, library::selectChannel, library::toggleFavourite, library::backToCatalog, library::closeSearch,
-                        watch, library::playRecent) {
+                        watch, library::playRecent, library::searchIn) {
                         if (television) TvWelcome(state, { toggleAppLanguage() }, { chooseFile() }, library::importUrl, library::selectChannel, library::cancelImport, library::approveHttp, library::dismissHttp, { Appearance.toggle(this) }, library::importXtream, library::backToCatalog, { library.refreshSource { chooseFile(refreshing = true) } }, library::removeSavedSource, library::selectSource, library::renameSource, library::removeSource,
                             analyticsEnabled, onAnalytics, BuildConfig.VERSION_NAME, parentalSettings, guideSettings, remoteSettings, accountSettings, playerSettings, displaySettings)
                         else MobileWelcome(state, { toggleAppLanguage() }, { chooseFile() }, library::importUrl, library::selectChannel, library::cancelImport, library::approveHttp, library::dismissHttp, { Appearance.toggle(this) }, library::importXtream, library::backToCatalog, { library.refreshSource { chooseFile(refreshing = true) } }, library::removeSavedSource, library::selectSource, library::renameSource, library::removeSource,

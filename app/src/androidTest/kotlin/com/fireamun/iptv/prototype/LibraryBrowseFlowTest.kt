@@ -80,8 +80,16 @@ class LibraryBrowseFlowTest {
             compose.onNodeWithTag("channel_151").assertIsDisplayed()
             compose.openDestination("nav_series", tv); awaitTag("channel_201")
             captureSyntheticPreview(instrumentation, "${if (tv) "tv" else "phone"}-series-dark-en")
+            // Opened from Series, Search looks through series only, until Everything widens it.
             compose.openDestination("nav_search", tv)
-            compose.onNodeWithTag("catalogue_search").performTextInput("اهلا 1")
+            compose.onNodeWithTag("catalogue_search").performTextInput("e")
+            compose.onNodeWithTag("catalogue_search").performImeAction()
+            awaitTag("channel_201")
+            compose.waitUntil(10000) { compose.onAllNodesWithTag("channel_1").fetchSemanticsNodes().isEmpty() }
+            compose.onNodeWithTag("channel_0").assertDoesNotExist()
+            activate("search_in_all", tv)
+            awaitTag("channel_1")
+            compose.onNodeWithTag("catalogue_search").performTextReplacement("اهلا 1")
             compose.onNodeWithTag("catalogue_search").performImeAction()
             awaitTag("channel_0")
             compose.waitUntil(10000) { compose.onAllNodesWithTag("channel_1").fetchSemanticsNodes().isEmpty() }
