@@ -542,14 +542,25 @@ class LibraryViewModel(
 
     fun selectTab(tab: LibraryTab) {
         progressEvent()
-        if (tab == LibraryTab.SEARCH && mutableState.value.tab != LibraryTab.SEARCH) searchOrigin = mutableState.value.tab
+        val opening = tab == LibraryTab.SEARCH && mutableState.value.tab != LibraryTab.SEARCH
+        if (opening) searchOrigin = mutableState.value.tab
         // Source commits are atomic, but a transient series request must not reopen an abandoned tab.
         if (loadingEpisodes || !mutableState.value.importing) cancelImport()
         if (mutableState.value.canGoBack) backToCatalog()
-        mutableState.value = mutableState.value.copy(tab = tab, query = "", category = null, error = null)
+        // Opened from Movies or Series, Search looks through that kind first; Everything (searchIn(null)) widens it.
+        // From Live TV, the first tab, it covers everything as before.
+        val searchKind = if (tab != LibraryTab.SEARCH) null else if (opening) tabKind(searchOrigin)?.takeIf { it != ContentKind.LIVE } else mutableState.value.searchKind
+        mutableState.value = mutableState.value.copy(tab = tab, query = "", category = null, error = null, searchKind = searchKind)
         updateBrowse()
     }
     fun closeSearch() { selectTab(searchOrigin) }
+    /** Search looks through [kind] only (LIVE, MOVIE or SERIES), or everything when null; the words typed stay. */
+    fun searchIn(kind: ContentKind?) {
+        if (mutableState.value.tab != LibraryTab.SEARCH || mutableState.value.searchKind == kind) return
+        progressEvent()
+        mutableState.value = mutableState.value.copy(searchKind = kind, category = null)
+        updateBrowse()
+    }
     fun search(query: String) {
         progressEvent()
         mutableState.value = mutableState.value.copy(query = query.take(160))
@@ -595,7 +606,8 @@ class LibraryViewModel(
         syncProgressContext()
         val state = mutableState.value
         val kind = if (state.canGoBack) null else when (state.tab) {
-            LibraryTab.LIVE -> ContentKind.LIVE; LibraryTab.MOVIES -> ContentKind.MOVIE; LibraryTab.SERIES -> ContentKind.SERIES; else -> null
+            LibraryTab.LIVE -> ContentKind.LIVE; LibraryTab.MOVIES -> ContentKind.MOVIE; LibraryTab.SERIES -> ContentKind.SERIES
+            LibraryTab.SEARCH -> state.searchKind; else -> null
         }
         val request = BrowseRequest(state.activeSourceId.orEmpty(), state.catalogueGeneration ?: session?.generation.orEmpty(), kind,
             state.category, if (state.tab == LibraryTab.SEARCH) state.query else "", state.tab == LibraryTab.FAVOURITES && !state.canGoBack,

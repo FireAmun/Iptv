@@ -17,14 +17,19 @@ object SyncKeys {
 
     /**
      * Null when the item has neither a server item number nor a link (it cannot be matched elsewhere). An item of a
-     * server account's playlist link has the server item number in its link, so it gets the same key as when the
-     * account was added by its login.
+     * server account is named by the account's user name and its server item number, from the login or from the
+     * account's own stream link, so the same account matches whether a device added it by login or by its playlist
+     * link, and whatever address the server was reached by. Anything else is named by its stream link.
      */
     fun forItem(source: SourceSpec, providerKey: String?, address: MediaAddress?): String? {
         val xtream = source.xtream
-        val number = providerKey ?: address?.let { xtream?.providerKeyOf(it) }
+        val item = when {
+            providerKey != null && xtream != null -> XtreamConnection.StreamItem(xtream.accountName(), providerKey)
+            address != null -> xtream?.itemOf(address) ?: XtreamConnection.itemOf(address, source.url?.let(XtreamConnection::credentialsOf))
+            else -> null
+        }
         val material = when {
-            number != null && xtream != null -> "provider\u0000${xtream.accountIdentity()}\u0000$number"
+            item != null -> "account\u0000${item.account}\u0000${item.key}"
             address != null -> "locator\u0000${address.reveal()}"
             else -> return null
         }

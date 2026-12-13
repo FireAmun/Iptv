@@ -19,6 +19,7 @@
     <string name="browse_favourites_caption">كل ما حفظته في مكان واحد.</string>
     <string name="browse_search_caption">ابحث عن القنوات والأفلام والمسلسلات.</string>
     <string name="browse_search_hint">ابحث في مكتبتك</string>
+    <string name="browse_search_everything">الكل</string>
     <string name="browse_all_categories">كل التصنيفات</string>
     <string name="browse_empty">لا توجد نتائج هنا</string>
     <string name="browse_empty_body">جرّب تصنيفًا أو بحثًا آخر. يمكنك إضافة قائمة أو تحديثها من الإعدادات.</string>

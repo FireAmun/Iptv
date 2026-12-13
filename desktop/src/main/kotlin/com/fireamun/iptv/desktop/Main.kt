@@ -145,7 +145,7 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     var page by remember { mutableStateOf(LibraryPage.LIVE) }
     // The page Search was opened from, to go back to.
     var beforeSearch by remember { mutableStateOf(LibraryPage.LIVE) }
-    // What Search looks through: the section it was opened from (Live TV, Movies or Series), or everything.
+    // What Search looks through: Movies or Series when opened there, otherwise everything (Live TV is the first page).
     var searchIn by remember { mutableStateOf<LibrarySection?>(null) }
     var group by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -392,7 +392,7 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     }
     /** Moves to [next], from its first category; a series that was open is closed. */
     fun go(next: LibraryPage) {
-        if (next == LibraryPage.SEARCH && page != LibraryPage.SEARCH) { beforeSearch = page; searchIn = page.section?.takeIf { sections.size > 1 } }
+        if (next == LibraryPage.SEARCH && page != LibraryPage.SEARCH) { beforeSearch = page; searchIn = page.section?.takeIf { it != LibrarySection.LIVE && sections.size > 1 } }
         if (next != page) { group = null; recent = false }
         page = next; series = null
     }

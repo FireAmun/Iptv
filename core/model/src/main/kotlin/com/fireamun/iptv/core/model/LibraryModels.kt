@@ -78,6 +78,8 @@ data class LibraryState(
     val category: String? = null,
     val categories: List<String> = emptyList(),
     val selectedTitle: String? = null,
+    /** What Search looks through: the kind of the tab it was opened from (LIVE, MOVIE or SERIES), or everything. */
+    val searchKind: ContentKind? = null,
 )
 enum class PlaybackStatus { PREPARING, BUFFERING, PLAYING, PAUSED, ENDED, FAILED }
 
