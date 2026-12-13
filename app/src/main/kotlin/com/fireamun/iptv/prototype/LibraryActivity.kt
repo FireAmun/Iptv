@@ -343,6 +343,7 @@ abstract class LibraryActivity : AppCompatActivity() {
             } else if (active != null) {
                 key(active.sessionId) {
                     var status by remember { mutableStateOf(PlaybackStatus.PREPARING) }
+                    var cue by remember { mutableStateOf<com.fireamun.iptv.core.model.PlaybackCue?>(null) }
                     var programme by remember { mutableStateOf<com.fireamun.iptv.core.model.GuideSlot?>(null) }
                     val playingId = state.selectedId
                     // Live playback shows the programme on now, re-read as the guide clock ticks.
@@ -376,10 +377,11 @@ abstract class LibraryActivity : AppCompatActivity() {
                         onPresentation = { presentation = it; remotePresentation = it; updatePlayerPresentation(it) },
                         onCommands = { acceptPlayerCommands(active.sessionId, it) },
                         onVideoBounds = ::updatePlayerBounds,
+                        onCue = { cue = it },
                     ) }
                     BackHandler(enabled = !pictureInPictureActive) { library.closePlayback() }
-                    if (television) TvPlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, programme = programmeText, notice = upNextNotice)
-                    else MobilePlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, hideChrome = pictureInPictureActive, programme = programmeText, notice = upNextNotice)
+                    if (television) TvPlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, programme = programmeText, notice = upNextNotice, cue = cue)
+                    else MobilePlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, hideChrome = pictureInPictureActive, programme = programmeText, notice = upNextNotice, cue = cue)
                 }
             } else {
                 val onAnalytics: (Boolean) -> Unit = { LegalConsent.setAnalytics(this, it); analyticsEnabled = it }

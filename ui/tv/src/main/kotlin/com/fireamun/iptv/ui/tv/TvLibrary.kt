@@ -60,6 +60,8 @@ import com.fireamun.iptv.core.designsystem.*
 import com.fireamun.iptv.core.model.ImportError
 import com.fireamun.iptv.core.model.LibraryState
 import com.fireamun.iptv.core.model.PlaybackStatus
+import com.fireamun.iptv.core.model.PlaybackCue
+import com.fireamun.iptv.core.model.PlaybackProblem
 import kotlinx.coroutines.ensureActive
 import com.fireamun.iptv.core.model.ContentKind
 
@@ -288,11 +290,16 @@ private fun SourceActions(importing: Boolean, onLogin: () -> Unit, onUrl: () -> 
 @Composable
 /** [notice] appears under the status line, such as the next episode once one ends. */
 fun TvPlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, onRetry: () -> Unit, player: @Composable (Modifier) -> Unit, programme: String? = null,
-    notice: @Composable () -> Unit = {}) {
+    notice: @Composable () -> Unit = {}, cue: PlaybackCue? = null) {
     val retryFocus = remember { FocusRequester() }
+    // Over the picture: opening, loading, reconnecting, or why it stopped with Try again.
+    val shown = cue ?: PlaybackCue.Failed(PlaybackProblem.UNKNOWN).takeIf { status == PlaybackStatus.FAILED }
     CinemaTheme {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             player(Modifier.fillMaxSize())
+            if (shown != null) PlaybackCueCard(shown, Modifier.align(Alignment.Center).padding(32.dp), large = true) {
+                CinemaButton(onClick = onRetry, primary = true, modifier = Modifier.focusRequester(retryFocus).testTag("playback_retry")) { Text(stringResource(R.string.tv_retry)) }
+            }
             Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .88f), Color.Transparent))).safeDrawingPadding().padding(horizontal = 32.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     CinemaButton(onClick = onBack) { CinemaIcon(CinemaSymbol.BACK, tint = LocalContentColor.current); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.tv_back)) }
@@ -301,14 +308,15 @@ fun TvPlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, onRetr
                         Text(title, color = Cinema.Cream, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         programme?.let { Text(it, color = Cinema.Sand, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("playback_programme")) }
                     }
-                    if (status == PlaybackStatus.FAILED) CinemaButton(onClick = onRetry, primary = true, modifier = Modifier.focusRequester(retryFocus).testTag("playback_retry")) { Text(stringResource(R.string.tv_retry)) }
                 }
                 Text(stringResource(playbackMessage(status)), Modifier.testTag("playback_status"), color = if (status == PlaybackStatus.FAILED) Cinema.Dark.error else Cinema.Sand, style = MaterialTheme.typography.labelMedium)
                 notice()
             }
         }
     }
-    LaunchedEffect(status) { if (status == PlaybackStatus.FAILED) retryFocus.requestFocus() }
+    // Try again takes focus when the card offers it, so one press of OK on the remote tries again.
+    val offersRetry = shown?.offersRetry == true
+    LaunchedEffect(offersRetry) { if (offersRetry) runCatching { retryFocus.requestFocus() } }
 }
 
 private fun importMessage(error: ImportError): Int = when (error) {
