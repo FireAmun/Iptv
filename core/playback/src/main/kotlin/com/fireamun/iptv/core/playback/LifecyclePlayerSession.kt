@@ -1,8 +1,11 @@
 package com.fireamun.iptv.core.playback
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
@@ -14,12 +17,17 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Player
 import androidx.media3.common.util.Log
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.PlaybackCheckpoint
+import com.fireamun.iptv.core.model.PlaybackCue
+import com.fireamun.iptv.core.model.PlaybackProblem
+import com.fireamun.iptv.core.model.ReconnectPlan
+import com.fireamun.iptv.core.model.StallWatch
 import com.fireamun.iptv.core.model.PlaybackRequest
 import com.fireamun.iptv.core.model.PlaybackStart
 import com.fireamun.iptv.core.model.PlaybackStatus
@@ -37,6 +45,8 @@ internal class LifecyclePlayerSession(
     private val onPlayerChanged: (Player?) -> Unit,
     private val onPresentation: (PlaybackPresentation) -> Unit = {},
     private val onCommands: (PlaybackCommands?) -> Unit = {},
+    /** What the card over the picture says: opening, loading, slow, reconnecting or why it stopped; null while it plays. */
+    private val onCue: (PlaybackCue?) -> Unit = {},
 ) : DefaultLifecycleObserver {
     private val handler = Handler(Looper.getMainLooper())
     private var player: ExoPlayer? = null
@@ -52,6 +62,20 @@ internal class LifecyclePlayerSession(
     private var playbackIntent = true
     private var controlsVisible = true
     private var closed = false
+    private val stall = StallWatch()
+    // A live stream that drops, or any stream that had started, is opened again by itself a few times.
+    private val reconnects = ReconnectPlan()
+    private var reconnecting: PlaybackCue.Reconnecting? = null
+    private var failure: PlaybackProblem? = null
+    private var shownCue: PlaybackCue? = null
+    private val watch = object : Runnable {
+        override fun run() {
+            val active = player ?: return
+            if (closed) return
+            updateCue(active)
+            handler.postDelayed(this, 1_000)
+        }
+    }
     private val poll = object : Runnable {
         override fun run() {
             val active = player ?: return
@@ -81,6 +105,26 @@ internal class LifecyclePlayerSession(
         if (controlsVisible) { target.showController(); target.requestFocus() } else target.hideController()
     }
 
+    private fun updateCue(active: ExoPlayer) {
+        if (closed || player !== active) return
+        val now = SystemClock.elapsedRealtime()
+        reconnects.playing(now, active.isPlaying)
+        // Waiting only counts while it should play: a paused stream that fills its buffer is not a problem.
+        val waiting = active.playWhenReady && active.playbackState in setOf(Player.STATE_BUFFERING, Player.STATE_IDLE)
+        val cue = failure?.let { PlaybackCue.Failed(it) } ?: reconnecting ?: when (stall.sample(now, waiting, active.isPlaying, active.currentPosition)) {
+            StallWatch.Stall.NONE -> null
+            StallWatch.Stall.WAITING -> if (prepared) PlaybackCue.Loading else PlaybackCue.Opening
+            StallWatch.Stall.SLOW -> PlaybackCue.Slow
+        }
+        if (cue != shownCue) { shownCue = cue; onCue(cue) }
+    }
+
+    /** Whether the device has a network that reaches the internet; true when that cannot be read. */
+    private fun online(): Boolean = runCatching {
+        val connectivity = context.getSystemService(ConnectivityManager::class.java) ?: return true
+        connectivity.getNetworkCapabilities(connectivity.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+    }.getOrDefault(true)
+
     private fun present(active: ExoPlayer) {
         if (closed || player !== active) return
         val size = active.videoSize
@@ -101,6 +145,9 @@ internal class LifecyclePlayerSession(
         prepared = false
         checkedTimeline = false
         lastEligibleCheckpoint = null
+        failure = null
+        reconnecting = null
+        stall.reset()
         // Nested network exceptions may contain credentials; never enable provider logs.
         Log.setLogLevel(Log.LOG_LEVEL_OFF)
         val sources = DefaultMediaSourceFactory(PlaybackDataSourceFactory(allowCleartext = request.address.isCleartext))
@@ -127,6 +174,7 @@ internal class LifecyclePlayerSession(
                     Player.STATE_BUFFERING -> onStatus(PlaybackStatus.BUFFERING)
                     Player.STATE_READY -> {
                         prepared = true
+                        reconnecting = null
                         if (!checkedTimeline && request.kind in setOf(ContentKind.MOVIE, ContentKind.EPISODE)) {
                             checkedTimeline = true
                             if (!isBookmarkEligible(request.kind, true, active.isCurrentMediaItemSeekable,
@@ -155,6 +203,21 @@ internal class LifecyclePlayerSession(
             }
             override fun onPlayerError(error: PlaybackException) {
                 if (!current()) return
+                // A live stream that fell behind what the server keeps carries on from the live edge.
+                if (error.errorCode == PlaybackException.ERROR_CODE_BEHIND_LIVE_WINDOW) { active.seekToDefaultPosition(); active.prepare(); return }
+                val http = generateSequence(error.cause) { it.cause }.filterIsInstance<HttpDataSource.InvalidResponseCodeException>().firstOrNull()
+                val problem = playbackProblem(error.errorCode, http?.responseCode, online())
+                val live = request.kind == ContentKind.LIVE || request.kind == ContentKind.UNKNOWN || active.isCurrentMediaItemLive
+                if (problem.passing && (live || prepared)) reconnects.next()?.let { wait ->
+                    checkpoint(active)
+                    reconnecting = PlaybackCue.Reconnecting(reconnects.attempt, reconnects.attempts)
+                    updateCue(active)
+                    handler.postDelayed({ if (current()) { stall.reset(); active.prepare() } }, wait)
+                    return
+                }
+                reconnecting = null
+                failure = problem
+                updateCue(active)
                 val latest = checkpoint(active)
                 if (latest?.eligible != true) {
                     lastEligibleCheckpoint?.let { saved -> instanceId?.let { onCheckpoint(it, saved) } }
@@ -165,6 +228,8 @@ internal class LifecyclePlayerSession(
         listener = observer
         active.addListener(observer)
         onStatus(PlaybackStatus.PREPARING)
+        handler.removeCallbacks(watch)
+        handler.post(watch)
         view?.let { it.player = active; showControls(it) }
         val item = MediaItem.fromUri(request.address.reveal())
         if (request.kind in setOf(ContentKind.MOVIE, ContentKind.EPISODE))
@@ -192,6 +257,7 @@ internal class LifecyclePlayerSession(
 
     private fun release() {
         handler.removeCallbacks(poll)
+        handler.removeCallbacks(watch)
         val old = player ?: return
         checkpoint(old, old.playbackState == Player.STATE_ENDED)
         trackParameters = old.trackSelectionParameters
@@ -200,6 +266,8 @@ internal class LifecyclePlayerSession(
         onPlayerChanged(null)
         onPresentation(PlaybackPresentation())
         onCommands(null)
+        shownCue = null
+        onCue(null)
         view?.player = null
         listener?.let(old::removeListener)
         listener = null
@@ -216,4 +284,19 @@ internal class LifecyclePlayerSession(
         view = null
         onDisposed()
     }
+}
+
+/**
+ * Why playback stopped, from Media3's [errorCode], the HTTP answer [httpStatus] when the server sent one, and whether
+ * the device is [online].
+ */
+internal fun playbackProblem(errorCode: Int, httpStatus: Int?, online: Boolean): PlaybackProblem = when {
+    !online -> PlaybackProblem.NO_INTERNET
+    httpStatus != null && PlaybackProblem.ofHttpStatus(httpStatus) != PlaybackProblem.UNKNOWN -> PlaybackProblem.ofHttpStatus(httpStatus)
+    errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED || errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT ||
+        errorCode == PlaybackException.ERROR_CODE_TIMEOUT -> PlaybackProblem.UNREACHABLE
+    errorCode == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND -> PlaybackProblem.NOT_FOUND
+    errorCode == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS -> PlaybackProblem.SERVER_ERROR
+    errorCode == PlaybackException.ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE || errorCode in 3000..3999 || errorCode in 4000..4999 -> PlaybackProblem.UNSUPPORTED
+    else -> PlaybackProblem.UNKNOWN
 }

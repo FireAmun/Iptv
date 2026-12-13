@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cue_opening">جارٍ الفتح…</string>
+    <string name="cue_loading">جارٍ التحميل…</string>
+    <string name="cue_slow">يستغرق وقتًا أطول من المعتاد</string>
+    <string name="cue_slow_detail">قد يكون اتصال الإنترنت أو الخادم بطيئًا. يمكنك الانتظار أو إعادة المحاولة.</string>
+    <string name="cue_reconnecting">انقطع الاتصال. جارٍ إعادة الاتصال…</string>
+    <string name="cue_reconnect_try">المحاولة %1$d من %2$d</string>
+    <string name="cue_failed">تعذّر التشغيل</string>
+    <string name="cue_no_internet">لا يوجد اتصال بالإنترنت. تحقّق من شبكة Wi-Fi أو بيانات الجوال ثم أعد المحاولة.</string>
+    <string name="cue_unreachable">الخادم لا يستجيب. تحقّق من اتصالك بالإنترنت، وقد يكون الخادم متوقفًا أو مشغولًا.</string>
+    <string name="cue_refused">رفض الخادم هذا البث. ربما انتهى اشتراكك، أو أن عدد الأجهزة التي تشاهد في الوقت نفسه أكثر من المسموح.</string>
+    <string name="cue_not_found">لم تعد هذه القناة أو هذا الفيديو موجودًا على الخادم. حدّث القائمة أو اختر غيره.</string>
+    <string name="cue_server_error">حدثت مشكلة في الخادم. أعد المحاولة بعد قليل.</string>
+    <string name="cue_unsupported">لا يمكن تشغيل صيغة هذا الفيديو على هذا الجهاز.</string>
+    <string name="cue_unknown">توقّف التشغيل. أعد المحاولة أو اختر قناة أخرى.</string>
+</resources>

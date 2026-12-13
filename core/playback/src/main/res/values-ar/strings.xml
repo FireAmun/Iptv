@@ -1,5 +1,4 @@
 <resources>
-    <string name="playback_error">تعذّر تشغيل العنصر. تحقّق من المصدر أو أعد المحاولة.</string>
     <string name="player_audio">الصوت</string>
     <string name="player_subtitles">الترجمة</string>
     <string name="player_track_auto">تلقائي</string>

@@ -1,5 +1,4 @@
 <resources>
-    <string name="playback_error">Unable to play this entry. Check your source or retry.</string>
     <string name="player_audio">Audio</string>
     <string name="player_subtitles">Subtitles</string>
     <string name="player_track_auto">Auto</string>

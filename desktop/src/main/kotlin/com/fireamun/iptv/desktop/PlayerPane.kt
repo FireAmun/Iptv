@@ -23,6 +23,12 @@ import androidx.compose.ui.window.PopupProperties
 import com.fireamun.iptv.core.data.PlaylistEntry
 import com.fireamun.iptv.core.designsystem.cinemaPalette
 import com.fireamun.iptv.core.model.ContentKind
+import com.fireamun.iptv.core.model.PlaybackCue
+import com.fireamun.iptv.core.model.PlaybackProblem
+import com.fireamun.iptv.core.model.ReconnectPlan
+import com.fireamun.iptv.core.model.StallWatch
+import com.fireamun.iptv.core.designsystem.PlaybackCueCard
+import com.fireamun.iptv.core.designsystem.CinemaSymbol
 import com.sun.jna.Native
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -168,16 +174,35 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     val reader = remember { QualityReader() }
     // Set when playback starts again for a new quality while it was paused, so that it stays paused.
     val stayPaused = remember(address) { booleanArrayOf(false) }
+    // The card over the video: opening, loading, slow, reconnecting, or why it stopped.
+    var cue by remember(address) { mutableStateOf<PlaybackCue?>(PlaybackCue.Opening) }
+    // A live stream that drops, or any stream that had started, is opened again by itself a few times.
+    val reconnects = remember(address) { ReconnectPlan() }
+    var reconnecting by remember(address) { mutableStateOf<PlaybackCue.Reconnecting?>(null) }
+    val probe = remember { StreamProbe() }
+    /** Try again, from the card or the bar: the count of tries by itself starts over. */
+    fun retry() { reconnects.reset(); reconnecting = null; attempt++ }
     LaunchedEffect(address, hooks, attempt, player) {
         val report = hooks.onProgress
         val finish = hooks.onEnded
         outcome = PlaybackOutcome.LOADING
+        cue = reconnecting ?: PlaybackCue.Opening
+        val stall = StallWatch()
+        // Asked once a stream fails: why it did. A later try has its own.
+        var problem: PlaybackProblem? = null
+        var asked = false
+        val thisAttempt = attempt
+        val startedAt = System.nanoTime() / 1_000_000
         while (!canvas.isDisplayable) delay(20)
         // What lies under the canvas can show as a thin line at its edge; keep it as dark as the picture's bars.
         generateSequence(canvas.parent) { it.parent }.forEach { it.background = java.awt.Color.BLACK }
         player.attach(Native.getComponentPointer(canvas))
-        if (!player.play(address, setup.settings.choices.mediaOptions() + quality?.mediaOptions().orEmpty())) { outcome = PlaybackOutcome.FAILED; return@LaunchedEffect }
+        if (!player.play(address, setup.settings.choices.mediaOptions() + quality?.mediaOptions().orEmpty())) {
+            outcome = PlaybackOutcome.FAILED; cue = PlaybackCue.Failed(PlaybackProblem.UNKNOWN); return@LaunchedEffect
+        }
         var played = false
+        // Whether what played last looked live: no length to seek in. Such a stream that ends has dropped.
+        var live = entry.channel.kind == ContentKind.LIVE
         // Where to start: libVLC ignores a seek while a stream is still opening (HLS especially), so the seek waits
         // until the picture moves and is repeated until it holds. Nothing is reported before that.
         val target = resumeAt
@@ -206,6 +231,28 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
                     }
                 }
             }
+            val clock = System.nanoTime() / 1_000_000
+            reconnects.playing(clock, now.state == PlaybackState.PLAYING)
+            // A stream that had started (or is being reconnected) and then fails, or a live one that ends, has dropped:
+            // it is opened again by itself after a short wait, a few times.
+            val stopped = now.state == PlaybackState.FAILED || now.state == PlaybackState.ENDED || now.state == PlaybackState.STOPPED
+            // A stream being opened again gets a moment first, so a state left from before it started is not taken as a new drop.
+            val reopening = reconnecting != null && clock - startedAt >= REOPEN_GRACE_MS
+            // VLC 3 also ends a film whose connection dropped; one that ends well before its length has not finished.
+            val endedEarly = played && !live && snapshot.lengthMs > 0 && snapshot.timeMs in 0 until snapshot.lengthMs - EARLY_END_MS
+            if (stopped && (played || reopening) && (now.state == PlaybackState.FAILED || live || !played || endedEarly)) {
+                val wait = reconnects.next()
+                if (wait != null) {
+                    reconnecting = PlaybackCue.Reconnecting(reconnects.attempt, reconnects.attempts)
+                    cue = reconnecting
+                    // Where it was before it stopped: the last snapshot, as one taken after the stop has no place.
+                    if (played) placeIn(entry, snapshot)?.let { resumeAt = it }
+                    delay(wait)
+                    attempt++
+                    return@LaunchedEffect
+                }
+                reconnecting = null
+            }
             // libVLC also reports a stream that never opened as ended; only one that played has finished.
             if (played && now.state == PlaybackState.ENDED && !seen.finished) { seen.finished = true; finish() }
             // Paused again once it is back where it was, or at once when it has no place to go back to.
@@ -213,6 +260,8 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
             lastState = now.state
             if (now.state == PlaybackState.PLAYING) {
                 played = true
+                reconnecting = null
+                live = entry.channel.kind == ContentKind.LIVE || !(now.seekable && now.lengthMs > 0)
                 // Subtitles chosen "off" stay off, even when a stream marks a track as its default.
                 if (!subtitlesChecked && now.subtitleTracks.isNotEmpty()) {
                     subtitlesChecked = true
@@ -222,6 +271,20 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
             }
             snapshot = now
             outcome = PlaybackOutcome.of(now.state, played)
+            if (outcome == PlaybackOutcome.FAILED && reconnecting == null && !asked) {
+                asked = true
+                scope.launch { val found = probe.problemOf(address); if (attempt == thisAttempt) problem = found }
+            }
+            val waiting = now.state == PlaybackState.IDLE || now.state == PlaybackState.OPENING || now.state == PlaybackState.BUFFERING
+            val stalled = stall.sample(clock, waiting, now.state == PlaybackState.PLAYING, now.timeMs)
+            cue = when {
+                reconnecting != null -> reconnecting
+                outcome == PlaybackOutcome.FAILED -> PlaybackCue.Failed(problem ?: PlaybackProblem.UNKNOWN)
+                outcome == PlaybackOutcome.FINISHED -> null
+                stalled == StallWatch.Stall.SLOW -> PlaybackCue.Slow
+                stalled == StallWatch.Stall.WAITING -> if (played) PlaybackCue.Loading else PlaybackCue.Opening
+                else -> null
+            }
             delay(250)
         }
     }
@@ -328,7 +391,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     }
     val controls: @Composable (Modifier) -> Unit = { place ->
         PlayerControls(titleOf(entry).takeIf { fullScreen }, snapshot, outcome, setup, fullScreen, place, onMenu = { open -> menus += if (open) 1 else -1 },
-            onRetry = { attempt++ }, onPause = ::requestPause, onSeek = { target -> scope.launch { player.seek(target) } },
+            onRetry = ::retry, onPause = ::requestPause, onSeek = { target -> scope.launch { player.seek(target) } },
             onAudio = { track -> setup.settings.audioChosen(track); scope.launch { player.selectAudio(track.id) } },
             onSubtitles = { track -> setup.settings.subtitlesChosen(track); scope.launch { player.selectSubtitles(track.id) } },
             onMute = { scope.launch { player.setMuted(!snapshot.muted) } }, onVolume = { level, done -> scope.launch { player.setVolume(level); done() } },
@@ -337,6 +400,12 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(if (floating) 0.dp else 10.dp)) {
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
             SwingPanel(background = Color.Black, factory = { canvas }, modifier = Modifier.fillMaxSize())
+            // The card sits in its own window over the video, which draws above everything else in the app's window.
+            cue?.let { shown -> key(settled) { Popup(Alignment.Center, properties = PopupProperties(focusable = false)) { PlayerTheme {
+                val (title, detail) = cueWords(shown)
+                PlaybackCueCard(title, detail.takeUnless { shape.small }, shown.waiting, Modifier.padding(16.dp), large = fullScreen,
+                    action = if (shown.offersRetry) ({ CinemaButton(Words.tryAgain(), ::retry, Modifier.testTag("player_cue_retry"), icon = CinemaSymbol.REFRESH, primary = true) }) else null)
+            } } } }
             // The floating controls' window is as large as the app's, so it hands the mouse on to the video between them.
             if (floating && controlsShown) key(settled) { Popup(Alignment.TopStart, properties = PopupProperties(focusable = false)) {
                 val notice = LocalPlayerNotice.current
@@ -347,7 +416,7 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
                     SmallPlayerTop(titleOf(entry), { shape.leave() }, setup.onClose, bar)
                     Spacer(Modifier.weight(1f))
                     Box(bar) { notice() }
-                    SmallPlayerBottom(snapshot, outcome, { attempt++ }, ::requestPause, { target -> scope.launch { player.seek(target) } }, { scope.launch { player.setMuted(!snapshot.muted) } }, bar)
+                    SmallPlayerBottom(snapshot, outcome, ::retry, ::requestPause, { target -> scope.launch { player.seek(target) } }, { scope.launch { player.setMuted(!snapshot.muted) } }, bar)
                 } else Column(Modifier.fillMaxSize().padding(24.dp), Arrangement.spacedBy(12.dp, Alignment.Bottom), Alignment.CenterHorizontally) {
                     val bar = Modifier.widthIn(max = 1100.dp).fillMaxWidth().hovering { hovering = it }
                     Box(bar) { notice() }
@@ -381,6 +450,8 @@ private const val CLICK_SLACK = 4.0
 private const val DOUBLE_CLICK_MS = 500L
 private const val LONGEST_LIVE_WINDOW_MS = 5 * 60_000L
 private const val PROGRESS_EVERY_MS = 10_000L
+private const val REOPEN_GRACE_MS = 1_500L
+private const val EARLY_END_MS = 60_000L
 private const val RESUME_SLACK_MS = 3_000L
 private const val PENDING_MS = 1_500L
 /** Around the small player's bars, where its edges can still be caught. */

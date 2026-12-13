@@ -16,6 +16,7 @@ android {
 androidComponents { onVariants { it.sources.kotlin?.addStaticSourceDirectory("src/shared/kotlin") } }
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 dependencies {
+    implementation(project(":core:model"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)

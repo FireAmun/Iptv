@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The card over the video while a stream opens, waits, reconnects or has stopped. -->
+    <string name="cue_opening">Opening…</string>
+    <string name="cue_loading">Loading…</string>
+    <string name="cue_slow">Taking longer than usual</string>
+    <string name="cue_slow_detail">Your internet connection or the server may be slow. You can wait, or try again.</string>
+    <string name="cue_reconnecting">Connection lost. Reconnecting…</string>
+    <string name="cue_reconnect_try">Try %1$d of %2$d</string>
+    <string name="cue_failed">Can’t play this</string>
+    <string name="cue_no_internet">No internet connection. Check your Wi-Fi or mobile data, then try again.</string>
+    <string name="cue_unreachable">The server isn’t responding. Check your internet connection; the server may also be down or busy.</string>
+    <string name="cue_refused">The server refused this stream. Your subscription may have ended, or too many devices are watching at once.</string>
+    <string name="cue_not_found">This channel or video is no longer on the server. Refresh the playlist, or pick another.</string>
+    <string name="cue_server_error">The server had a problem. Try again in a moment.</string>
+    <string name="cue_unsupported">This video’s format can’t be played on this device.</string>
+    <string name="cue_unknown">Playback stopped. Try again, or pick another channel.</string>
+</resources>

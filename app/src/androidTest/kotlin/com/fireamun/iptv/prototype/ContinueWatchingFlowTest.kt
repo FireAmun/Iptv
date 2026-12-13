@@ -187,6 +187,10 @@ class ContinueWatchingFlowTest {
                 // A failed cached locator keeps its saved position and retries after recovery.
                 fixture.failMedia.set(true)
                 activate(tag, tv); activate("resume_continue", tv); awaitTag("playback_retry")
+                // The card over the picture says why: the server answered 503.
+                var serverProblem = ""
+                scenario.onActivity { serverProblem = it.getString(com.fireamun.iptv.core.designsystem.R.string.cue_server_error) }
+                compose.onNodeWithTag("playback_cue_detail", useUnmergedTree = true).assertTextEquals(serverProblem)
                 fixture.failMedia.set(false); activate("playback_retry", tv)
                 awaitPlayer(scenario) { it.playbackState == Player.STATE_READY && it.contentPosition >= 9_000 }
                 scenario.onActivity { player(it).pause() }; back(); awaitTag(tag)

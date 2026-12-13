@@ -37,6 +37,7 @@ fun PlaybackSurface(
     onPresentation: (PlaybackPresentation) -> Unit = {},
     onCommands: (PlaybackCommands?) -> Unit = {},
     onVideoBounds: (android.graphics.Rect) -> Unit = {},
+    onCue: (com.fireamun.iptv.core.model.PlaybackCue?) -> Unit = {},
 ) {
     key(request.sessionId) {
         val context = LocalContext.current
@@ -48,6 +49,7 @@ fun PlaybackSurface(
         val latestPresentation by rememberUpdatedState(onPresentation)
         val latestCommands by rememberUpdatedState(onCommands)
         val latestBounds by rememberUpdatedState(onVideoBounds)
+        val latestCue by rememberUpdatedState(onCue)
         var activePlayer by remember { mutableStateOf<Player?>(null) }
         var playerView by remember { mutableStateOf<PlayerView?>(null) }
         val choices by PlayerPreferences.get(context).choices.collectAsState()
@@ -58,7 +60,7 @@ fun PlaybackSurface(
             LifecyclePlayerSession(context.applicationContext, request,
                 { latestStart() }, { id, value -> latestCheckpoint(id, value) },
                 { latestStatus(it) }, { latestDisposed() }, { activePlayer = it },
-                { latestPresentation(it) }, { latestCommands(it) })
+                { latestPresentation(it) }, { latestCommands(it) }, { latestCue(it) })
         }
         Column(modifier) {
         AndroidView(modifier = Modifier.weight(1f).fillMaxWidth().testTag("player_surface").onGloballyPositioned {
@@ -81,8 +83,8 @@ fun PlaybackSurface(
                 this.resizeMode = resizeMode
                 subtitleView?.let { choices.subtitleStyle.applyTo(it) }
                 useController = !inPictureInPicture
-                setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING)
-                setErrorMessageProvider { android.util.Pair.create(0, viewContext.getString(R.string.playback_error)) }
+                // The card over the picture says when it waits or why it stopped, so the view shows neither itself.
+                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                 session.setControlsVisible(!inPictureInPicture)
                 session.attach(this)
             }
