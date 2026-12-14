@@ -50,8 +50,29 @@ One key signs every GitHub APK. Use the same key as the **app signing key** in G
    - stops if a signing secret is missing (it never publishes an unsigned APK);
    - builds the signed APK and AAB, checks 64-bit/16 KB native libraries and verifies the signing certificate;
    - publishes the GitHub Release with `amar-iptv.apk` and `amar-iptv.apk.sha256`, and keeps the AAB as the `play-bundle-<tag>` workflow artifact for 30 days for the Play Console upload;
-   - then, on a Windows runner, runs the desktop tests on the bundled VLC, builds the installer (its version is `versionName`) and adds `amar-iptv-windows.exe`, `amar-iptv-windows.exe.sha256` and VLC's matching source archive (`vlc-3.0.24.tar.xz`, checked against its SHA-256) to the same release. If that job fails, the release keeps the APK and the job can be re-run.
+   - then, on a Windows runner, runs the desktop tests on the bundled VLC, builds the installer (its version is `versionName`), has it signed through SignPath when that is set up (below), and adds `amar-iptv-windows.exe`, `amar-iptv-windows.exe.sha256` and VLC's matching source archive (`vlc-3.0.24.tar.xz`, checked against its SHA-256) to the same release. If that job fails, the release keeps the APK and the job can be re-run;
+   - when the Microsoft Store identity is set up (below), also builds the Store package and keeps it as the `msstore-package-<tag>` workflow artifact for 30 days.
 
-The download page picks up the new release automatically, for Android and Windows; no website change is needed. The Windows installer is not code-signed, so Windows SmartScreen warns on first run; the page explains More info, then Run anyway.
+The download page picks up the new release automatically, for Android and Windows; no website change is needed. Until signing is set up the Windows installer is unsigned, so Windows SmartScreen warns on first run; the page explains More info, then Run anyway.
+
+## Windows signing (SignPath Foundation)
+
+The code is open source under the Apache License 2.0 ([LICENSE](../../LICENSE)), which makes the project eligible for free signing by the [SignPath Foundation](https://signpath.org/). The rules the project follows are in the [code signing policy](../../CODE_SIGNING_POLICY.md). The owner does the sign-up; nothing secret goes into the repository.
+
+1. Apply at signpath.org with the repository and the policy link. Turn on two-factor sign-in for GitHub and SignPath.
+2. After approval, in SignPath: install the SignPath GitHub app on the repository, create the project with a signing policy (the release slug SignPath suggests), an artifact configuration for a zip file holding one `.exe` signed with Authenticode (GitHub hands artifacts over zipped), and an API token for a CI user that may submit to that policy.
+3. In the repository's **Settings > Secrets and variables > Actions**, add the secret `SIGNPATH_API_TOKEN` and the variables `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG` and `SIGNPATH_SIGNING_POLICY_SLUG`.
+
+From then on the Windows job uploads the installer, waits up to an hour for the owner to approve the signing request on SignPath, checks the Authenticode signature and publishes the signed file. Without the variables it publishes the unsigned installer, as before. A signature does not silence SmartScreen at once: the warning fades as the signed installer is downloaded, and the reputation then carries over to later versions.
+
+## Microsoft Store
+
+Store installs never show SmartScreen warnings, and the Store signs the package itself. The package (`:desktop:packageMsix`, see [Windows desktop](windows-desktop.md#build-and-run)) is the same app folder as the installer, with a package manifest ([`desktop/msix/AppxManifest.xml`](../../desktop/msix/AppxManifest.xml)) and logos.
+
+1. The owner opens a free individual developer account in [Partner Center](https://partner.microsoft.com/dashboard/apps-and-games/overview) (identity check with an ID and a selfie) and reserves the name **Amar Iptv** as an MSIX app.
+2. From **Product management > Product identity**, add three repository variables: `MSSTORE_PACKAGE_NAME` (Package/Identity/Name), `MSSTORE_PUBLISHER` (Package/Identity/Publisher, `CN=...`) and `MSSTORE_PUBLISHER_NAME` (Package/Properties/PublisherDisplayName).
+3. The next version tag keeps the `.msix` as the `msstore-package-<tag>` artifact. The owner uploads it in the submission's Packages page, with the listing (English and Arabic), the Windows privacy policy address, the age rating and screenshots, as with Play. The package asks for `runFullTrust` (a normal desktop app); the submission asks why: "Desktop app packaged as MSIX; it runs as a standard Win32 program."
+
+The Store build is the same app as the installer. It does not update itself; the Store updates it.
 
 Release APKs are signed with the owner's key, not the debug key. A debug or CI test build already installed on a device cannot be updated by a release APK (Android reports a signature conflict): uninstall it first, which removes its local sources and progress. The first public release is v0.12.0 (versionCode 14).

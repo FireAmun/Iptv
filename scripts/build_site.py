@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 SITE = ROOT / "site"
 DESIGN = ROOT / "core" / "designsystem" / "src" / "main"
 LEGAL = DESIGN / "assets" / "legal"
+# The Windows app has its own Privacy Policy (it collects no usage statistics); the Microsoft Store asks for its address.
+WINDOWS_LEGAL = ROOT / "desktop" / "src" / "main" / "resources" / "legal"
 LICENSES = DESIGN / "assets" / "licenses"
 FONTS = DESIGN / "res" / "font"
 
@@ -33,6 +35,8 @@ DEVELOPER = "Amar Elshaer"
 YEAR = 2026
 # Set to the Play listing URL once the app is published there; the badge stays hidden until then.
 PLAY_URL = None
+# Set to the Microsoft Store listing URL once the Windows app is published there; the link stays hidden until then.
+MS_STORE_URL = None
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
        "connect-src https://api.github.com; base-uri 'none'; form-action 'none'")
@@ -55,6 +59,7 @@ TEXT = {
         "nav_privacy": "Privacy",
         "nav_terms": "Terms",
         "nav_notices": "Open-source notices",
+        "nav_windows_privacy": "Windows privacy",
         "nav_language": "العربية",
         "nav_language_name": "Arabic",
         "kicker": "For Android phones, tablets, TV and Windows PCs",
@@ -70,6 +75,7 @@ TEXT = {
         "all_versions": "All versions and release notes",
         "checksum": "SHA-256",
         "play": "Get it on Google Play",
+        "ms_store": "Get it from the Microsoft Store",
         "player_only": "Amar Iptv is a player only. It does not include or sell any channels, films or subscriptions.",
         "screens_tv": "Amar Iptv on a TV, showing the Movies page",
         "screens_phone": "Amar Iptv on a phone, showing the Movies page",
@@ -116,6 +122,7 @@ TEXT = {
         "nav_privacy": "الخصوصية",
         "nav_terms": "الشروط",
         "nav_notices": "إشعارات المصادر المفتوحة",
+        "nav_windows_privacy": "خصوصية Windows",
         "nav_language": "English",
         "nav_language_name": "الإنجليزية",
         "kicker": "لهواتف أندرويد والأجهزة اللوحية والتلفزيون وأجهزة ويندوز",
@@ -131,6 +138,7 @@ TEXT = {
         "all_versions": "كل الإصدارات وملاحظاتها",
         "checksum": "SHA-256",
         "play": "احصل عليه من Google Play",
+        "ms_store": "احصل عليه من Microsoft Store",
         "player_only": "Amar Iptv مشغّل فقط، ولا يتضمن أو يبيع أي قنوات أو أفلام أو اشتراكات.",
         "screens_tv": "Amar Iptv على التلفزيون، وتظهر صفحة الأفلام",
         "screens_phone": "Amar Iptv على الهاتف، وتظهر صفحة الأفلام",
@@ -250,8 +258,8 @@ def document_title(blocks):
     return next(text for kind, text in blocks if kind == "h1")
 
 
-def legal_blocks(language, name):
-    path = LEGAL / language / f"{name}.md"
+def legal_blocks(language, name, folder=LEGAL):
+    path = folder / language / f"{name}.md"
     blocks = parse_markdown(path.read_text(encoding="utf-8"))
     if name == "notices":
         for title, file in NOTICE_LICENSES:
@@ -300,6 +308,7 @@ def footer(page):
     return (f'<footer class="site-footer"><div class="wrap">'
             f'<nav aria-label="Legal"><a href="{page.url(prefix + "privacy/")}">{t["nav_privacy"]}</a>'
             f'<a href="{page.url(prefix + "terms/")}">{t["nav_terms"]}</a>'
+            f'<a href="{page.url(prefix + "windows/privacy/")}">{t["nav_windows_privacy"]}</a>'
             f'<a href="{page.url("notices/")}">{t["nav_notices"]}</a>'
             f'<a href="mailto:{email}">{t["contact"]}</a></nav>'
             f'<p>{t["footer_player"]}</p>'
@@ -365,6 +374,7 @@ def home_body(language, root):
             config["missing"] = missing
         return html.escape(json.dumps(config, ensure_ascii=False))
     play = (f'<a href="{html.escape(PLAY_URL)}">{t["play"]}</a>' if PLAY_URL else "")
+    play += (f'<a href="{html.escape(MS_STORE_URL)}">{t["ms_store"]}</a>' if MS_STORE_URL else "")
     return f"""<section class="hero">
 <div class="wrap">
 <p class="kicker">{t['kicker']}</p>
@@ -411,8 +421,8 @@ def home_body(language, root):
 <script src="{root}assets/download.js" defer></script>"""
 
 
-def legal_body(language, name):
-    blocks = legal_blocks(language, name)
+def legal_body(language, name, folder=LEGAL):
+    blocks = legal_blocks(language, name, folder)
     return document_title(blocks), f'<div class="legal"><div class="wrap"><article>{render_blocks(blocks)}</article></div></div>'
 
 
@@ -427,6 +437,9 @@ def pages():
             title, body = legal_body(language, name)
             result.append(Page(f"{prefix}{name}/index.html", language, f"{title} · Amar Iptv",
                                t["home_description"], body, alternate=f"{other_prefix}{name}/", current=name))
+        title, body = legal_body(language, "privacy", WINDOWS_LEGAL)
+        result.append(Page(f"{prefix}windows/privacy/index.html", language, f"{title} · Amar Iptv",
+                           t["home_description"], body, alternate=f"{other_prefix}windows/privacy/"))
     title, body = legal_body("en", "notices")
     result.append(Page("notices/index.html", "en", f"{title} · Amar Iptv", TEXT["en"]["home_description"], body))
     t = TEXT["en"]

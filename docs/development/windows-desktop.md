@@ -30,7 +30,7 @@ Part of the [platforms and TV stores plan](platforms-and-stores.md). The Windows
 - `TermsGate` (`Legal.kt`) stands around the whole app in `main()`: until the Terms are accepted, no saved playlist is opened and nothing is loaded. **Decline** closes the app. `settings.properties` keeps the accepted version and the time (`terms_version`, `terms_accepted_at`); raising `AmarLegal.TERMS_VERSION`, shared with Android, asks everyone again.
 - The documents are in `desktop/src/main/resources/legal`, in English and Arabic. The Terms are the Android app's except for the date and "on a Windows computer"; a test compares them, so change both together.
 - The **Privacy Policy is written for Windows**, because what Android's says is not true here: the Windows app collects no usage statistics, shares no favourites with a paired phone, protects its keys with the Windows account, and leaves saved playlists on the computer when it is uninstalled. Update it whenever the app stores or sends something new.
-- Not yet published on the website, which has the Android policy only. Publish the Windows one before the first public Windows release (Microsoft Store asks for its address).
+- Published on the website at `windows/privacy/` (English) and `ar/windows/privacy/` (Arabic), from the same files; the site footer links it. This is the address to give the Microsoft Store.
 
 ## Languages
 
@@ -170,7 +170,9 @@ On Windows with JDK 21 (`JAVA_HOME` set):
 ./gradlew.bat :desktop:packageMsi
 ```
 
-`packageMsi` writes `desktop/build/compose/binaries/main/msi/Amar Iptv-<version>.msi` (about 105 MB, with its own Java runtime and the bundled VLC; Gradle downloads the WiX tools and VLC the first time). The installer is unsigned, so Windows SmartScreen warns before it runs. `packageVersion` in `desktop/build.gradle.kts` is kept in step with the Android `versionName` by hand.
+`packageMsi` writes `desktop/build/compose/binaries/main/msi/Amar Iptv-<version>.msi` (about 105 MB, with its own Java runtime and the bundled VLC; Gradle downloads the WiX tools and VLC the first time). The installer is unsigned, so Windows SmartScreen warns before it runs; releases can be signed through SignPath (see [releases](releases.md#windows-signing-signpath-foundation)). The package version is read from the Android `versionName`.
+
+`packageMsix` builds the Microsoft Store package, `desktop/build/compose/binaries/main/msix/amar-iptv-<version>.msix`, from the same app folder with `makeappx.exe` from the Windows SDK. Without `-Pamar.msix.name`, `-Pamar.msix.publisher` and `-Pamar.msix.publisherName` it gets a test identity (`AmarIptv.Test`), which the Store refuses but which can be tried locally with Developer Mode on: `Add-AppxPackage -Register desktop/build/msix/layout/AppxManifest.xml`, then start Amar Iptv from the Start menu (remove it with `Get-AppxPackage AmarIptv.Test | Remove-AppxPackage`). Inside the package, Windows keeps the app's `%LOCALAPPDATA%\Amar Iptv` folder in the package's own storage, so the Store app and an installer copy do not share a library.
 
 The runtime modules are listed in `desktop/build.gradle.kts`. Two are added by hand, because `suggestRuntimeModules` cannot see them: `jdk.crypto.ec`, which HTTPS playlists need, and `jdk.localedata`, for dates and language names in Arabic.
 
@@ -198,6 +200,6 @@ The runtime modules are listed in `desktop/build.gradle.kts`. Two are added by h
 
 ## Next steps
 
-1. **Website:** publish the Windows Privacy Policy and Terms before the first public release.
+1. **Website:** the Windows Privacy Policy is published; the Windows Terms differ from Android's only in the date and wording for a computer, so the site keeps the one Terms page.
 2. **Missing features:** the owner marks each row of [Windows and Android](windows-vs-android.md) Make or Skip.
-3. **Distribution:** Microsoft Store (Microsoft signs Store builds) and a GitHub Releases installer, which needs a code-signing certificate to avoid SmartScreen warnings. Check both costs before signing up.
+3. **Distribution:** the GitHub Releases installer ships from v0.13.2. Signing (SignPath Foundation, free for open source) and the Microsoft Store package are wired into the release workflow and wait for the owner's sign-ups; see [releases](releases.md#windows-signing-signpath-foundation).

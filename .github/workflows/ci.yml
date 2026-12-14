@@ -206,11 +206,12 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
       # Gradle downloads the official VLC 3.0.24 build (pinned by SHA-256), trims it, runs the playback tests on it
-      # and bundles it into the installer. AMAR_REQUIRE_VLC makes a missing VLC fail instead of skip.
+      # and bundles it into the installer. AMAR_REQUIRE_VLC makes a missing VLC fail instead of skip. The Microsoft
+      # Store package is built too (with a test identity), so its manifest and packing keep working.
       - name: Test and package the Windows preview
         env:
           AMAR_REQUIRE_VLC: 'true'
-        run: ./gradlew.bat --no-daemon --console=plain :desktop:test :desktop:packageMsi
+        run: ./gradlew.bat --no-daemon --console=plain :desktop:test :desktop:packageMsi :desktop:packageMsix
       - name: Save Windows test reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

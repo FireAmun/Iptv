@@ -10,8 +10,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_site  # noqa: E402
 
-PAGES = ["index.html", "privacy/index.html", "terms/index.html", "notices/index.html",
-         "ar/index.html", "ar/privacy/index.html", "ar/terms/index.html", "404.html"]
+PAGES = ["index.html", "privacy/index.html", "terms/index.html", "notices/index.html", "windows/privacy/index.html",
+         "ar/index.html", "ar/privacy/index.html", "ar/terms/index.html", "ar/windows/privacy/index.html", "404.html"]
 
 
 class Collector(HTMLParser):
@@ -89,6 +89,12 @@ class BuildSiteTest(unittest.TestCase):
                 for kind, heading in build_site.parse_markdown(source):
                     if kind in ("h1", "h2"):
                         self.assertIn(build_site.inline(heading), text, f"{prefix}{name}: {heading}")
+            text = (self.out / prefix / "windows" / "privacy" / "index.html").read_text(encoding="utf-8")
+            source = (build_site.WINDOWS_LEGAL / language / "privacy.md").read_text(encoding="utf-8")
+            for kind, heading in build_site.parse_markdown(source):
+                if kind in ("h1", "h2"):
+                    self.assertIn(build_site.inline(heading), text, f"{prefix}windows/privacy: {heading}")
+            self.assertIn("collects no usage statistics" if language == "en" else "Windows", text)
         notices = (self.out / "notices" / "index.html").read_text(encoding="utf-8")
         for title, _ in build_site.NOTICE_LICENSES:
             self.assertIn(build_site.inline(title), notices)
@@ -96,7 +102,7 @@ class BuildSiteTest(unittest.TestCase):
 
     def test_english_and_arabic_pages_point_at_each_other(self):
         pairs = [("index.html", "ar/index.html"), ("privacy/index.html", "ar/privacy/index.html"),
-                 ("terms/index.html", "ar/terms/index.html")]
+                 ("terms/index.html", "ar/terms/index.html"), ("windows/privacy/index.html", "ar/windows/privacy/index.html")]
         for english, arabic in pairs:
             en = (self.out / english).read_text(encoding="utf-8")
             ar = (self.out / arabic).read_text(encoding="utf-8")
