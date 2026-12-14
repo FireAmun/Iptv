@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -65,7 +66,7 @@ class RemoteFlowTest {
             await("remote_pair_done")
             compose.waitUntil(10_000) { controller.state.value.tvName != null }
 
-            controller.connect()
+            instrumentation.runOnMainSync { controller.connect() }
             compose.waitUntil(10_000) { controller.state.value.connection == RemoteConnection.CONNECTED }
             assertEquals("Nothing plays yet", RemoteRefusal.NO_PLAYBACK, press(RemoteKey.CHANNEL_UP))
             // Back from the phone reaches the pairing dialog's own window.
@@ -130,9 +131,17 @@ class RemoteFlowTest {
 
                 compose.onNodeWithTag("remote_close").performClick()
                 compose.waitUntil(10_000) { compose.onAllNodesWithTag("remote_panel").fetchSemanticsNodes().isEmpty() }
-                compose.waitUntil(10_000) { host.state.value.server.connected.isEmpty() }
+                // Sync needs no remote screen: the phone stays connected while the app is in front.
+                Thread.sleep(1_500)
+                assertEquals("Still connected after closing the remote screen", 1, host.state.value.server.connected.size)
+                it.moveToState(Lifecycle.State.CREATED)
+                compose.waitUntil(15_000) { host.state.value.server.connected.isEmpty() }
+                it.moveToState(Lifecycle.State.RESUMED)
+                compose.waitUntil(15_000) { host.state.value.server.connected.size == 1 }
+                compose.onNodeWithTag("remote_problem").assertDoesNotExist()
                 compose.onNodeWithTag("remote_forget").performScrollTo().performClick()
                 await("remote_scan")
+                compose.waitUntil(10_000) { host.state.value.server.connected.isEmpty() }
                 assertEquals("Forgetting on the phone leaves the TV's list to the TV", 1, host.state.value.server.phones.size)
             }
         } finally { instrumentation.runOnMainSync { host.detach(fakeTv) } }
@@ -169,7 +178,7 @@ class RemoteFlowTest {
             activate("remote_pair_close", tv = true)
             compose.waitUntil(10_000) { compose.onAllNodesWithTag("remote_pairing").fetchSemanticsNodes().isEmpty() }
 
-            controller.connect()
+            instrumentation.runOnMainSync { controller.connect() }
             compose.waitUntil(10_000) { controller.state.value.connection == RemoteConnection.CONNECTED }
             // A button has focus, not a text box: nothing is typed and the phone box empties again.
             instrumentation.runOnMainSync { controller.type("x") }
@@ -273,7 +282,7 @@ class RemoteFlowTest {
                 compose.waitUntil(10_000) { host.state.value.server.pending != null }
                 host.approve()
                 compose.waitUntil(10_000) { controller.state.value.tvName != null }
-                controller.connect()
+                instrumentation.runOnMainSync { controller.connect() }
                 compose.waitUntil(10_000) { controller.state.value.connection == RemoteConnection.CONNECTED }
 
                 val declined = sendSource(SentSource.Playlist(link))
