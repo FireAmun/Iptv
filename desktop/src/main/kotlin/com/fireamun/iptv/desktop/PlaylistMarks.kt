@@ -115,6 +115,10 @@ data class PlaylistMarks(
 fun favouritesIn(entries: List<PlaylistEntry>, keys: Map<PlaylistEntry, String>, marks: PlaylistMarks): List<PlaylistEntry> =
     entries.filter { keys[it] in marks.favourites }
 
+/** Each key's entry: [PlaylistMarks.keysOf] the other way round. */
+fun entriesByKey(keys: Map<PlaylistEntry, String>): Map<String, PlaylistEntry> =
+    HashMap<String, PlaylistEntry>(keys.size * 2).apply { for ((entry, key) in keys) put(key, entry) }
+
 /** The recently watched entries of [entries], newest first; ones no longer in the playlist are left out. */
 fun recentIn(entries: List<PlaylistEntry>, keys: Map<PlaylistEntry, String>, marks: PlaylistMarks): List<PlaylistEntry> {
     val byKey = HashMap<String, PlaylistEntry>(keys.size)

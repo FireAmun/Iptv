@@ -58,6 +58,15 @@ class PlaylistMarksTest {
         assertEquals(listOf(4, 2), recentIn(entries, keys, marks).map { it.channel.id })
     }
 
+    @Test fun eachKeyFindsItsEntry() {
+        val entries = listOf(1, 2, 2).mapIndexed { index, id -> PlaylistEntry(Channel(index, "Item $index", "Group"), MediaAddress.parse("https://example.test/$id.ts")) }
+        val keys = PlaylistMarks.keysOf(entries)
+        val byKey = entriesByKey(keys)
+        assertEquals(3, byKey.size)
+        // Repeats of one address have keys of their own, so each still finds itself.
+        for (entry in entries) assertSame(entry, byKey.getValue(keys.getValue(entry)))
+    }
+
     @Test fun progressResumesAsOnAndroid() {
         var marks = PlaylistMarks(favourites = setOf("f"), recent = listOf("r"))
         marks = marks.progressed("film", WatchProgress(754_000, 6_000_000, false, 1))

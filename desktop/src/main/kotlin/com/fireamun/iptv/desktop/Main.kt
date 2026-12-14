@@ -85,7 +85,8 @@ private fun app() = application {
     DisposableEffect(remote) { onDispose { remote.close() } }
     // Keys reach the player before any button: Space pauses rather than pressing the button that has focus. Dialogs and
     // menus are windows of their own, so their keys never come here.
-    Window(onCloseRequest = ::exitApplication, title = "Amar Iptv", state = state, icon = AppIcon, onPreviewKeyEvent = { event ->
+    // A player still stopping in the background finishes first: the window it draws into goes with the app.
+    Window(onCloseRequest = { PlayerClosing.beforeAppCloses(); exitApplication() }, title = "Amar Iptv", state = state, icon = AppIcon, onPreviewKeyEvent = { event ->
         val down = event.type == KeyEventType.KeyDown
         if (event.type == KeyEventType.KeyUp) shortcuts.released(event.key)
         if ((shape.small || shape.fullScreen) && down && event.key == Key.Escape) { shape.leave(); true }
@@ -180,7 +181,12 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     var recent by remember { mutableStateOf(false) }
     // Where the open playlist came from when it could not be saved (a saved one is asked from the library).
     var openOrigin by remember { mutableStateOf<PlaylistOrigin?>(null) }
-    val keys by produceState(emptyMap(), entries) { value = withContext(Dispatchers.Default) { PlaylistMarks.keysOf(entries) } }
+    // Each entry's key, and each key's entry, worked out away from the screen: a playlist can hold 70,000 entries.
+    val keyed by produceState(emptyMap<PlaylistEntry, String>() to emptyMap<String, PlaylistEntry>(), entries) {
+        value = withContext(Dispatchers.Default) { PlaylistMarks.keysOf(entries).let { it to entriesByKey(it) } }
+    }
+    // Read through state, so that actions set up before the keys were ready use them once they are.
+    val keys by remember { derivedStateOf { keyed.first } }
     // A series that is open shows its episodes, loaded from the server when it opens (kept while the playlist is open).
     var series by remember { mutableStateOf<PlaylistEntry?>(null) }
     var episodes by remember { mutableStateOf<List<PlaylistEntry>>(emptyList()) }
@@ -521,14 +527,20 @@ private fun Library(library: DesktopLibrary, saved: SavedPlaylists, settings: De
     LaunchedEffect(playing) { if (!playing) { sleep.cancel(); shape.leave() } }
 
     // What stopped part way in the page's section, newest first; Series also offers the series watched lately.
-    val watching = remember(page, group, inPage, marks, keys) {
-        if (page.section == null || group != null || marks.recent.isEmpty() && marks.progress.isEmpty()) emptyList() else {
-            val stopped = inPage.mapNotNull { entry -> keys[entry]?.takeIf { it in marks.progress && tracksProgress(entry) }?.let { key -> marks.resumeAt(key)?.let { Triple(entry, it, marks.progress.getValue(key)) } } }
-                .sortedByDescending { it.third.watchedAtMs }.map { (entry, at, progress) ->
-                    Watching(entry, titleOf(entry), groupOf(entry), clock(at), progress.durationMs?.takeIf { it > 0 }?.let { (at.toFloat() / it).coerceIn(0f, 1f) }) { start(entry, at) }
-                }
+    // Found from the marks, which are few, rather than by going through the page: the marks change every few seconds
+    // while something plays.
+    val watching = remember(page, group, marks, keyed) {
+        val section = page.section
+        if (section == null || group != null || marks.recent.isEmpty() && marks.progress.isEmpty()) emptyList() else {
+            val byKey = keyed.second
+            val onPage = { entry: PlaylistEntry -> LibrarySection.of(entry) == section && !marks.hidden.blocks(entry.channel.kind, entry.channel.group?.trim()) }
+            val stopped = marks.progress.mapNotNull { (key, progress) ->
+                byKey[key]?.takeIf { tracksProgress(it) && onPage(it) }?.let { entry -> marks.resumeAt(key)?.let { Triple(entry, it, progress) } }
+            }.sortedByDescending { it.third.watchedAtMs }.map { (entry, at, progress) ->
+                Watching(entry, titleOf(entry), groupOf(entry), clock(at), progress.durationMs?.takeIf { it > 0 }?.let { (at.toFloat() / it).coerceIn(0f, 1f) }) { start(entry, at) }
+            }
             val series = if (page != LibraryPage.SERIES) emptyList()
-                else recentIn(inPage, keys, marks).filter(::isSeries).map { entry -> Watching(entry, titleOf(entry), groupOf(entry), null, null) { openSeries(entry) } }
+                else marks.recent.mapNotNull(byKey::get).filter { isSeries(it) && onPage(it) }.map { entry -> Watching(entry, titleOf(entry), groupOf(entry), null, null) { openSeries(entry) } }
             (stopped + series).take(20)
         }
     }
