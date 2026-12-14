@@ -143,6 +143,11 @@ tasks.test {
         systemProperty("amar.vlc.dir", vlcBundleDir.get().asFile.absolutePath)
     }
 }
+// The Windows app carries the Android app's version (versionName), so one release tag names both. The installer needs
+// plain numbers (MAJOR.MINOR.BUILD); a higher one installs over the one before.
+val appVersion: String = Regex("""versionName = "([0-9]+\.[0-9]+\.[0-9]+)"""")
+    .find(rootProject.file("app/build.gradle.kts").readText())?.groupValues?.get(1)
+    ?: error("No versionName in app/build.gradle.kts")
 compose.desktop {
     application {
         mainClass = "com.fireamun.iptv.desktop.MainKt"
@@ -152,7 +157,7 @@ compose.desktop {
             // security provider), and jdk.localedata, for dates and language names in Arabic.
             modules("java.instrument", "java.sql", "jdk.unsupported", "jdk.crypto.ec", "jdk.localedata")
             packageName = "Amar Iptv"
-            packageVersion = "0.13.0"
+            packageVersion = appVersion
             vendor = "Amar Iptv"
             windows { menu = true; shortcut = true; perUserInstall = true; iconFile.set(file("icon/amar-iptv.ico")) }
             appResourcesRootDir.set(vlcResources)

@@ -110,6 +110,9 @@ class BuildSiteTest(unittest.TestCase):
         for page in ("index.html", "ar/index.html"):
             text = (self.out / page).read_text(encoding="utf-8")
             self.assertIn("https://github.com/FireAmun/Iptv/releases/latest/download/amar-iptv.apk", text)
+            self.assertIn("https://github.com/FireAmun/Iptv/releases/latest/download/amar-iptv-windows.exe", text)
+            # Until a release carries the Windows installer, its box says so instead of offering a dead link.
+            self.assertIn("&quot;missing&quot;", text)
             self.assertIn("assets/download.js", text)
         self.assertTrue((self.out / "assets" / "fonts" / "cairo.ttf").is_file())
         self.assertTrue((self.out / "assets" / "fonts" / "manrope.ttf").is_file())

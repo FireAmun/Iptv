@@ -25,6 +25,9 @@ SITE_URL = "https://fireamun.github.io/Iptv/"
 BASE_PATH = "/Iptv/"
 APK_NAME = "amar-iptv.apk"
 LATEST_APK = f"https://github.com/{REPOSITORY}/releases/latest/download/{APK_NAME}"
+# Each release from v0.13.2 on also carries the Windows installer (see .github/workflows/release.yml).
+EXE_NAME = "amar-iptv-windows.exe"
+LATEST_EXE = f"https://github.com/{REPOSITORY}/releases/latest/download/{EXE_NAME}"
 RELEASES = f"https://github.com/{REPOSITORY}/releases"
 DEVELOPER = "Amar Elshaer"
 YEAR = 2026
@@ -46,19 +49,22 @@ DOWNLOAD_ICON = ('<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke
 TEXT = {
     "en": {
         "dir": "ltr",
-        "home_title": "Amar Iptv · Media player for Android phones and TV",
-        "home_description": "Download Amar Iptv, a fast and calm player for your own M3U playlists, files and server logins on Android phones, tablets and Android TV.",
+        "home_title": "Amar Iptv · Media player for Android phones, TV and Windows",
+        "home_description": "Download Amar Iptv, a fast and calm player for your own M3U playlists, files and server logins on Android phones, tablets, Android TV and Windows PCs.",
         "nav_download": "Download",
         "nav_privacy": "Privacy",
         "nav_terms": "Terms",
         "nav_notices": "Open-source notices",
         "nav_language": "العربية",
         "nav_language_name": "Arabic",
-        "kicker": "For Android phones, tablets and TV",
+        "kicker": "For Android phones, tablets, TV and Windows PCs",
         "headline": "Your playlists, beautifully played.",
         "lead": "Amar Iptv is a fast, calm player for the M3U playlists, files and server logins you already have. It works with a touch screen or a TV remote, in English and Arabic.",
         "download": "Download APK",
         "meta": "Latest version for Android 9 or later",
+        "download_windows": "Download for Windows",
+        "meta_windows": "Installer for Windows 10 and 11 (64-bit)",
+        "no_windows": "The Windows version arrives with the next release. Please check back soon.",
         "meta_template": "Version {version} · {size} MB · {date}",
         "no_release": "The first public download is on its way. Please check back soon.",
         "all_versions": "All versions and release notes",
@@ -89,8 +95,14 @@ TEXT = {
             "When asked, allow that app to install unknown apps, then install Amar Iptv.",
         ],
         "install_tv_note": "LG (webOS), Samsung (Tizen) and Hisense (VIDAA) TVs do not run Android apps, so Amar Iptv cannot be installed on them.",
+        "install_windows": "Windows PC",
+        "install_windows_steps": [
+            "Click Download for Windows and open the downloaded file.",
+            "If Windows says it protected your PC, choose More info, then Run anyway. The installer does not carry a paid publisher certificate yet.",
+            "Follow the installer. It installs for your user only, without administrator rights, and adds Amar Iptv to the Start menu and the desktop.",
+        ],
         "updates_title": "Updates and safety",
-        "updates": "To update, download the newest APK and install it over the current one. Your library and settings stay. Download Amar Iptv only from this page or the project's GitHub Releases, and compare the SHA-256 checksum if you want to be sure the file is unchanged.",
+        "updates": "To update, download the newest APK, or on Windows the newest installer, and install it over the current version. Your library and settings stay. Download Amar Iptv only from this page or the project's GitHub Releases, and compare the SHA-256 checksum if you want to be sure the file is unchanged.",
         "footer_player": "Amar Iptv does not provide channels or content.",
         "contact": "Contact",
         "not_found_title": "Page not found",
@@ -98,19 +110,22 @@ TEXT = {
     },
     "ar": {
         "dir": "rtl",
-        "home_title": "Amar Iptv · مشغّل وسائط لهواتف أندرويد والتلفزيون",
-        "home_description": "نزّل Amar Iptv، المشغّل السريع والهادئ لقوائم M3U والملفات وتسجيلات الدخول إلى الخوادم الخاصة بك على هواتف أندرويد والأجهزة اللوحية و Android TV.",
+        "home_title": "Amar Iptv · مشغّل وسائط لهواتف أندرويد والتلفزيون وويندوز",
+        "home_description": "نزّل Amar Iptv، المشغّل السريع والهادئ لقوائم M3U والملفات وتسجيلات الدخول إلى الخوادم الخاصة بك على هواتف أندرويد والأجهزة اللوحية و Android TV وأجهزة الكمبيوتر بنظام ويندوز.",
         "nav_download": "التنزيل",
         "nav_privacy": "الخصوصية",
         "nav_terms": "الشروط",
         "nav_notices": "إشعارات المصادر المفتوحة",
         "nav_language": "English",
         "nav_language_name": "الإنجليزية",
-        "kicker": "لهواتف أندرويد والأجهزة اللوحية والتلفزيون",
+        "kicker": "لهواتف أندرويد والأجهزة اللوحية والتلفزيون وأجهزة ويندوز",
         "headline": "قوائمك، بعرضٍ جميل.",
         "lead": "Amar Iptv مشغّل سريع وهادئ لقوائم M3U والملفات وتسجيلات الدخول إلى الخوادم التي لديك بالفعل. يعمل باللمس أو بجهاز التحكم عن بُعد، بالعربية والإنجليزية.",
         "download": "تنزيل APK",
         "meta": "أحدث إصدار لأندرويد 9 أو أحدث",
+        "download_windows": "تنزيل لويندوز",
+        "meta_windows": "مثبّت لويندوز 10 و 11 (64 بت)",
+        "no_windows": "يصل إصدار ويندوز مع الإصدار القادم. يُرجى العودة قريبًا.",
         "meta_template": "الإصدار {version} · {size} ميغابايت · {date}",
         "no_release": "أول تنزيل عام في الطريق. يُرجى العودة قريبًا.",
         "all_versions": "كل الإصدارات وملاحظاتها",
@@ -141,8 +156,14 @@ TEXT = {
             "عند الطلب، اسمح لذلك التطبيق بتثبيت التطبيقات غير المعروفة، ثم ثبّت Amar Iptv.",
         ],
         "install_tv_note": "أجهزة تلفزيون LG ‏(webOS) و Samsung ‏(Tizen) و Hisense ‏(VIDAA) لا تشغّل تطبيقات أندرويد، لذلك لا يمكن تثبيت Amar Iptv عليها.",
+        "install_windows": "كمبيوتر بنظام ويندوز",
+        "install_windows_steps": [
+            "اضغط «تنزيل لويندوز» وافتح الملف الذي تم تنزيله.",
+            "إذا قال ويندوز إنه حمى جهازك، فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال». لا يحمل المثبّت شهادة ناشر مدفوعة حتى الآن.",
+            "اتبع خطوات المثبّت. يثبّت التطبيق لحسابك فقط دون صلاحيات المسؤول، ويضيف Amar Iptv إلى قائمة ابدأ وسطح المكتب.",
+        ],
         "updates_title": "التحديثات والأمان",
-        "updates": "للتحديث، نزّل أحدث ملف APK وثبّته فوق الإصدار الحالي، وتبقى مكتبتك وإعداداتك كما هي. نزّل Amar Iptv فقط من هذه الصفحة أو من قسم الإصدارات في GitHub، وقارن رمز التحقق SHA-256 إن أردت التأكد من أن الملف لم يتغير.",
+        "updates": "للتحديث، نزّل أحدث ملف APK، أو أحدث مثبّت على ويندوز، وثبّته فوق الإصدار الحالي، وتبقى مكتبتك وإعداداتك كما هي. نزّل Amar Iptv فقط من هذه الصفحة أو من قسم الإصدارات في GitHub، وقارن رمز التحقق SHA-256 إن أردت التأكد من أن الملف لم يتغير.",
         "footer_player": "لا يوفّر Amar Iptv أي قنوات أو محتوى.",
         "contact": "التواصل",
         "not_found_title": "الصفحة غير موجودة",
@@ -335,21 +356,35 @@ def home_body(language, root):
     features = "".join(f'<div class="card"><h3>{a}</h3><p>{b}</p></div>' for a, b in t["features"])
     phone_steps = "".join(f"<li>{s}</li>" for s in t["install_phone_steps"])
     tv_steps = "".join(f"<li>{s}</li>" for s in t["install_tv_steps"])
-    data = html.escape(json.dumps({"repo": REPOSITORY, "asset": APK_NAME, "lang": language,
-                                   "template": raw["meta_template"], "none": raw["no_release"],
-                                   "releases": RELEASES}, ensure_ascii=False))
+    windows_steps = "".join(f"<li>{s}</li>" for s in t["install_windows_steps"])
+
+    def release(asset, missing=None):
+        config = {"repo": REPOSITORY, "asset": asset, "lang": language, "template": raw["meta_template"],
+                  "none": raw["no_release"], "releases": RELEASES}
+        if missing:
+            config["missing"] = missing
+        return html.escape(json.dumps(config, ensure_ascii=False))
     play = (f'<a href="{html.escape(PLAY_URL)}">{t["play"]}</a>' if PLAY_URL else "")
     return f"""<section class="hero">
 <div class="wrap">
 <p class="kicker">{t['kicker']}</p>
 <h1>{t['headline']}</h1>
 <p class="lead">{t['lead']}</p>
-<div class="download" id="download" data-release="{data}">
+<div class="downloads">
+<div class="download" id="download" data-release="{release(APK_NAME)}">
+<p class="platform">Android</p>
 <a class="button" data-role="button" href="{LATEST_APK}">{DOWNLOAD_ICON}<span>{t['download']}</span></a>
 <p class="release-meta" data-role="meta" aria-live="polite">{t['meta']}</p>
 <p class="checksum" data-role="checksum" hidden>{t['checksum']}: <code class="ltr"></code></p>
-<p class="release-links"><a href="{RELEASES}">{t['all_versions']}</a>{play}</p>
 </div>
+<div class="download" id="download-windows" data-release="{release(EXE_NAME, raw['no_windows'])}">
+<p class="platform">Windows</p>
+<a class="button" data-role="button" href="{LATEST_EXE}">{DOWNLOAD_ICON}<span>{t['download_windows']}</span></a>
+<p class="release-meta" data-role="meta" aria-live="polite">{t['meta_windows']}</p>
+<p class="checksum" data-role="checksum" hidden>{t['checksum']}: <code class="ltr"></code></p>
+</div>
+</div>
+<p class="release-links"><a href="{RELEASES}">{t['all_versions']}</a>{play}</p>
 <p class="note">{t['player_only']}</p>
 <div class="screens">
 <img class="tv" src="{root}assets/screens/tv-{language}.webp" width="1200" height="675" alt="{t['screens_tv']}">
@@ -366,6 +401,7 @@ def home_body(language, root):
 <div class="grid">
 <div class="card"><h3>{t['install_phone']}</h3><ol>{phone_steps}</ol></div>
 <div class="card"><h3>{t['install_tv']}</h3><ol>{tv_steps}</ol><p class="note-inline">{t['install_tv_note']}</p></div>
+<div class="card"><h3>{t['install_windows']}</h3><ol>{windows_steps}</ol></div>
 </div>
 </div></section>
 <section class="block"><div class="wrap">
