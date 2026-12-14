@@ -8,7 +8,7 @@ The project website is <https://fireamun.github.io/Iptv/>. Its home page is the 
 - Build locally: `python scripts/build_site.py --out build/site`. To preview with the `/Iptv/` path, build into `build/preview/Iptv` and serve `build/preview` with `python -m http.server`.
 - Tests: `tests/test_build_site.py` (run by CI's repository checks) builds every page and checks local links, language/direction, the Content Security Policy, that every legal heading appears, and that the app's privacy address matches a built page.
 - Publishing: [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) rebuilds and deploys the site when a change to the site, its builder or the legal text reaches `main` (or when run manually). Repository Settings > Pages must use **GitHub Actions** as the source.
-- The pages load nothing from other sites. The download script asks `api.github.com` for the latest release's version, size, date and SHA-256; without it the button still links to `releases/latest/download/amar-iptv.apk`. The website section of the Privacy Policy describes this.
+- The pages load nothing from other sites. The download script asks `api.github.com` for the latest release's version, size, date and SHA-256; without it the buttons still link to `releases/latest/download/amar-iptv.apk` and `releases/latest/download/amar-iptv-windows.exe`. While the latest release has no Windows installer, the Windows box says it comes with the next release. The website section of the Privacy Policy describes this.
 - Set `PLAY_URL` in `scripts/build_site.py` once the Play listing is public to show the Google Play link.
 
 Play policy: the Play build must never link to the download page, offer APK downloads or update itself. The app links only to the privacy page.
@@ -49,8 +49,9 @@ One key signs every GitHub APK. Use the same key as the **app signing key** in G
    - refuses tags that differ from `versionName` or are not on `main`;
    - stops if a signing secret is missing (it never publishes an unsigned APK);
    - builds the signed APK and AAB, checks 64-bit/16 KB native libraries and verifies the signing certificate;
-   - publishes the GitHub Release with `amar-iptv.apk` and `amar-iptv.apk.sha256`, and keeps the AAB as the `play-bundle-<tag>` workflow artifact for 30 days for the Play Console upload.
+   - publishes the GitHub Release with `amar-iptv.apk` and `amar-iptv.apk.sha256`, and keeps the AAB as the `play-bundle-<tag>` workflow artifact for 30 days for the Play Console upload;
+   - then, on a Windows runner, runs the desktop tests on the bundled VLC, builds the installer (its version is `versionName`) and adds `amar-iptv-windows.exe`, `amar-iptv-windows.exe.sha256` and VLC's matching source archive (`vlc-3.0.24.tar.xz`, checked against its SHA-256) to the same release. If that job fails, the release keeps the APK and the job can be re-run.
 
-The download page picks up the new release automatically; no website change is needed.
+The download page picks up the new release automatically, for Android and Windows; no website change is needed. The Windows installer is not code-signed, so Windows SmartScreen warns on first run; the page explains More info, then Run anyway.
 
 Release APKs are signed with the owner's key, not the debug key. A debug or CI test build already installed on a device cannot be updated by a release APK (Android reports a signature conflict): uninstall it first, which removes its local sources and progress. The first public release is v0.12.0 (versionCode 14).

@@ -1,8 +1,9 @@
 name: Release
 
 # Pushing a version tag such as v0.13.0 (matching versionName, on a commit already in main)
-# builds a signed APK and AAB and publishes the APK as a GitHub Release. The website's
-# download button always points at the latest release's amar-iptv.apk.
+# builds a signed APK and AAB and publishes the APK as a GitHub Release, then adds the
+# Windows installer to the same release. The website's download buttons always point at the
+# latest release's amar-iptv.apk and amar-iptv-windows.exe.
 on:
   push:
     tags: ['v*.*.*']
@@ -126,3 +127,54 @@ jobs:
       - name: Remove the signing key
         if: always()
         run: rm -f "$RUNNER_TEMP/amar-upload.jks"
+
+  windows:
+    name: Windows installer
+    # After the release exists; if this job fails, the release still carries the APK.
+    needs: release
+    runs-on: windows-2025
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.ref_name }}
+      VLC_SOURCE: vlc-3.0.24.tar.xz
+      VLC_SOURCE_SHA256: e7cab503d1d7d5849b89d2cf0e1ee60d0ef6d012407791b644b9cfc0cc225fdf
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
+        with:
+          cache-read-only: true
+      # Gradle downloads the official VLC build (pinned by SHA-256), trims it, plays the tests through it and
+      # bundles it. The installer's version comes from versionName, which the release job matched to the tag.
+      - name: Test and build the Windows installer
+        env:
+          AMAR_REQUIRE_VLC: 'true'
+        run: ./gradlew.bat --no-daemon --console=plain :desktop:test :desktop:packageExe
+      - name: Prepare Windows release files
+        run: |
+          mkdir -p "$RUNNER_TEMP/dist"
+          installers=(desktop/build/compose/binaries/main/exe/*.exe)
+          if (( ${#installers[@]} != 1 )); then echo "::error::Expected one installer, found ${#installers[@]}."; exit 1; fi
+          version="${TAG#v}"
+          if [[ "${installers[0]}" != *"$version"* ]]; then echo "::error::Installer ${installers[0]} is not version $version."; exit 1; fi
+          cp "${installers[0]}" "$RUNNER_TEMP/dist/amar-iptv-windows.exe"
+          # The bundled VLC's notice promises its source with every release that ships it.
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/dist/$VLC_SOURCE" "https://download.videolan.org/pub/videolan/vlc/3.0.24/$VLC_SOURCE"
+          echo "$VLC_SOURCE_SHA256  $RUNNER_TEMP/dist/$VLC_SOURCE" | sha256sum -c -
+          (cd "$RUNNER_TEMP/dist" && sha256sum amar-iptv-windows.exe > amar-iptv-windows.exe.sha256 && cat amar-iptv-windows.exe.sha256)
+      - name: Add the Windows installer to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" "$RUNNER_TEMP/dist/amar-iptv-windows.exe" "$RUNNER_TEMP/dist/amar-iptv-windows.exe.sha256" \
+            "$RUNNER_TEMP/dist/$VLC_SOURCE" --repo "$GITHUB_REPOSITORY" --clobber
