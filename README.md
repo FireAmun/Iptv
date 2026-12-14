@@ -57,3 +57,7 @@ Amar Iptv configures `:app`, `:ui:mobile`, `:ui:tv`, `:core:model`, `:core:data`
 See [build/install instructions](docs/development/first-build.md), [M3U/playback behavior and manual testing](docs/development/m3u-playback.md), [server login](docs/development/xtream-login.md), [saved-library protection](docs/development/saved-library.md), [browsing/search/favourites](docs/development/library-browsing.md) and [Continue Watching](docs/development/continue-watching.md) and [300k capacity measurements](docs/development/catalogue-capacity.md). EPG, pairing, billing and physical-device compatibility checks remain roadmap work.
 
 Keep provider credentials and private source URLs out of tracked files. Machine SDK paths belong in an ignored `local.properties` when build configuration is introduced.
+
+## Licence
+
+Amar Iptv is open source under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). The licence covers the code, not the Amar Iptv name or logo. Bundled fonts and the Windows app's VLC and Java runtime keep their own licences, listed in NOTICE and in the app's Open-source notices. Windows releases are signed as described in the [code signing policy](CODE_SIGNING_POLICY.md).

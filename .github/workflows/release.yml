@@ -133,9 +133,12 @@ jobs:
     # After the release exists; if this job fails, the release still carries the APK.
     needs: release
     runs-on: windows-2025
-    timeout-minutes: 40
+    # Signing waits for the maintainer to approve the request on SignPath.
+    timeout-minutes: 90
     permissions:
       contents: write
+      # SignPath reads this job and its installer artifact through the GitHub API.
+      actions: read
     env:
       TAG: ${{ github.ref_name }}
       VLC_SOURCE: vlc-3.0.24.tar.xz
@@ -160,10 +163,42 @@ jobs:
         env:
           AMAR_REQUIRE_VLC: 'true'
         run: ./gradlew.bat --no-daemon --console=plain :desktop:test :desktop:packageExe
+      # Signing by SignPath Foundation (see CODE_SIGNING_POLICY.md), once the repository has the SIGNPATH_* variables
+      # and the SIGNPATH_API_TOKEN secret. Without them the installer is published unsigned, as before.
+      - name: Keep the installer for signing
+        id: unsigned
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-installer-unsigned-${{ github.ref_name }}
+          path: desktop/build/compose/binaries/main/exe/*.exe
+          if-no-files-found: error
+          retention-days: 1
+      - name: Sign the installer
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        uses: signpath/github-action-submit-signing-request@c92b958760219087e01f8d67a1669ed57afe2627 # v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          output-artifact-directory: signed-installer
+      - name: Check the signature
+        if: vars.SIGNPATH_ORGANIZATION_ID != ''
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem signed-installer -Filter *.exe)
+          if ($files.Count -ne 1) { throw "Expected one signed installer, found $($files.Count)." }
+          $signature = Get-AuthenticodeSignature $files[0].FullName
+          if ($signature.Status -ne 'Valid') { throw "The installer's signature is $($signature.Status)." }
+          "Signed by $($signature.SignerCertificate.Subject)"
       - name: Prepare Windows release files
         run: |
           mkdir -p "$RUNNER_TEMP/dist"
-          installers=(desktop/build/compose/binaries/main/exe/*.exe)
+          if [[ -d signed-installer ]]; then installers=(signed-installer/*.exe); else installers=(desktop/build/compose/binaries/main/exe/*.exe); fi
           if (( ${#installers[@]} != 1 )); then echo "::error::Expected one installer, found ${#installers[@]}."; exit 1; fi
           version="${TAG#v}"
           if [[ "${installers[0]}" != *"$version"* ]]; then echo "::error::Installer ${installers[0]} is not version $version."; exit 1; fi
@@ -178,3 +213,22 @@ jobs:
         run: |
           gh release upload "$TAG" "$RUNNER_TEMP/dist/amar-iptv-windows.exe" "$RUNNER_TEMP/dist/amar-iptv-windows.exe.sha256" \
             "$RUNNER_TEMP/dist/$VLC_SOURCE" --repo "$GITHUB_REPOSITORY" --clobber
+      # The Microsoft Store package, once the repository has the MSSTORE_* variables (Partner Center > Product
+      # identity). The Store signs it; the maintainer uploads it in Partner Center, as with the Play bundle.
+      - name: Build the Microsoft Store package
+        if: vars.MSSTORE_PACKAGE_NAME != ''
+        env:
+          MSSTORE_PACKAGE_NAME: ${{ vars.MSSTORE_PACKAGE_NAME }}
+          MSSTORE_PUBLISHER: ${{ vars.MSSTORE_PUBLISHER }}
+          MSSTORE_PUBLISHER_NAME: ${{ vars.MSSTORE_PUBLISHER_NAME }}
+        run: |
+          ./gradlew.bat --no-daemon --console=plain :desktop:packageMsix "-Pamar.msix.name=$MSSTORE_PACKAGE_NAME" \
+            "-Pamar.msix.publisher=$MSSTORE_PUBLISHER" "-Pamar.msix.publisherName=$MSSTORE_PUBLISHER_NAME"
+      - name: Save the Microsoft Store package
+        if: vars.MSSTORE_PACKAGE_NAME != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: msstore-package-${{ github.ref_name }}
+          path: desktop/build/compose/binaries/main/msix/*.msix
+          if-no-files-found: error
+          retention-days: 30

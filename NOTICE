@@ -1,0 +1,9 @@
+Amar Iptv
+Copyright 2026 Amar Elshaer
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It includes or downloads third-party components under their own licences, listed in the
+app's Open-source notices: the Manrope and Cairo fonts (SIL Open Font License 1.1), and in
+the Windows app libVLC and its plugins (LGPL 2.1 or later, some plugins GPL 2 or later) and
+the OpenJDK runtime (GPL 2 with the Classpath Exception).

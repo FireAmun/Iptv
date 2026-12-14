@@ -164,6 +164,53 @@ compose.desktop {
         }
     }
 }
+// The Microsoft Store package (MSIX): the same app folder as the installer, with a package manifest and logos. The
+// Store signs it. Its identity comes from Partner Center (Product identity) through -Pamar.msix.name,
+// -Pamar.msix.publisher and -Pamar.msix.publisherName; without them the package gets a test identity, which the Store
+// would refuse. MSIX versions have four parts, and the Store needs the last to be 0.
+val msixName = providers.gradleProperty("amar.msix.name").orElse("AmarIptv.Test")
+val msixPublisher = providers.gradleProperty("amar.msix.publisher").orElse("CN=Amar Iptv Test")
+val msixPublisherName = providers.gradleProperty("amar.msix.publisherName").orElse("Amar Iptv")
+val msixLayout = layout.buildDirectory.dir("msix/layout")
+val msixFile = layout.buildDirectory.file("compose/binaries/main/msix/amar-iptv-$appVersion.msix")
+
+/** makeappx.exe from the newest Windows 10/11 SDK, or MAKEAPPX when set. */
+fun makeappx(): File {
+    System.getenv("MAKEAPPX")?.let { return File(it) }
+    val kits = File(System.getenv("ProgramFiles(x86)") ?: "C:/Program Files (x86)", "Windows Kits/10/bin")
+    return kits.listFiles().orEmpty().filter { it.name.startsWith("10.") }.sortedByDescending { it.name }
+        .map { File(it, "x64/makeappx.exe") }.firstOrNull { it.isFile }
+        ?: throw GradleException("makeappx.exe not found: install the Windows SDK or set MAKEAPPX.")
+}
+
+val packageMsix = tasks.register("packageMsix") {
+    group = "compose desktop"
+    description = "Builds the Microsoft Store package (MSIX) from the app folder."
+    dependsOn("createDistributable")
+    val image = layout.buildDirectory.dir("compose/binaries/main/app/Amar Iptv")
+    inputs.dir(image)
+    inputs.dir("msix")
+    inputs.property("identity", msixName.zip(msixPublisher) { name, publisher -> "$name|$publisher" }.zip(msixPublisherName) { a, b -> "$a|$b" })
+    outputs.file(msixFile)
+    doLast {
+        val target = msixLayout.get().asFile
+        target.deleteRecursively()
+        copy { from(image); into(target) }
+        copy { from("msix/Assets"); into(File(target, "Assets")) }
+        val escape = { text: String -> text.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;") }
+        File(target, "AppxManifest.xml").writeText(file("msix/AppxManifest.xml").readText()
+            .replace("@NAME@", escape(msixName.get())).replace("@PUBLISHER@", escape(msixPublisher.get()))
+            .replace("@PUBLISHER_DISPLAY_NAME@", escape(msixPublisherName.get())).replace("@VERSION@", "$appVersion.0"))
+        val output = msixFile.get().asFile
+        output.parentFile.mkdirs()
+        output.delete()
+        val result = ProcessBuilder(makeappx().path, "pack", "/o", "/d", target.path, "/p", output.path).redirectErrorStream(true).start()
+        val log = result.inputStream.bufferedReader().readText()
+        if (result.waitFor() != 0) throw GradleException("makeappx failed:\n$log")
+        logger.lifecycle("Microsoft Store package: ${output.path}")
+    }
+}
+
 tasks.matching { it.name == "prepareAppResources" }.configureEach { dependsOn(bundleLicences); if (isWindows) dependsOn(bundleVlc) }
 
 // jdk.localedata holds every language Java knows, about 10 MB; the app needs the two it speaks.
