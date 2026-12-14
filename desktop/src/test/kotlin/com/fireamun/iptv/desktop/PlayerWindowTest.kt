@@ -82,6 +82,68 @@ class PlayerWindowTest {
     }
 
     /**
+     * Closing the player while a video plays: libVLC stops in the background with its video window moved into a
+     * hidden holder, so the app is not held up and the window it draws into is not destroyed under it. The holder goes
+     * once playback has stopped.
+     */
+    @Test fun closingThePlayerStopsItInTheBackground() {
+        assumeTrue("Set -Ddesktop.window=true to open a real window", System.getProperty("desktop.window") == "true")
+        assumeTrue("VLC not available", VlcRuntime.status is VlcRuntime.Status.Ready)
+        served { server ->
+            val entry = PlaylistEntry(Channel(1, "Synthetic test pattern", "Tests"), address(server, "/player-tracks/master.m3u8"))
+            val open = androidx.compose.runtime.mutableStateOf(true)
+            lateinit var window: ComposeWindow
+            SwingUtilities.invokeAndWait {
+                window = ComposeWindow().apply {
+                    title = "Amar Iptv closing check"
+                    setSize(960, 640)
+                    setLocation(80, 80)
+                    setContent { PlayerTheme { if (open.value) PlayerPane(entry, Modifier.fillMaxSize()) } }
+                    isVisible = true
+                }
+            }
+            fun videos(): List<java.awt.Canvas> {
+                val found = mutableListOf<java.awt.Canvas>()
+                fun walk(component: java.awt.Component) {
+                    if (component.javaClass == java.awt.Canvas::class.java) found += component as java.awt.Canvas
+                    if (component is java.awt.Container) component.components.forEach(::walk)
+                }
+                SwingUtilities.invokeAndWait { walk(window.rootPane) }
+                return found
+            }
+            try {
+                Thread.sleep(6_000)
+                val video = videos().single()
+                val before = PlayerClosing.stoppedAside.get()
+                // How long the event thread is held up from closing until playback has stopped.
+                var longest = 0L
+                val watching = java.util.concurrent.atomic.AtomicBoolean(true)
+                val watcher = Thread {
+                    while (watching.get()) {
+                        val start = System.nanoTime()
+                        SwingUtilities.invokeAndWait { }
+                        longest = maxOf(longest, (System.nanoTime() - start) / 1_000_000)
+                        Thread.sleep(5)
+                    }
+                }.apply { start() }
+                SwingUtilities.invokeAndWait { open.value = false }
+                val deadline = System.currentTimeMillis() + 10_000
+                while ((video.isDisplayable || PlayerClosing.stoppedAside.get() == before) && System.currentTimeMillis() < deadline) Thread.sleep(20)
+                watching.set(false); watcher.join()
+                println("Closing the player held the app up for at most $longest ms")
+                assertEquals("players stopped in the background", before + 1, PlayerClosing.stoppedAside.get())
+                assertTrue("The video window was not let go once playback had stopped", !video.isDisplayable)
+                assertTrue("The video window is still in the app's window", videos().isEmpty())
+                var holders = 0
+                SwingUtilities.invokeAndWait { holders = window.rootPane.layeredPane.components.count { it is java.awt.Panel } }
+                assertEquals("holders left in the window", 0, holders)
+            } finally {
+                SwingUtilities.invokeAndWait { window.dispose() }
+            }
+        }
+    }
+
+    /**
      * The kept choices reach the real picture: remembered English subtitles appear by themselves in the custom yellow
      * look, and Stretch fills the video area to its edges, where Fit leaves black bars beside the 16:9 picture.
      */

@@ -34,11 +34,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.awt.Canvas
+import java.awt.KeyboardFocusManager
 import java.awt.event.ComponentAdapter
 import java.awt.event.ComponentEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.event.MouseMotionAdapter
+import java.beans.PropertyChangeListener
 import java.util.Locale
 
 /**
@@ -363,6 +365,10 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
     LaunchedEffect(area, shape.held) { if (!shape.held) settled = area }
     // The bar goes with full screen without saying that the pointer left it.
     LaunchedEffect(fullScreen, shape.small, settled) { hovering = false }
+    // With another program in front (Alt+Tab) the card and the controls go too, or their windows would stay over it.
+    // The small player stays on top of other programs by design, so its own stay.
+    val overlays = rememberAppInFront() || shape.small
+    LaunchedEffect(overlays) { if (!overlays) hovering = false }
     LaunchedEffect(fullScreen, shape.small, moves, outcome, menus, hovering, shape.held) {
         controlsShown = true
         if (!floating || outcome != PlaybackOutcome.PLAYING || menus > 0 || hovering || shape.held) return@LaunchedEffect
@@ -401,13 +407,13 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         Box(Modifier.fillMaxWidth().weight(1f).background(Color.Black)) {
             SwingPanel(background = Color.Black, factory = { canvas }, modifier = Modifier.fillMaxSize())
             // The card sits in its own window over the video, which draws above everything else in the app's window.
-            cue?.let { shown -> key(settled) { Popup(Alignment.Center, properties = PopupProperties(focusable = false)) { PlayerTheme {
+            cue?.takeIf { overlays }?.let { shown -> key(settled) { Popup(Alignment.Center, properties = PopupProperties(focusable = false)) { PlayerTheme {
                 val (title, detail) = cueWords(shown)
                 PlaybackCueCard(title, detail.takeUnless { shape.small }, shown.waiting, Modifier.padding(16.dp), large = fullScreen,
                     action = if (shown.offersRetry) ({ CinemaButton(Words.tryAgain(), ::retry, Modifier.testTag("player_cue_retry"), icon = CinemaSymbol.REFRESH, primary = true) }) else null)
             } } } }
             // The floating controls' window is as large as the app's, so it hands the mouse on to the video between them.
-            if (floating && controlsShown) key(settled) { Popup(Alignment.TopStart, properties = PopupProperties(focusable = false)) {
+            if (floating && controlsShown && overlays) key(settled) { Popup(Alignment.TopStart, properties = PopupProperties(focusable = false)) {
                 val notice = LocalPlayerNotice.current
                 Box(Modifier.fillMaxSize().pointerHoverIcon(PointerIcon(shape.edge.cursor)).passesMouseTo(canvas))
                 if (shape.resizing) return@Popup
@@ -431,9 +437,38 @@ fun PlayerPane(entry: PlaylistEntry, modifier: Modifier = Modifier, fullScreen: 
         val report = hooks.onProgress
         onDispose { if (!seen.ended && seen.positionMs >= 0) report(seen.positionMs, seen.lengthMs, false) }
     }
-    // Declared after the SwingPanel so it is disposed first: playback stops before the video window goes away.
-    DisposableEffect(player) { onDispose { player.closeAndWait() } }
+    // Declared after the SwingPanel so it is disposed first: playback stops before the video window goes away. A new
+    // subtitle look starts a new player in the same video window, so the old one stops first, while the app waits;
+    // when the player's screen closes, it stops in the background (see PlayerClosing).
+    val leaving = remember { booleanArrayOf(false) }
+    DisposableEffect(player) { onDispose { if (leaving[0]) PlayerClosing.closeAside(player, canvas) else player.closeAndWait() } }
+    // Declared last, so it is disposed first when the screen closes.
+    DisposableEffect(Unit) { onDispose { leaving[0] = true } }
 }
+
+/**
+ * Whether one of the app's windows is in use. It turns false when another program comes to the front (Alt+Tab), but
+ * not while the app moves between its own windows, as when a menu opens.
+ */
+@Composable
+internal fun rememberAppInFront(): Boolean {
+    val focus = remember { KeyboardFocusManager.getCurrentKeyboardFocusManager() }
+    var active by remember { mutableStateOf(focus.activeWindow != null) }
+    var inFront by remember { mutableStateOf(active) }
+    DisposableEffect(focus) {
+        val listener = PropertyChangeListener { active = focus.activeWindow != null }
+        focus.addPropertyChangeListener("activeWindow", listener)
+        onDispose { focus.removePropertyChangeListener("activeWindow", listener) }
+    }
+    LaunchedEffect(active) {
+        if (!active) delay(APP_LEFT_MS)
+        inFront = active
+    }
+    return inFront
+}
+
+/** How long no window of the app is active before it counts as left: moving between its own windows takes less. */
+private const val APP_LEFT_MS = 250L
 
 /** VLC reports a live HLS channel as a short video that can seek: the last half minute or so the server keeps. It is live. */
 internal fun PlayerSnapshot.playing(entry: PlaylistEntry) = if (entry.channel.kind == ContentKind.LIVE) copy(seekable = false) else this
