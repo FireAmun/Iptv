@@ -411,7 +411,7 @@ private fun RemotePanel(controller: RemoteController, onClose: () -> Unit) {
     val ui by controller.state.collectAsState()
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
-    DisposableEffect(Unit) { controller.connect(); onDispose { controller.finishTyping(); controller.disconnect() } }
+    DisposableEffect(Unit) { controller.connect(); onDispose { controller.leaveRemote() } }
     var keyboard by rememberSaveable { mutableStateOf(false) }
     var sending by rememberSaveable { mutableStateOf(false) }
     val scroll = rememberScrollState()

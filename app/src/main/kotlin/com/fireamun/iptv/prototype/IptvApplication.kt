@@ -1,9 +1,11 @@
 package com.fireamun.iptv.prototype
 
+import android.app.Activity
 import android.app.Application
 import android.app.UiModeManager
 import android.content.Context
 import android.os.Build
+import android.os.Bundle
 import androidx.appcompat.app.AppCompatDelegate
 import com.posthog.android.PostHogAndroid
 import kotlinx.coroutines.flow.asSharedFlow
@@ -35,6 +37,17 @@ class IptvApplication : Application() {
         FirstLaunchLanguage.keep(this)
         initializePostHog()
         Appearance.apply(this)
+        // A paired phone stays connected for sync while any screen of the app is in front, not only the remote screen.
+        registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
+            private var started = 0
+            override fun onActivityStarted(activity: Activity) { if (started++ == 0) remoteController.appInFront(true) }
+            override fun onActivityStopped(activity: Activity) { if (--started == 0) remoteController.appInFront(false) }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
+            override fun onActivityResumed(activity: Activity) = Unit
+            override fun onActivityPaused(activity: Activity) = Unit
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
+            override fun onActivityDestroyed(activity: Activity) = Unit
+        })
     }
 
     private fun initializePostHog() {
