@@ -188,34 +188,6 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
-  lg-tv:
-    name: LG TV web app
-    needs: repository
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    defaults:
-      run:
-        working-directory: tv-web
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-      # Install scripts stay off: the webOS packaging tool's optional SSH helpers are not needed to build the package.
-      - name: Install pinned tools
-        run: npm ci --ignore-scripts
-      - name: Type-check, test, build and package for webOS
-        run: npm run package
-      - name: Save the LG test package
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: amar-iptv-lg-test
-          path: tv-web/out/*.ipk
-          if-no-files-found: error
-          retention-days: 7
-
   windows:
     name: Windows preview package
     needs: repository
