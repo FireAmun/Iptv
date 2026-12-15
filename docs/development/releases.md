@@ -53,11 +53,13 @@ One key signs every GitHub APK. Use the same key as the **app signing key** in G
    - then, on a Windows runner, runs the desktop tests on the bundled VLC, builds the installer (its version is `versionName`), has it signed through SignPath when that is set up (below), and adds `amar-iptv-windows.exe`, `amar-iptv-windows.exe.sha256` and VLC's matching source archive (`vlc-3.0.24.tar.xz`, checked against its SHA-256) to the same release. If that job fails, the release keeps the APK and the job can be re-run;
    - when the Microsoft Store identity is set up (below), also builds the Store package and keeps it as the `msstore-package-<tag>` workflow artifact for 30 days.
 
-The download page picks up the new release automatically, for Android and Windows; no website change is needed. Until signing is set up the Windows installer is unsigned, so Windows SmartScreen warns on first run; the page explains More info, then Run anyway.
+The download page picks up the new release automatically, for Android and Windows; no website change is needed. Until signing is set up the Windows installer is unsigned, so Windows SmartScreen warns on first run; the page explains More info, then Run anyway, and offers the Microsoft Store version first.
 
 ## Windows signing (SignPath Foundation)
 
 The code is open source under the Apache License 2.0 ([LICENSE](../../LICENSE)), which makes the project eligible for free signing by the [SignPath Foundation](https://signpath.org/). The rules the project follows are in the [code signing policy](../../CODE_SIGNING_POLICY.md). The owner does the sign-up; nothing secret goes into the repository.
+
+**Status:** the owner applied on 14 December 2026 and the Foundation declined the same day: it looks for outside signs of adoption (stars, forks, contributors, articles or discussions) that the project does not have yet. It invites a new application once the project is better known; a paid SignPath plan is the other route. The workflow steps below stay off until the variables exist, so releases keep publishing the unsigned installer.
 
 1. Apply at signpath.org with the repository and the policy link. Turn on two-factor sign-in for GitHub and SignPath.
 2. After approval, in SignPath: install the SignPath GitHub app on the repository, create the project with a signing policy (the release slug SignPath suggests), an artifact configuration for a zip file holding one `.exe` signed with Authenticode (GitHub hands artifacts over zipped), and an API token for a CI user that may submit to that policy.
@@ -71,7 +73,9 @@ Store installs never show SmartScreen warnings, and the Store signs the package 
 
 1. The owner opens a free individual developer account in [Partner Center](https://partner.microsoft.com/dashboard/apps-and-games/overview) (identity check with an ID and a selfie) and reserves the name **Amar Iptv** as an MSIX app.
 2. From **Product management > Product identity**, add three repository variables: `MSSTORE_PACKAGE_NAME` (Package/Identity/Name), `MSSTORE_PUBLISHER` (Package/Identity/Publisher, `CN=...`) and `MSSTORE_PUBLISHER_NAME` (Package/Properties/PublisherDisplayName).
-3. The next version tag keeps the `.msix` as the `msstore-package-<tag>` artifact. The owner uploads it in the submission's Packages page, with the listing (English and Arabic), the Windows privacy policy address, the age rating and screenshots, as with Play. The package asks for `runFullTrust` (a normal desktop app); the submission asks why: "Desktop app packaged as MSIX; it runs as a standard Win32 program."
+3. The next version tag keeps the `.msix` as the `msstore-package-<tag>` artifact. The owner uploads it in the submission's Packages page, with the listing (English and Arabic), the Windows privacy policy address, the age rating and screenshots, as with Play. The package asks for `runFullTrust` (a normal desktop app); after the upload, Submission options asks why: "Amar Iptv is a desktop (Win32) app packaged as MSIX. It needs runFullTrust to run as a standard desktop program: it plays video through the bundled libVLC library and, when the user turns on the phone remote, accepts connections from the user's paired phone on the local network." The reviewer notes go on **Supplemental info > Additional Testing Information**: how to add the sample playlist `https://fireamun.github.io/Iptv/samples/amar-demo.m3u`.
+
+The first submission (0.13.2, built locally with the Store identity) was published on 14 December 2026: <https://apps.microsoft.com/detail/9PNSCT7GKH66>. For each later version, the owner starts a new submission from the published one and replaces the package with that tag's artifact; the listing carries over.
 
 The Store build is the same app as the installer. It does not update itself; the Store updates it.
 

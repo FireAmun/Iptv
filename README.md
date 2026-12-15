@@ -60,4 +60,4 @@ Keep provider credentials and private source URLs out of tracked files. Machine 
 
 ## Licence
 
-Amar Iptv is open source under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). The licence covers the code, not the Amar Iptv name or logo. Bundled fonts and the Windows app's VLC and Java runtime keep their own licences, listed in NOTICE and in the app's Open-source notices. Windows releases are signed as described in the [code signing policy](CODE_SIGNING_POLICY.md).
+Amar Iptv is open source under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). The licence covers the code, not the Amar Iptv name or logo. Bundled fonts and the Windows app's VLC and Java runtime keep their own licences, listed in NOTICE and in the app's Open-source notices. On Windows, the [Microsoft Store version](https://apps.microsoft.com/detail/9PNSCT7GKH66) is signed by Microsoft; the GitHub installer is not signed yet (see the [code signing policy](CODE_SIGNING_POLICY.md)).
