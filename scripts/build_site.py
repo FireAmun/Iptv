@@ -104,13 +104,13 @@ TEXT = {
         "install_tv_note": "LG (webOS), Samsung (Tizen) and Hisense (VIDAA) TVs do not run Android apps, so Amar Iptv cannot be installed on them.",
         "install_windows": "Windows PC",
         "install_windows_steps": [
-            "Easiest: choose Get it from the Microsoft Store, then Get. The Store installs Amar Iptv without a warning and keeps it up to date.",
-            "Or click Download for Windows and open the downloaded file. If Windows says it protected your PC, choose More info, then Run anyway: the installer is not signed yet.",
-            "Follow the installer. It installs for your user only, without administrator rights, and adds Amar Iptv to the Start menu and the desktop.",
+            "Choose Get it from the Microsoft Store. The Store page opens; choose Get.",
+            "The Store installs Amar Iptv without a warning, adds it to the Start menu and keeps it up to date.",
+            "Open Amar Iptv and add your playlist.",
         ],
-        "install_windows_note": "The Store version and the installer version keep separate libraries, so use one of them.",
+        "install_windows_note": "Prefer an installer file? amar-iptv-windows.exe is on the project's GitHub Releases. It is not signed yet, so Windows warns before it runs, and it keeps a library separate from the Store version.",
         "updates_title": "Updates and safety",
-        "updates": "To update, download the newest APK, or on Windows the newest installer, and install it over the current version; the Microsoft Store version updates itself. Your library and settings stay. Download Amar Iptv only from this page, the project's GitHub Releases or the Microsoft Store, and compare the SHA-256 checksum if you want to be sure the file is unchanged.",
+        "updates": "To update, download the newest APK and install it over the current version; on Windows, the Microsoft Store updates Amar Iptv by itself. Your library and settings stay. Download Amar Iptv only from this page, the project's GitHub Releases or the Microsoft Store, and compare the SHA-256 checksum if you want to be sure the file is unchanged.",
         "footer_player": "Amar Iptv does not provide channels or content.",
         "contact": "Contact",
         "not_found_title": "Page not found",
@@ -169,13 +169,13 @@ TEXT = {
         "install_tv_note": "أجهزة تلفزيون LG ‏(webOS) و Samsung ‏(Tizen) و Hisense ‏(VIDAA) لا تشغّل تطبيقات أندرويد، لذلك لا يمكن تثبيت Amar Iptv عليها.",
         "install_windows": "كمبيوتر بنظام ويندوز",
         "install_windows_steps": [
-            "الأسهل: اختر «احصل عليه من Microsoft Store» ثم «الحصول». يثبّت المتجر Amar Iptv دون تحذير ويحدّثه تلقائيًا.",
-            "أو اضغط «تنزيل لويندوز» وافتح الملف الذي تم تنزيله. إذا قال ويندوز إنه حمى جهازك، فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال»، فالمثبّت غير موقَّع حتى الآن.",
-            "اتبع خطوات المثبّت. يثبّت التطبيق لحسابك فقط دون صلاحيات المسؤول، ويضيف Amar Iptv إلى قائمة ابدأ وسطح المكتب.",
+            "اختر «احصل عليه من Microsoft Store». تُفتح صفحة المتجر؛ اختر «الحصول».",
+            "يثبّت المتجر Amar Iptv دون تحذير، ويضيفه إلى قائمة ابدأ ويحدّثه تلقائيًا.",
+            "افتح Amar Iptv وأضف قائمة التشغيل.",
         ],
-        "install_windows_note": "لكلٍّ من نسخة المتجر ونسخة المثبّت مكتبة منفصلة، لذا استخدم إحداهما.",
+        "install_windows_note": "تفضّل ملف تثبيت؟ الملف amar-iptv-windows.exe موجود في قسم الإصدارات في GitHub. لم يُوقَّع بعد، لذا يحذّر ويندوز قبل تشغيله، ومكتبته منفصلة عن نسخة المتجر.",
         "updates_title": "التحديثات والأمان",
-        "updates": "للتحديث، نزّل أحدث ملف APK، أو أحدث مثبّت على ويندوز، وثبّته فوق الإصدار الحالي، أما نسخة Microsoft Store فتتحدّث تلقائيًا. تبقى مكتبتك وإعداداتك كما هي. نزّل Amar Iptv فقط من هذه الصفحة أو من قسم الإصدارات في GitHub أو من Microsoft Store، وقارن رمز التحقق SHA-256 إن أردت التأكد من أن الملف لم يتغير.",
+        "updates": "للتحديث، نزّل أحدث ملف APK وثبّته فوق الإصدار الحالي؛ أما على ويندوز فيحدّث Microsoft Store تطبيق Amar Iptv تلقائيًا. تبقى مكتبتك وإعداداتك كما هي. نزّل Amar Iptv فقط من هذه الصفحة أو من قسم الإصدارات في GitHub أو من Microsoft Store، وقارن رمز التحقق SHA-256 إن أردت التأكد من أن الملف لم يتغير.",
         "footer_player": "لا يوفّر Amar Iptv أي قنوات أو محتوى.",
         "contact": "التواصل",
         "not_found_title": "الصفحة غير موجودة",
@@ -378,8 +378,21 @@ def home_body(language, root):
             config["missing"] = missing
         return html.escape(json.dumps(config, ensure_ascii=False))
     play = (f'<a href="{html.escape(PLAY_URL)}">{t["play"]}</a>' if PLAY_URL else "")
-    store = (f'<p class="store-link"><a href="{html.escape(MS_STORE_URL)}">{t["ms_store"]}</a> {t["ms_store_hint"]}</p>'
-             if MS_STORE_URL else "")
+    if MS_STORE_URL:
+        # The Store install carries no SmartScreen warning, so the Windows button opens the Store; the unsigned
+        # installer stays on GitHub Releases for people who want the file.
+        windows = f"""<div class="download" id="download-windows">
+<p class="platform">Windows</p>
+<a class="button" href="{html.escape(MS_STORE_URL)}">{DOWNLOAD_ICON}<span>{t['ms_store']}</span></a>
+<p class="release-meta">{t['ms_store_hint']}</p>
+</div>"""
+    else:
+        windows = f"""<div class="download" id="download-windows" data-release="{release(EXE_NAME, raw['no_windows'])}">
+<p class="platform">Windows</p>
+<a class="button" data-role="button" href="{LATEST_EXE}">{DOWNLOAD_ICON}<span>{t['download_windows']}</span></a>
+<p class="release-meta" data-role="meta" aria-live="polite">{t['meta_windows']}</p>
+<p class="checksum" data-role="checksum" hidden>{t['checksum']}: <code class="ltr"></code></p>
+</div>"""
     return f"""<section class="hero">
 <div class="wrap">
 <p class="kicker">{t['kicker']}</p>
@@ -392,13 +405,7 @@ def home_body(language, root):
 <p class="release-meta" data-role="meta" aria-live="polite">{t['meta']}</p>
 <p class="checksum" data-role="checksum" hidden>{t['checksum']}: <code class="ltr"></code></p>
 </div>
-<div class="download" id="download-windows" data-release="{release(EXE_NAME, raw['no_windows'])}">
-<p class="platform">Windows</p>
-<a class="button" data-role="button" href="{LATEST_EXE}">{DOWNLOAD_ICON}<span>{t['download_windows']}</span></a>
-<p class="release-meta" data-role="meta" aria-live="polite">{t['meta_windows']}</p>
-{store}
-<p class="checksum" data-role="checksum" hidden>{t['checksum']}: <code class="ltr"></code></p>
-</div>
+{windows}
 </div>
 <p class="release-links"><a href="{RELEASES}">{t['all_versions']}</a>{play}</p>
 <p class="note">{t['player_only']}</p>

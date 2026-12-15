@@ -112,14 +112,32 @@ class BuildSiteTest(unittest.TestCase):
                 self.assertIn(f'hreflang="en" href="{en_url}"', text)
                 self.assertIn(f'hreflang="ar" href="{ar_url}"', text)
 
+    def test_without_a_store_link_the_windows_button_downloads_the_installer(self):
+        stored = build_site.MS_STORE_URL
+        build_site.MS_STORE_URL = None
+        try:
+            with tempfile.TemporaryDirectory() as folder:
+                out = Path(folder) / "site"
+                build_site.build(out)
+                for page in ("index.html", "ar/index.html"):
+                    text = (out / page).read_text(encoding="utf-8")
+                    self.assertIn("https://github.com/FireAmun/Iptv/releases/latest/download/amar-iptv-windows.exe", text)
+                    # Until a release carries the Windows installer, its box says so instead of offering a dead link.
+                    self.assertIn("&quot;missing&quot;", text)
+                    self.assertNotIn("apps.microsoft.com", text)
+        finally:
+            build_site.MS_STORE_URL = stored
+
     def test_download_page_uses_the_stable_latest_release_address(self):
         for page in ("index.html", "ar/index.html"):
             text = (self.out / page).read_text(encoding="utf-8")
             self.assertIn("https://github.com/FireAmun/Iptv/releases/latest/download/amar-iptv.apk", text)
-            self.assertIn("https://github.com/FireAmun/Iptv/releases/latest/download/amar-iptv-windows.exe", text)
-            # Until a release carries the Windows installer, its box says so instead of offering a dead link.
-            self.assertIn("&quot;missing&quot;", text)
             self.assertIn("assets/download.js", text)
+            # The Windows button opens the Microsoft Store (no SmartScreen warning); the unsigned installer is left
+            # to GitHub Releases, so the page does not link it.
+            self.assertIn(f'<a class="button" href="{build_site.MS_STORE_URL}">', text)
+            self.assertNotIn("amar-iptv-windows.exe\"", text)
+            self.assertNotIn("latest/download/amar-iptv-windows.exe", text)
         self.assertTrue((self.out / "assets" / "fonts" / "cairo.ttf").is_file())
         self.assertTrue((self.out / "assets" / "fonts" / "manrope.ttf").is_file())
 

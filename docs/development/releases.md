@@ -53,7 +53,7 @@ One key signs every GitHub APK. Use the same key as the **app signing key** in G
    - then, on a Windows runner, runs the desktop tests on the bundled VLC, builds the installer (its version is `versionName`), has it signed through SignPath when that is set up (below), and adds `amar-iptv-windows.exe`, `amar-iptv-windows.exe.sha256` and VLC's matching source archive (`vlc-3.0.24.tar.xz`, checked against its SHA-256) to the same release. If that job fails, the release keeps the APK and the job can be re-run;
    - when the Microsoft Store identity is set up (below), also builds the Store package and keeps it as the `msstore-package-<tag>` workflow artifact for 30 days.
 
-The download page picks up the new release automatically, for Android and Windows; no website change is needed. Until signing is set up the Windows installer is unsigned, so Windows SmartScreen warns on first run; the page explains More info, then Run anyway, and offers the Microsoft Store version first.
+The download page picks up the new APK automatically; no website change is needed. Its Windows button opens the [Microsoft Store listing](https://apps.microsoft.com/detail/9PNSCT7GKH66) (`MS_STORE_URL` in `scripts/build_site.py`), because the Store install shows no warning. The Windows installer is unsigned until signing is set up, so SmartScreen warns on first run; it is offered only on GitHub Releases, and the page's Windows card says so. With `MS_STORE_URL` set to `None` the button downloads the newest installer instead.
 
 ## Windows signing (SignPath Foundation)
 
