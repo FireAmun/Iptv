@@ -1,0 +1,20 @@
+{
+  "name": "amar-iptv-tv-web",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Amar Iptv for LG webOS TVs: playback and remote-control test app.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "build": "node scripts/build.mjs",
+    "check": "npm run typecheck && npm test && npm run build",
+    "package": "npm run check && ares-package dist -o out"
+  },
+  "devDependencies": {
+    "@webos-tools/cli": "3.2.6",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

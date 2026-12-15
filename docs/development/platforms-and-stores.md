@@ -19,6 +19,8 @@ Store facts below were read from each store's public developer pages on 1 Decemb
 
 No store states a rule about IPTV players. LG and Samsung should be asked before web work starts (see [questions for LG and Samsung](#questions-for-lg-and-samsung)).
 
+**15 December 2026: LG only for now.** Samsung's TV Seller Office still makes every new seller a Public Seller who can publish only in the United States (checked 15 December 2026); other countries need Samsung's partner approval. The owner chose to build for LG alone and leave Samsung until there is a partner or company route. The owner has no LG or Samsung TV, so the LG app is tested on LG's **webOS Cloud Test Lab** (real LG TVs in Korea, booked from the LG Seller Lounge after uploading the app package) instead of the emulator, which needs VirtualBox.
+
 ## How the code is reused
 
 - **Shared now (plain Kotlin on the JVM):** `core:model` and `core:data` hold the playlist and server-login parsing, categories and the import rules; `core:remote` holds the phone-remote pairing and protocol. They have no Android imports, so a JVM desktop app uses them as they are. The [Windows preview](windows-desktop.md) (`:desktop`) already opens playlists with them.
@@ -32,8 +34,8 @@ No store states a rule about IPTV players. LG and Samsung should be asked before
 1. **Google Play release** (phone and Google TV). Closed test is running; production follows the Play requirements.
 2. **Fire TV (Fire OS) on the Amazon Appstore.** The cheapest new reach: same APK, a free account and Amazon's TV review. Before submitting, check remote navigation and the player on a Fire TV stick and list Fire TV devices in the store entry. Do not add a self-updater or APK download link to any store build.
 3. **Windows app.** Started 3 December 2026 as the [Windows preview](windows-desktop.md) on the shared JVM core. Next: desktop screens, libVLC/mpv playback and Windows storage. Ship through the Microsoft Store (Store builds are signed by Microsoft, which avoids SmartScreen warnings) and as a GitHub Releases installer. An installer outside the Store needs a code-signing certificate, a yearly cost to check before buying.
-4. **TV web spike** once LG and Samsung have answered: one packaged app on the webOS and Tizen emulators that plays an HLS stream, an MPEG-TS stream and an `http://` stream, and moves with the remote.
-5. **LG and Samsung apps**, then **VIDAA** if Hisense invites the app.
+4. **LG test app** (started 15 December 2026, in [`tv-web/`](../../tv-web/README.md)), built while LG answers the questions: one packaged webOS app that plays HLS over https and `http://`, a live HLS stream and a raw MPEG-TS stream, reads a playlist from a server without CORS headers, and moves with the remote. Run it on the webOS Cloud Test Lab before building screens.
+5. **LG app**, then **Samsung** once a partner or company route exists, then **VIDAA** if Hisense invites the app.
 6. **Vega OS for newer Fire TVs** after the web app, since it is a separate React Native code base.
 
 ## Costs known today
@@ -43,7 +45,7 @@ No store states a rule about IPTV players. LG and Samsung should be asked before
 - LG Seller Lounge: no fee stated.
 - Samsung Seller Office: no fee stated; launch outside the US needs a partner contract.
 - Microsoft Store and Windows code signing: check current prices before signing up.
-- Test hardware: a Fire TV stick first; a recent LG or Samsung TV for the web spike if the emulators are not enough.
+- Test hardware: a Fire TV stick first. LG's webOS Cloud Test Lab is free for sellers, so no LG TV is needed for the first tests.
 
 ## Questions for LG and Samsung
 
