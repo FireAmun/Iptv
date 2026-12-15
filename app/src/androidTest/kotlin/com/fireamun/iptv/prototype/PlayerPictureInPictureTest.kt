@@ -366,24 +366,46 @@ class PlayerPictureInPictureTest {
         try {
             info.flags = info.flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             automation.serviceInfo = info
-            var bounds: Rect? = null
-            await {
-                bounds = automation.windows.firstOrNull { it.isInPictureInPictureMode }?.let { window -> Rect().also { window.getBoundsInScreen(it) } }
-                bounds?.isEmpty == false
-            }
-            val rectangle = bounds!!
-            tap(rectangle.exactCenterX(), rectangle.exactCenterY())
+            fun findClose() = automation.windows.mapNotNull { it.root }.filter { it.packageName?.toString() == "com.android.systemui" }
+                .firstNotNullOfOrNull(::findNativeClose)
             var close: AccessibilityNodeInfo? = null
-            await {
-                close = automation.windows.mapNotNull { it.root }.filter { it.packageName?.toString() == "com.android.systemui" }
-                    .firstNotNullOfOrNull(::findNativeClose)
-                close != null
+            // API 28 reports the PiP window while it is still sliding into its corner, and a
+            // tap during that move can miss, so the menu never opens (PR #90 CI). Tap only
+            // once the bounds hold still, and tap again if the menu has not opened in 5 s.
+            for (attempt in 1..3) {
+                close = findClose()
+                if (close != null) break
+                val rectangle = settledPipBounds()
+                tap(rectangle.exactCenterX(), rectangle.exactCenterY())
+                val deadline = SystemClock.uptimeMillis() + 5_000
+                while (close == null && SystemClock.uptimeMillis() < deadline) {
+                    close = findClose()
+                    if (close == null) SystemClock.sleep(100)
+                }
+                if (close != null) break
+                android.util.Log.i("IptvPipProbe", "IPTV_PIP_MENU_RETRY attempt=$attempt sdk=${android.os.Build.VERSION.SDK_INT}")
             }
+            assertNotNull("Native SystemUI PiP menu must open", close)
             assertTrue("Native SystemUI PiP Close action must succeed", close!!.performAction(AccessibilityNodeInfo.ACTION_CLICK))
         } finally {
             info.flags = originalFlags
             automation.serviceInfo = info
         }
+    }
+
+    /** The PiP window's screen bounds once two reads 300 ms apart agree. */
+    private fun settledPipBounds(): Rect {
+        fun read() = automation.windows.firstOrNull { it.isInPictureInPictureMode }
+            ?.let { window -> Rect().also { window.getBoundsInScreen(it) } }?.takeUnless { it.isEmpty }
+        var previous: Rect? = null
+        var settled: Rect? = null
+        await {
+            val current = read()
+            if (current != null && current == previous) settled = current else SystemClock.sleep(300)
+            previous = current
+            settled != null
+        }
+        return settled!!
     }
 
     private fun findNativeClose(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
