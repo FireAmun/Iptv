@@ -3,10 +3,14 @@
 This policy covers the Windows installer of Amar Iptv (`amar-iptv-windows.exe`) published on the project's
 [GitHub Releases](https://github.com/FireAmun/Iptv/releases) and download page, <https://fireamun.github.io/Iptv/>.
 
-Free code signing provided by [SignPath.io](https://about.signpath.io/), certificate by
-[SignPath Foundation](https://signpath.org/). The project has applied to the SignPath Foundation programme; until
-it is approved, Windows installers are published unsigned and this line describes the planned arrangement. The
-Microsoft Store version is signed by the Microsoft Store.
+**Current status: the installer is not signed.** The project applied to the free
+[SignPath Foundation](https://signpath.org/) programme in December 2026. The Foundation declined for now because
+the project is not yet widely known, and the project may apply again later. Until a signing service is set up,
+Windows installers on GitHub Releases are published unsigned, and Windows SmartScreen warns before they run. The
+[Microsoft Store version](https://apps.microsoft.com/detail/9PNSCT7GKH66) is signed by Microsoft and installs
+without a warning.
+
+The rest of this policy applies once signing is set up.
 
 ## What is signed
 

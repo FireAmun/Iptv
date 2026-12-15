@@ -170,7 +170,7 @@ On Windows with JDK 21 (`JAVA_HOME` set):
 ./gradlew.bat :desktop:packageMsi
 ```
 
-`packageMsi` writes `desktop/build/compose/binaries/main/msi/Amar Iptv-<version>.msi` (about 105 MB, with its own Java runtime and the bundled VLC; Gradle downloads the WiX tools and VLC the first time). The installer is unsigned, so Windows SmartScreen warns before it runs; releases can be signed through SignPath (see [releases](releases.md#windows-signing-signpath-foundation)). The package version is read from the Android `versionName`.
+`packageMsi` writes `desktop/build/compose/binaries/main/msi/Amar Iptv-<version>.msi` (about 105 MB, with its own Java runtime and the bundled VLC; Gradle downloads the WiX tools and VLC the first time). The installer is unsigned, so Windows SmartScreen warns before it runs; the SignPath Foundation declined the project for now (see [releases](releases.md#windows-signing-signpath-foundation)), and the Microsoft Store version installs without a warning. The package version is read from the Android `versionName`.
 
 `packageMsix` builds the Microsoft Store package, `desktop/build/compose/binaries/main/msix/amar-iptv-<version>.msix`, from the same app folder with `makeappx.exe` from the Windows SDK. Without `-Pamar.msix.name`, `-Pamar.msix.publisher` and `-Pamar.msix.publisherName` it gets a test identity (`AmarIptv.Test`), which the Store refuses but which can be tried locally with Developer Mode on: `Add-AppxPackage -Register desktop/build/msix/layout/AppxManifest.xml`, then start Amar Iptv from the Start menu (remove it with `Get-AppxPackage AmarIptv.Test | Remove-AppxPackage`). Inside the package, Windows keeps the app's `%LOCALAPPDATA%\Amar Iptv` folder in the package's own storage, so the Store app and an installer copy do not share a library.
 
@@ -202,4 +202,4 @@ The runtime modules are listed in `desktop/build.gradle.kts`. Two are added by h
 
 1. **Website:** the Windows Privacy Policy is published; the Windows Terms differ from Android's only in the date and wording for a computer, so the site keeps the one Terms page.
 2. **Missing features:** the owner marks each row of [Windows and Android](windows-vs-android.md) Make or Skip.
-3. **Distribution:** the GitHub Releases installer ships from v0.13.2. Signing (SignPath Foundation, free for open source) and the Microsoft Store package are wired into the release workflow and wait for the owner's sign-ups; see [releases](releases.md#windows-signing-signpath-foundation).
+3. **Distribution:** the GitHub Releases installer ships from v0.13.2, unsigned. The app is on the [Microsoft Store](https://apps.microsoft.com/detail/9PNSCT7GKH66) from 0.13.2 (14 December 2026); each release tag keeps the Store package as an artifact for the owner to upload. Signing through SignPath stays wired into the release workflow but off: the Foundation declined for now; see [releases](releases.md#windows-signing-signpath-foundation).

@@ -55,7 +55,7 @@ class BuildSiteTest(unittest.TestCase):
             self.assertEqual("rtl" if arabic else "ltr", html["dir"], page)
 
     def test_local_links_resolve_and_only_known_hosts_are_used(self):
-        allowed_hosts = {"github.com", "fireamun.github.io", "www.sitemaps.org"}
+        allowed_hosts = {"github.com", "fireamun.github.io", "www.sitemaps.org", "apps.microsoft.com"}
         for page in PAGES:
             base = "https://fireamun.github.io/Iptv/" + page
             for tag, key, ref in parse(self.out / page).refs:

@@ -35,8 +35,8 @@ DEVELOPER = "Amar Elshaer"
 YEAR = 2026
 # Set to the Play listing URL once the app is published there; the badge stays hidden until then.
 PLAY_URL = None
-# Set to the Microsoft Store listing URL once the Windows app is published there; the link stays hidden until then.
-MS_STORE_URL = None
+# The Microsoft Store listing of the Windows app (published 14 December 2026); set to None to hide the link.
+MS_STORE_URL = "https://apps.microsoft.com/detail/9PNSCT7GKH66"
 
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
        "connect-src https://api.github.com; base-uri 'none'; form-action 'none'")
@@ -76,6 +76,7 @@ TEXT = {
         "checksum": "SHA-256",
         "play": "Get it on Google Play",
         "ms_store": "Get it from the Microsoft Store",
+        "ms_store_hint": "Installs without a warning and updates itself.",
         "player_only": "Amar Iptv is a player only. It does not include or sell any channels, films or subscriptions.",
         "screens_tv": "Amar Iptv on a TV, showing the Movies page",
         "screens_phone": "Amar Iptv on a phone, showing the Movies page",
@@ -103,12 +104,13 @@ TEXT = {
         "install_tv_note": "LG (webOS), Samsung (Tizen) and Hisense (VIDAA) TVs do not run Android apps, so Amar Iptv cannot be installed on them.",
         "install_windows": "Windows PC",
         "install_windows_steps": [
-            "Click Download for Windows and open the downloaded file.",
-            "If Windows says it protected your PC, choose More info, then Run anyway. The installer does not carry a paid publisher certificate yet.",
+            "Easiest: choose Get it from the Microsoft Store, then Get. The Store installs Amar Iptv without a warning and keeps it up to date.",
+            "Or click Download for Windows and open the downloaded file. If Windows says it protected your PC, choose More info, then Run anyway: the installer is not signed yet.",
             "Follow the installer. It installs for your user only, without administrator rights, and adds Amar Iptv to the Start menu and the desktop.",
         ],
+        "install_windows_note": "The Store version and the installer version keep separate libraries, so use one of them.",
         "updates_title": "Updates and safety",
-        "updates": "To update, download the newest APK, or on Windows the newest installer, and install it over the current version. Your library and settings stay. Download Amar Iptv only from this page or the project's GitHub Releases, and compare the SHA-256 checksum if you want to be sure the file is unchanged.",
+        "updates": "To update, download the newest APK, or on Windows the newest installer, and install it over the current version; the Microsoft Store version updates itself. Your library and settings stay. Download Amar Iptv only from this page, the project's GitHub Releases or the Microsoft Store, and compare the SHA-256 checksum if you want to be sure the file is unchanged.",
         "footer_player": "Amar Iptv does not provide channels or content.",
         "contact": "Contact",
         "not_found_title": "Page not found",
@@ -139,6 +141,7 @@ TEXT = {
         "checksum": "SHA-256",
         "play": "احصل عليه من Google Play",
         "ms_store": "احصل عليه من Microsoft Store",
+        "ms_store_hint": "يُثبَّت دون تحذير ويتحدّث تلقائيًا.",
         "player_only": "Amar Iptv مشغّل فقط، ولا يتضمن أو يبيع أي قنوات أو أفلام أو اشتراكات.",
         "screens_tv": "Amar Iptv على التلفزيون، وتظهر صفحة الأفلام",
         "screens_phone": "Amar Iptv على الهاتف، وتظهر صفحة الأفلام",
@@ -166,12 +169,13 @@ TEXT = {
         "install_tv_note": "أجهزة تلفزيون LG ‏(webOS) و Samsung ‏(Tizen) و Hisense ‏(VIDAA) لا تشغّل تطبيقات أندرويد، لذلك لا يمكن تثبيت Amar Iptv عليها.",
         "install_windows": "كمبيوتر بنظام ويندوز",
         "install_windows_steps": [
-            "اضغط «تنزيل لويندوز» وافتح الملف الذي تم تنزيله.",
-            "إذا قال ويندوز إنه حمى جهازك، فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال». لا يحمل المثبّت شهادة ناشر مدفوعة حتى الآن.",
+            "الأسهل: اختر «احصل عليه من Microsoft Store» ثم «الحصول». يثبّت المتجر Amar Iptv دون تحذير ويحدّثه تلقائيًا.",
+            "أو اضغط «تنزيل لويندوز» وافتح الملف الذي تم تنزيله. إذا قال ويندوز إنه حمى جهازك، فاختر «مزيد من المعلومات» ثم «تشغيل على أي حال»، فالمثبّت غير موقَّع حتى الآن.",
             "اتبع خطوات المثبّت. يثبّت التطبيق لحسابك فقط دون صلاحيات المسؤول، ويضيف Amar Iptv إلى قائمة ابدأ وسطح المكتب.",
         ],
+        "install_windows_note": "لكلٍّ من نسخة المتجر ونسخة المثبّت مكتبة منفصلة، لذا استخدم إحداهما.",
         "updates_title": "التحديثات والأمان",
-        "updates": "للتحديث، نزّل أحدث ملف APK، أو أحدث مثبّت على ويندوز، وثبّته فوق الإصدار الحالي، وتبقى مكتبتك وإعداداتك كما هي. نزّل Amar Iptv فقط من هذه الصفحة أو من قسم الإصدارات في GitHub، وقارن رمز التحقق SHA-256 إن أردت التأكد من أن الملف لم يتغير.",
+        "updates": "للتحديث، نزّل أحدث ملف APK، أو أحدث مثبّت على ويندوز، وثبّته فوق الإصدار الحالي، أما نسخة Microsoft Store فتتحدّث تلقائيًا. تبقى مكتبتك وإعداداتك كما هي. نزّل Amar Iptv فقط من هذه الصفحة أو من قسم الإصدارات في GitHub أو من Microsoft Store، وقارن رمز التحقق SHA-256 إن أردت التأكد من أن الملف لم يتغير.",
         "footer_player": "لا يوفّر Amar Iptv أي قنوات أو محتوى.",
         "contact": "التواصل",
         "not_found_title": "الصفحة غير موجودة",
@@ -374,7 +378,8 @@ def home_body(language, root):
             config["missing"] = missing
         return html.escape(json.dumps(config, ensure_ascii=False))
     play = (f'<a href="{html.escape(PLAY_URL)}">{t["play"]}</a>' if PLAY_URL else "")
-    play += (f'<a href="{html.escape(MS_STORE_URL)}">{t["ms_store"]}</a>' if MS_STORE_URL else "")
+    store = (f'<p class="store-link"><a href="{html.escape(MS_STORE_URL)}">{t["ms_store"]}</a> {t["ms_store_hint"]}</p>'
+             if MS_STORE_URL else "")
     return f"""<section class="hero">
 <div class="wrap">
 <p class="kicker">{t['kicker']}</p>
@@ -391,6 +396,7 @@ def home_body(language, root):
 <p class="platform">Windows</p>
 <a class="button" data-role="button" href="{LATEST_EXE}">{DOWNLOAD_ICON}<span>{t['download_windows']}</span></a>
 <p class="release-meta" data-role="meta" aria-live="polite">{t['meta_windows']}</p>
+{store}
 <p class="checksum" data-role="checksum" hidden>{t['checksum']}: <code class="ltr"></code></p>
 </div>
 </div>
@@ -411,7 +417,7 @@ def home_body(language, root):
 <div class="grid">
 <div class="card"><h3>{t['install_phone']}</h3><ol>{phone_steps}</ol></div>
 <div class="card"><h3>{t['install_tv']}</h3><ol>{tv_steps}</ol><p class="note-inline">{t['install_tv_note']}</p></div>
-<div class="card"><h3>{t['install_windows']}</h3><ol>{windows_steps}</ol></div>
+<div class="card"><h3>{t['install_windows']}</h3><ol>{windows_steps}</ol><p class="note-inline">{t['install_windows_note']}</p></div>
 </div>
 </div></section>
 <section class="block"><div class="wrap">
