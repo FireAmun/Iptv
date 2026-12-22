@@ -50,10 +50,19 @@ One key signs every GitHub APK. Use the same key as the **app signing key** in G
    - stops if a signing secret is missing (it never publishes an unsigned APK);
    - builds the signed APK and AAB, checks 64-bit/16 KB native libraries and verifies the signing certificate;
    - publishes the GitHub Release with `amar-iptv.apk` and `amar-iptv.apk.sha256`, and keeps the AAB as the `play-bundle-<tag>` workflow artifact for 30 days for the Play Console upload;
+   - keeps R8's `mapping.txt` as the `r8-mapping-<tag>` artifact for 90 days (see below);
    - then, on a Windows runner, runs the desktop tests on the bundled VLC, builds the installer (its version is `versionName`), has it signed through SignPath when that is set up (below), and adds `amar-iptv-windows.exe`, `amar-iptv-windows.exe.sha256` and VLC's matching source archive (`vlc-3.0.24.tar.xz`, checked against its SHA-256) to the same release. If that job fails, the release keeps the APK and the job can be re-run;
    - when the Microsoft Store identity is set up (below), also builds the Store package and keeps it as the `msstore-package-<tag>` workflow artifact for 30 days.
 
 The download page picks up the new APK automatically; no website change is needed. Its Windows button opens the [Microsoft Store listing](https://apps.microsoft.com/detail/9PNSCT7GKH66) (`MS_STORE_URL` in `scripts/build_site.py`), because the Store install shows no warning. The Windows installer is unsigned until signing is set up, so SmartScreen warns on first run; it is offered only on GitHub Releases, and the page's Windows card says so. With `MS_STORE_URL` set to `None` the button downloads the newest installer instead.
+
+## Code shrinking (R8)
+
+The release build runs R8: it removes unused code and resources and shortens names, which Google Play asks for. Debug builds are not shrunk.
+
+- Rules: `app/proguard-rules.pro`. Libraries bring their own, and the app reads its JSON field by field, so app code needs none. Code that is found by name at run time (reflection, or Gson filling a class) would need a `-keep` rule.
+- Test: `:release-check` installs the `minified` build (the release build with a debug signature) on the CI phone and TV and uses it from outside: agree to the Terms, add an account, play an episode, restart the app and, on TV, pair a phone. The other device tests run on the unshrunk debug app, so only this one shows what R8 breaks. It runs from `scripts/release-check.sh`, on disposable emulators only, because it uninstalls the app first.
+- Crash reports from a shrunk build show short names. Google Play translates them with the mapping inside the AAB. For the GitHub APK, use the `r8-mapping-<tag>` artifact with `retrace` from the Android SDK command-line tools.
 
 ## Windows signing (SignPath Foundation)
 
