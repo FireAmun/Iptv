@@ -79,13 +79,10 @@ if [[ "$STUB_MODE" == timeout_after_marker && "$7" == seed ]]; then exit 124; fi
         self.assertEqual(9, self.run_script("device-tests.sh", probe=9))
 
     def test_result_gate_failure_stops_before_process_probes(self):
-        self.assertEqual((2, True, False, False), self.run_script("device-tests.sh", check=2, capture_gate=True))
+        self.assertEqual((2, True, False, True), self.run_script("device-tests.sh", check=2, capture_gate=True))
 
-    def test_process_probe_failure_stops_before_the_shrunk_app(self):
-        self.assertEqual((9, True, True, False), self.run_script("device-tests.sh", probe=9, capture_gate=True))
-
-    def test_shrunk_app_failure_is_preserved(self):
-        self.assertEqual(4, self.run_script("device-tests.sh", release=4))
+    def test_shrunk_app_failure_stops_before_the_full_suite(self):
+        self.assertEqual((4, False, False, True), self.run_script("device-tests.sh", release=4, capture_gate=True))
 
     def test_complete_results_run_process_probes_and_the_shrunk_app(self):
         self.assertEqual((0, True, True, True), self.run_script("device-tests.sh", capture_gate=True))

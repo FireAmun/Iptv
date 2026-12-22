@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -102,7 +103,7 @@ class ShrunkReleaseTest {
         val pair = By.res("remote_pair")
         val deadline = System.currentTimeMillis() + 60_000
         while (!device.hasObject(pair) && System.currentTimeMillis() < deadline) {
-            nodes { it.viewIdResourceName == "library_list" }.firstOrNull()?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            nodes().firstOrNull { (node, _) -> node.viewIdResourceName == "library_list" }?.first?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             device.wait(Until.hasObject(pair), 1_000)
         }
         tapTag("remote_pair")
@@ -150,22 +151,28 @@ class ShrunkReleaseTest {
     private fun press(selector: BySelector, timeout: Long, matches: (AccessibilityNodeInfo) -> Boolean) {
         if (!television) return find(selector, timeout).click()
         val deadline = System.currentTimeMillis() + timeout
+        var seen: List<String>
         do {
-            val control = nodes(matches).firstNotNullOfOrNull { node -> generateSequence(node) { it.parent }.firstOrNull { it.isClickable } }
-            if (control != null && control.refresh() && control.isEnabled && control.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+            val found = nodes().filter { (node, _) -> matches(node) }.toList()
+            for ((_, control) in found) if (control != null && control.isEnabled && control.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+            seen = found.map { (node, control) -> "${node.className} in ${control?.run { "$viewIdResourceName enabled=$isEnabled" }}" }
             Thread.sleep(250)
         } while (System.currentTimeMillis() < deadline)
         find(selector, 0)
-        throw AssertionError("On screen but could not be pressed: $selector")
+        throw AssertionError("On screen but could not be pressed: $selector. Matches: $seen")
     }
 
-    /** Matching nodes in every window, also those behind the TV keyboard. */
-    private fun nodes(matches: (AccessibilityNodeInfo) -> Boolean): Sequence<AccessibilityNodeInfo> =
-        instrumentation.uiAutomation.windows.asSequence().mapNotNull { it.root }.flatMap(::tree).filter(matches)
+    /** Every node in every window, also those behind the TV keyboard, each with the clickable control it belongs to. */
+    private fun nodes(): Sequence<Pair<AccessibilityNodeInfo, AccessibilityNodeInfo?>> {
+        // Android otherwise keeps handing out list rows from the page before.
+        if (Build.VERSION.SDK_INT >= 34) instrumentation.uiAutomation.clearCache()
+        return instrumentation.uiAutomation.windows.asSequence().mapNotNull { it.root }.flatMap { tree(it, null) }
+    }
 
-    private fun tree(node: AccessibilityNodeInfo): Sequence<AccessibilityNodeInfo> = sequence {
-        yield(node)
-        for (index in 0 until node.childCount) node.getChild(index)?.let { yieldAll(tree(it)) }
+    private fun tree(node: AccessibilityNodeInfo, outer: AccessibilityNodeInfo?): Sequence<Pair<AccessibilityNodeInfo, AccessibilityNodeInfo?>> = sequence {
+        val control = if (node.isClickable) node else outer
+        yield(node to control)
+        for (index in 0 until node.childCount) node.getChild(index)?.let { yieldAll(tree(it, control)) }
     }
 
     private fun provider(downloads: AtomicInteger): Dispatcher {
