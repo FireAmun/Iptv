@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.util.Log
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -64,13 +65,13 @@ class ShrunkReleaseTest {
 
             launch()
             // The agreement comes from the app's bundled legal texts.
-            tap(By.text("I agree to the Terms of Use and have read the Privacy Policy"))
-            tap(By.text("Agree and continue").enabled(true))
+            tap("I agree to the Terms of Use and have read the Privacy Policy")
+            tap("Agree and continue")
 
-            tap(By.text("Add M3U URL"))
+            tap("Add M3U URL")
             val field = find(By.clazz("android.widget.EditText"))
             field.text = server.url("/get.php?username=fixture-user&password=fixture-password&type=m3u&output=ts").toString()
-            tap(By.text("Load playlist").enabled(true))
+            tap("Load playlist")
             find(By.text("Live fixture"), 30_000)
 
             play()
@@ -86,26 +87,26 @@ class ShrunkReleaseTest {
     }
 
     private fun play() {
-        tap(By.res("nav_movies"))
+        tapTag("nav_movies")
         find(By.text("Film fixture"))
-        tap(By.res("nav_series"))
-        tap(By.text("Series fixture"))
-        tap(By.res("detail_play"), By.text(Pattern.compile("View episodes|Episodes|Play")))
-        tap(By.text("Episode fixture"), timeout = 20_000)
+        tapTag("nav_series")
+        tap("Series fixture")
+        tap("View episodes")
+        tap("Episode fixture", 20_000)
         find(By.text("Playing"), 30_000)
         device.pressBack()
         find(By.text("Episode fixture"))
     }
 
     private fun pairPhone() = runBlocking {
-        tap(By.res("nav_settings"))
+        tapTag("nav_settings")
         val pair = By.res("remote_pair")
         val deadline = System.currentTimeMillis() + 60_000
         while (!device.hasObject(pair) && System.currentTimeMillis() < deadline) {
             device.findObject(By.res("library_list"))?.scroll(Direction.DOWN, .6f)
             device.waitForIdle(1_000)
         }
-        tap(pair)
+        tapTag("remote_pair")
         find(By.desc("Pairing QR code"))
         val shown = find(By.text(Pattern.compile("\\d+\\.\\d+\\.\\d+\\.\\d+(:\\d+)?"))).text
         val host = shown.substringBefore(':')
@@ -116,7 +117,7 @@ class ShrunkReleaseTest {
             val code = CompletableDeferred<String>()
             val pairing = scope.async { phone.pairWithCode(host, port, "Release check") { code.complete(it) } }
             withTimeout(20_000) { code.await() }
-            tap(By.text("Allow"))
+            tap("Allow")
             val outcome = withTimeout(20_000) { pairing.await() }
             assertTrue("Pairing ended as $outcome", outcome is PairOutcome.Paired)
             phone.connect((outcome as PairOutcome.Paired).tv, scope).use { session ->
@@ -142,9 +143,28 @@ class ShrunkReleaseTest {
         throw AssertionError("Not on screen: $selector. Shown: $texts")
     }
 
-    private fun tap(vararg selectors: BySelector, timeout: Long = 15_000) {
-        for (selector in selectors.dropLast(1)) device.wait(Until.findObject(selector), 5_000)?.let { it.click(); return }
-        find(selectors.last(), timeout).click()
+    private fun tap(text: String, timeout: Long = 15_000) = press(By.text(text), timeout) { it.text?.toString() == text }
+
+    private fun tapTag(tag: String) = press(By.res(tag), 15_000) { it.viewIdResourceName == tag }
+
+    /** A touch on the phone. TV buttons ignore touch, so there the control is activated as a screen reader does. */
+    private fun press(selector: BySelector, timeout: Long, matches: (AccessibilityNodeInfo) -> Boolean) {
+        val found = find(selector, timeout)
+        if (!television) return found.click()
+        val deadline = System.currentTimeMillis() + timeout
+        do {
+            val control = instrumentation.uiAutomation.windows.firstNotNullOfOrNull { window -> window.root?.let { search(it, matches) } }
+            if (control != null && control.refresh() && control.isEnabled && control.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
+            Thread.sleep(250)
+        } while (System.currentTimeMillis() < deadline)
+        throw AssertionError("Could not press $selector")
+    }
+
+    /** The clickable control that is, or contains, the first matching node. */
+    private fun search(node: AccessibilityNodeInfo, matches: (AccessibilityNodeInfo) -> Boolean): AccessibilityNodeInfo? {
+        if (matches(node)) return generateSequence(node) { it.parent }.firstOrNull { it.isClickable }
+        for (index in 0 until node.childCount) node.getChild(index)?.let { child -> search(child, matches)?.let { return it } }
+        return null
     }
 
     private fun provider(downloads: AtomicInteger): Dispatcher {
