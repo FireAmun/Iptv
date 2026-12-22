@@ -9,6 +9,9 @@ fi
 if [[ "$result" -eq 0 ]]; then
   bash ./scripts/persistence-process-test.sh || result=$?
 fi
+if [[ "$result" -eq 0 ]]; then
+  bash ./scripts/release-check.sh || result=$?
+fi
 mkdir -p app/build/reports/device-previews
 adb pull /data/local/tmp/iptv-previews app/build/reports/device-previews/ || true
 exit "$result"

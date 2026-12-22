@@ -1,0 +1,6 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- The test serves the synthetic provider and acts as the phone remote. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <queries><package android:name="com.fireamun.amariptv" /></queries>
+    <application android:usesCleartextTraffic="true" />
+</manifest>

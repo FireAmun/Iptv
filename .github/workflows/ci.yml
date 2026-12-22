@@ -105,7 +105,7 @@ jobs:
     needs: [repository, android]
     if: needs.repository.outputs.android-ready == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -146,7 +146,7 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
           log-accepted-android-sdk-licenses: false
       - name: Build device APKs before guest startup
-        run: bash ./gradlew --no-daemon --max-workers=2 --console=plain :app:assembleDebug :app:assembleDebugAndroidTest
+        run: bash ./gradlew --no-daemon --max-workers=2 --console=plain :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleMinified :release-check:assembleMinified
       - name: Check out the pinned emulator runner
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -185,6 +185,8 @@ jobs:
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
             app/build/reports/device-previews/
+            release-check/build/reports/androidTests/
+            release-check/build/outputs/androidTest-results/
           if-no-files-found: warn
           retention-days: 7
 
