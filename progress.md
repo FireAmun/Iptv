@@ -1,7 +1,7 @@
 # IPTV development progress
 
 Last updated: 23 December 2026 (Asia/Riyadh)
-Now (23 December 2026): 0.13.2 is on GitHub Releases and its Windows version is live in the Microsoft Store. The LG TV app is skipped; Samsung and VIDAA are on hold. R8 shrinking is merged. Phone player controls are PR #93. Current work: the phone's Home page (branch `feat/phone-home-screen`, on top of PR #93). Next: once both are merged, a new version is tagged on the owner's go-ahead, the owner tries it on a phone, and it is uploaded to Play before Google's February 2027 deadline.
+Now (23 December 2026): releasing 0.13.3 (code 18) on the owner's go-ahead: R8 shrinking (PR #92), phone player controls and faster closing (PR #93) and the phone's Home page (PR #94). The owner asked for this version change to go straight to `main` without a PR. 0.13.2 stays the Microsoft Store version. The LG TV app is skipped; Samsung and VIDAA are on hold. Next: the owner tries 0.13.3 on a phone and uploads its bundle to Google Play (before the February 2027 deadline).
 
 Phone Home page (23 December 2026): the phone opens on Home: four cards (Live TV, Movies, Series, Favourites) with their numbers, then Continue Watching with films and episodes together, latest first. The bottom bar gains Home as its first of six items. Numbers leave out hidden and locked categories. "Opens on" in Settings offers Home and defaults to it; a saved Movies, Series or Favourites is kept, but a saved Live TV is not, because the old key stored it along with any other display choice. TV and Windows still open on Live TV. The device-test runner starts on Live TV and `HomePageFlowTest` covers Home (152 cases per device).
 
