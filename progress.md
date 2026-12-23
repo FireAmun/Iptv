@@ -1,7 +1,9 @@
 # IPTV development progress
 
-Last updated: 22 December 2026 (Asia/Riyadh)
-Now (22 December 2026): 0.13.2 is on GitHub Releases and its Windows version is live in the Microsoft Store. The LG TV app is skipped; Samsung and VIDAA are on hold. Current work: R8 code shrinking for the Android release (branch `build/shrink-release`). Next: the owner tries the shrunk build on a phone, then a new version is tagged on the owner's go-ahead and uploaded to Play before Google's February 2027 deadline.
+Last updated: 23 December 2026 (Asia/Riyadh)
+Now (23 December 2026): 0.13.2 is on GitHub Releases and its Windows version is live in the Microsoft Store. The LG TV app is skipped; Samsung and VIDAA are on hold. R8 shrinking is merged. Phone player controls are PR #93. Current work: the phone's Home page (branch `feat/phone-home-screen`, on top of PR #93). Next: once both are merged, a new version is tagged on the owner's go-ahead, the owner tries it on a phone, and it is uploaded to Play before Google's February 2027 deadline.
+
+Phone Home page (23 December 2026): the phone opens on Home: four cards (Live TV, Movies, Series, Favourites) with their numbers, then Continue Watching with films and episodes together, latest first. The bottom bar gains Home as its first of six items. Numbers leave out hidden and locked categories. "Opens on" in Settings offers Home and defaults to it; a saved Movies, Series or Favourites is kept, but a saved Live TV is not, because the old key stored it along with any other display choice. TV and Windows still open on Live TV. The device-test runner starts on Live TV and `HomePageFlowTest` covers Home (152 cases per device).
 
 Status recorded on 12 December 2026 (kept for its evidence):
 Overall status: 0.13.0 is published as a GitHub Release (signed APK, tag `v0.13.0` on `c6ce753`). The Play closed test is running; its 0.13.0 update was sent for Google review on 11 December 2026. The Windows app is a preview on the shared core and now plays channels through libVLC and keeps an encrypted saved library with favourites, recently watched, watch progress, series lists, next-episode autoplay, an editable server login with subscription status, Live TV/Movies/Series pages with a start page and A to Z groups, and player keyboard shortcuts ([Windows desktop app](docs/development/windows-desktop.md)).

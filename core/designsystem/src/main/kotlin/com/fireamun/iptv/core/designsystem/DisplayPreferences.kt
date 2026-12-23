@@ -14,7 +14,8 @@ class DisplayPreferences private constructor(context: Context) {
     private fun read() = DisplayChoices(
         enumOr(stored.getString(TEXT_SIZE, null), TextSize.NORMAL),
         enumOr(stored.getString(ACCENT, null), AccentColour.SAFFRON),
-        enumOr(stored.getString(START_PAGE, null), StartPage.LIVE),
+        // Before Home existed, Live TV was saved along with any other choice, so it does not mean somebody picked it.
+        enumOr(stored.getString(START_PAGE, null) ?: stored.getString(START_PAGE_BEFORE_HOME, null)?.takeIf { it != StartPage.LIVE.name }, StartPage.HOME),
         enumOr(stored.getString(LIVE_LAYOUT, null), LiveLayout.LIST),
         stored.getBoolean(LIVE_LOGOS, true),
     )
@@ -36,7 +37,8 @@ class DisplayPreferences private constructor(context: Context) {
     companion object {
         private const val TEXT_SIZE = "text_size"
         private const val ACCENT = "accent"
-        private const val START_PAGE = "start_page"
+        private const val START_PAGE = "opens_on"
+        private const val START_PAGE_BEFORE_HOME = "start_page"
         private const val LIVE_LAYOUT = "live_layout"
         private const val LIVE_LOGOS = "live_logos"
         @Volatile private var instance: DisplayPreferences? = null

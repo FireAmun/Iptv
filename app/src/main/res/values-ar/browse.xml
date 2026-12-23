@@ -7,6 +7,40 @@
     <string name="browse_progress_read_failed">تعذرت قراءة موضع المشاهدة المحفوظ. أغلق هذه الرسالة واختر العنصر مجددًا لإعادة المحاولة.</string>
     <string name="browse_progress_save_failed">تعذر حفظ موضع المشاهدة. يمكنك متابعة التشغيل وسيبقى الموضع المحفوظ سابقًا.</string>
     <string name="browse_progress_reset_failed">تعذرت إعادة تعيين موضع المشاهدة. جرّب البدء من جديد، أو تابع، أو ألغِ.</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="home_left">متبقي %1$d د</string>
+    <plurals name="home_channels">
+        <item quantity="zero">لا توجد قنوات</item>
+        <item quantity="one">قناة واحدة</item>
+        <item quantity="two">قناتان</item>
+        <item quantity="few">%1$s قنوات</item>
+        <item quantity="many">%1$s قناة</item>
+        <item quantity="other">%1$s قناة</item>
+    </plurals>
+    <plurals name="home_films">
+        <item quantity="zero">لا توجد أفلام</item>
+        <item quantity="one">فيلم واحد</item>
+        <item quantity="two">فيلمان</item>
+        <item quantity="few">%1$s أفلام</item>
+        <item quantity="many">%1$s فيلمًا</item>
+        <item quantity="other">%1$s فيلم</item>
+    </plurals>
+    <plurals name="home_shows">
+        <item quantity="zero">لا توجد مسلسلات</item>
+        <item quantity="one">مسلسل واحد</item>
+        <item quantity="two">مسلسلان</item>
+        <item quantity="few">%1$s مسلسلات</item>
+        <item quantity="many">%1$s مسلسلًا</item>
+        <item quantity="other">%1$s مسلسل</item>
+    </plurals>
+    <plurals name="home_saved">
+        <item quantity="zero">لا شيء محفوظ</item>
+        <item quantity="one">عنصر واحد محفوظ</item>
+        <item quantity="two">عنصران محفوظان</item>
+        <item quantity="few">%1$s عناصر محفوظة</item>
+        <item quantity="many">%1$s عنصرًا محفوظًا</item>
+        <item quantity="other">%1$s عنصر محفوظ</item>
+    </plurals>
     <string name="nav_live">البث المباشر</string>
     <string name="nav_movies">الأفلام</string>
     <string name="nav_series">المسلسلات</string>

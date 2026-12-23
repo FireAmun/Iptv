@@ -44,6 +44,7 @@ class ParentalControlsFlowTest {
             compose.openDestination("nav_settings", tv)
             showParental()
             activate("parental_set_pin", tv)
+            awaitPinPad(tv)
             enterPin("2468", tv)
             await("pin_title")
             enterPin("2468", tv)
@@ -66,7 +67,7 @@ class ParentalControlsFlowTest {
             val chip = compose.onNode(hasText("Night", substring = true) and hasClickAction() and !hasAnyAncestor(hasTestTag("category_picker")))
             chip.assertTextContains("Locked", substring = true)
             if (tv) activateRemote(chip) else chip.performClick()
-            await("pin_dialog")
+            awaitPinPad(tv)
             enterPin("1111", tv)
             await("pin_message")
             compose.onNodeWithTag("channel_1").assertDoesNotExist()
@@ -81,6 +82,11 @@ class ParentalControlsFlowTest {
     private fun showParental() {
         compose.onNodeWithTag("library_list").performScrollToKey("parental")
         await("parental_settings")
+    }
+    /** On TV the opening pad puts focus on 1 once its window is ready; moving earlier would lose the focus again. */
+    private fun awaitPinPad(tv: Boolean) {
+        await("pin_dialog")
+        if (tv) compose.waitUntil(10_000) { compose.onNodeWithTag("pin_key_1").fetchSemanticsNode().config.getOrElse(SemanticsProperties.Focused) { false } }
     }
     private fun enterPin(pin: String, tv: Boolean) {
         await("pin_key_ok")

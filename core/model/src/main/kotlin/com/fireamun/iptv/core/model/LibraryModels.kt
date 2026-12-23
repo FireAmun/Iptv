@@ -80,6 +80,8 @@ data class LibraryState(
     val selectedTitle: String? = null,
     /** What Search looks through: the kind of the tab it was opened from (LIVE, MOVIE or SERIES), or everything. */
     val searchKind: ContentKind? = null,
+    /** Null until Home has counted the open playlist. */
+    val homeCounts: HomeCounts? = null,
 )
 enum class PlaybackStatus { PREPARING, BUFFERING, PLAYING, PAUSED, ENDED, FAILED }
 

@@ -77,7 +77,7 @@ internal fun ContinueWatchingRow(items: List<RecentWatch>, loading: Boolean, ima
 }
 
 @Composable
-private fun RecentArtwork(item: RecentWatch, imageLoader: ImageLoader, modifier: Modifier) {
+internal fun RecentArtwork(item: RecentWatch, imageLoader: ImageLoader, modifier: Modifier) {
     val p = cinemaPalette()
     Box(modifier.background(p.raised, RoundedCornerShape(10.dp)).testTag("recent_artwork_${item.reference.refDigest}"), contentAlignment = Alignment.Center) {
         CinemaIcon(if (item.parentTitle != null) CinemaSymbol.SERIES else CinemaSymbol.MOVIES, tint = p.focus)

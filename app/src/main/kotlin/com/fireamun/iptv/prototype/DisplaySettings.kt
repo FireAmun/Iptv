@@ -21,7 +21,8 @@ import com.fireamun.iptv.core.designsystem.R as DR
 /** The saved display choices, provided at the root of the library screens. */
 internal val LocalDisplayChoices = staticCompositionLocalOf { DisplayChoices() }
 
-internal fun StartPage.tab() = when (this) {
+internal fun StartPage.tab(television: Boolean) = when (this) {
+    StartPage.HOME -> if (television) LibraryTab.LIVE else LibraryTab.HOME
     StartPage.LIVE -> LibraryTab.LIVE
     StartPage.MOVIES -> LibraryTab.MOVIES
     StartPage.SERIES -> LibraryTab.SERIES
@@ -54,7 +55,8 @@ internal fun DisplaySettings(television: Boolean, sourceId: String?, hidden: Hid
                 choices.accent, { accent -> change { it.copy(accent = accent) } })
         }
         Labelled(DR.string.display_start_page) {
-            AmarChoices(StartPage.entries.map { AmarChoice(it, stringResource(startLabel(it)), "display_start_${it.tagName()}") }, choices.startPage, { page -> change { it.copy(startPage = page) } })
+            val pages = StartPage.entries.filterNot { television && it == StartPage.HOME }
+            AmarChoices(pages.map { AmarChoice(it, stringResource(startLabel(it)), "display_start_${it.tagName()}") }, choices.startPage.takeIf { it in pages } ?: StartPage.LIVE, { page -> change { it.copy(startPage = page) } })
         }
         Labelled(DR.string.display_live_layout) {
             AmarChoices(listOf(AmarChoice(LiveLayout.LIST, stringResource(DR.string.display_live_list), "display_live_list"),
@@ -110,6 +112,7 @@ private fun accentLabel(accent: AccentColour) = when (accent) {
     AccentColour.SKY -> DR.string.display_accent_sky
 }
 private fun startLabel(page: StartPage) = when (page) {
+    StartPage.HOME -> R.string.nav_home
     StartPage.LIVE -> R.string.nav_live
     StartPage.MOVIES -> R.string.nav_movies
     StartPage.SERIES -> R.string.nav_series

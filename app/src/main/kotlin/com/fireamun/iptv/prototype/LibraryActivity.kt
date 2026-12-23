@@ -237,7 +237,7 @@ abstract class LibraryActivity : AppCompatActivity() {
                 parental = parental,
                 onImported = guide::imported,
                 hiddenCategories = (application as IptvApplication).hiddenCategories,
-                startTab = { DisplayPreferences.get(this@LibraryActivity).choices.value.startPage.tab() },
+                startTab = { DisplayPreferences.get(this@LibraryActivity).choices.value.startPage.tab(television) },
             ))!!
         })[LibraryViewModel::class.java]
     }

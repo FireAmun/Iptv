@@ -7,6 +7,23 @@
     <string name="browse_progress_read_failed">Unable to read your saved position. Close this message and select the item again to retry.</string>
     <string name="browse_progress_save_failed">Unable to save your position. Playback can continue. Your previous saved position is kept.</string>
     <string name="browse_progress_reset_failed">Unable to reset your position. Try Start over again, continue, or cancel.</string>
+    <string name="nav_home">Home</string>
+    <string name="home_left">%1$d min left</string>
+    <plurals name="home_channels">
+        <item quantity="one">%1$s channel</item>
+        <item quantity="other">%1$s channels</item>
+    </plurals>
+    <plurals name="home_films">
+        <item quantity="one">%1$s film</item>
+        <item quantity="other">%1$s films</item>
+    </plurals>
+    <plurals name="home_shows">
+        <item quantity="one">%1$s show</item>
+        <item quantity="other">%1$s shows</item>
+    </plurals>
+    <plurals name="home_saved">
+        <item quantity="other">%1$s saved</item>
+    </plurals>
     <string name="nav_live">Live TV</string>
     <string name="nav_movies">Movies</string>
     <string name="nav_series">Series</string>
