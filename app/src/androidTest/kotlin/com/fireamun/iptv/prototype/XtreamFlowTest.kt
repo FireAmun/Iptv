@@ -52,7 +52,9 @@ class XtreamFlowTest {
                 compose.onNodeWithTag("server_url").assertIsFocused()
                 var overlay: Activity? = null
                 try {
-                    scenario.onActivity { it.startActivity(Intent(it, androidx.activity.ComponentActivity::class.java)) }
+                    // Android 9's window manager crashes the app when a window closes while it is still animating in, so this
+                    // one opens and closes without animation, and only once it has settled.
+                    scenario.onActivity { it.startActivity(Intent(it, androidx.activity.ComponentActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NO_ANIMATION)) }
                     compose.waitUntil(5000) {
                         instrumentation.runOnMainSync {
                             overlay = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry.getInstance()
@@ -61,6 +63,7 @@ class XtreamFlowTest {
                         }
                         overlay != null
                     }
+                    instrumentation.uiAutomation.waitForIdle(100, 5000)
                     compose.mainClock.advanceTimeBy(100)
                 } finally {
                     instrumentation.runOnMainSync {
@@ -68,6 +71,7 @@ class XtreamFlowTest {
                             .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
                             .firstOrNull { it.javaClass == androidx.activity.ComponentActivity::class.java }
                         remaining?.finish()
+                        @Suppress("DEPRECATION") remaining?.overridePendingTransition(0, 0)
                     }
                 }
                 compose.waitUntil(5000) { scenario.state == androidx.lifecycle.Lifecycle.State.RESUMED }
