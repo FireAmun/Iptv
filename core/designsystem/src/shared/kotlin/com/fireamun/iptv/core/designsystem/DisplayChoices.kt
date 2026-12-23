@@ -21,8 +21,8 @@ enum class AccentColour(val bright: Color, val deep: Color) {
     internal val lightPalette by lazy { Cinema.Light.copy(focus = deep) }
 }
 
-/** The page the app opens on once a playlist is loaded. */
-enum class StartPage { LIVE, MOVIES, SERIES, FAVOURITES }
+/** The page the app opens on once a playlist is loaded. Only the phone has [HOME]; elsewhere it means Live TV. */
+enum class StartPage { HOME, LIVE, MOVIES, SERIES, FAVOURITES }
 
 /** How live channels are listed. */
 enum class LiveLayout { LIST, GRID }
@@ -30,7 +30,7 @@ enum class LiveLayout { LIST, GRID }
 data class DisplayChoices(
     val textSize: TextSize = TextSize.NORMAL,
     val accent: AccentColour = AccentColour.SAFFRON,
-    val startPage: StartPage = StartPage.LIVE,
+    val startPage: StartPage = StartPage.HOME,
     val liveLayout: LiveLayout = LiveLayout.LIST,
     val liveLogos: Boolean = true,
 )

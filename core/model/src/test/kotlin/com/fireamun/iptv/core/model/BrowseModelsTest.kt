@@ -22,6 +22,6 @@ class BrowseModelsTest {
         assertFalse(matchesKind(ContentKind.MOVIE, ContentKind.LIVE))
         assertTrue(matchesKind(ContentKind.SERIES, null))
         assertEquals("[protected artwork reference]", LibraryArtwork("opaque-source", 4, "opaque-generation").toString())
-        assertEquals(listOf(LibraryTab.LIVE, LibraryTab.MOVIES, LibraryTab.SERIES, LibraryTab.SETTINGS, LibraryTab.FAVOURITES, LibraryTab.SEARCH), LibraryTab.entries)
+        assertEquals(listOf(LibraryTab.HOME, LibraryTab.LIVE, LibraryTab.MOVIES, LibraryTab.SERIES, LibraryTab.SETTINGS, LibraryTab.FAVOURITES, LibraryTab.SEARCH), LibraryTab.entries)
     }
 }

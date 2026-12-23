@@ -34,6 +34,8 @@ class ManualFixtureRunner : AndroidJUnitRunner() {
             LegalConsent.accept(targetContext, analytics = false)
             // Tests look at the player for longer than a viewer does; PlayerExtrasTest checks that its controls leave by themselves.
             com.fireamun.iptv.core.playback.PhoneControls.timeoutOverrideMs = 0
+            // Most flows begin on Live TV on both devices; HomePageFlowTest covers the phone's own first page.
+            com.fireamun.iptv.core.designsystem.DisplayPreferences.get(targetContext).update { it.copy(startPage = com.fireamun.iptv.core.designsystem.StartPage.LIVE) }
             super.onStart()
         }
     }

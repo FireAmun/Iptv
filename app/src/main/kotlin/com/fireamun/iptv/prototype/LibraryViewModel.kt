@@ -141,7 +141,10 @@ class LibraryViewModel(
     fun syncApplied(favourites: Boolean) {
         val state = mutableState.value
         if (state.activeSourceId == null || state.importing || state.saving || state.restoring || state.switchingSource || state.storageBlocked) return
-        if (favourites) browseInput.value = browseInput.value.copy(revision = browseInput.value.revision + 1)
+        if (favourites) {
+            browseInput.value = browseInput.value.copy(revision = browseInput.value.revision + 1)
+            if (state.tab == LibraryTab.HOME) browseInput.value.request?.let { countHome(it, browseInput.value.local) }
+        }
         progress.historyChanged()
     }
 
@@ -602,6 +605,23 @@ class LibraryViewModel(
             updateBrowse()
         }
     }
+    private var homeJob: Job? = null
+    private var homeSource: String? = null
+    /** Counts what each Home card leads to. The cards work without numbers, so a failed read only leaves them out. */
+    private fun countHome(request: BrowseRequest, local: List<Channel>?) {
+        homeJob?.cancel()
+        if (homeSource != request.sourceId) { homeSource = request.sourceId; mutableState.value = mutableState.value.copy(homeCounts = null) }
+        val store = persistence
+        if (local == null && (store == null || session == null)) return
+        homeJob = viewModelScope.launch {
+            suspend fun count(kind: ContentKind?): Int = if (local != null) local.count { matchesKind(it.kind, kind) && (kind != null || it.favourite) && !request.hidden.blocks(it.kind, it.group) }
+                else store!!.page(request.copy(kind = kind, favouritesOnly = kind == null), 0, 1).total
+            try {
+                val counts = HomeCounts(count(ContentKind.LIVE), count(ContentKind.MOVIE), count(ContentKind.SERIES), count(null))
+                if (mutableState.value.activeSourceId.orEmpty() == request.sourceId) mutableState.value = mutableState.value.copy(homeCounts = counts)
+            } catch (_: ImportFailure) { }
+        }
+    }
     private fun updateBrowse(loadCategories: Boolean = true) {
         syncProgressContext()
         val state = mutableState.value
@@ -614,9 +634,10 @@ class LibraryViewModel(
             HiddenCategories.merge(parental?.hidden(state.activeSourceId) ?: CategoryLocks(), hiddenCategories?.labels(state.activeSourceId) ?: CategoryLocks()))
         val local = if (state.canGoBack || session == null || session!!.initialEntries.isNotEmpty()) state.channels else null
         browseInput.value = BrowseInput(request, local, browseInput.value.revision + 1)
+        if (state.tab == LibraryTab.HOME) countHome(request, local)
         if (!loadCategories) return
         categoryJob?.cancel()
-        if (state.tab == LibraryTab.SETTINGS || state.canGoBack) return
+        if (state.tab == LibraryTab.SETTINGS || state.tab == LibraryTab.HOME || state.canGoBack) return
         categoryJob = viewModelScope.launch {
             try {
                 val unwanted = if (kind == null) emptySet() else hiddenCategories?.labels(state.activeSourceId)?.labels(kind).orEmpty()

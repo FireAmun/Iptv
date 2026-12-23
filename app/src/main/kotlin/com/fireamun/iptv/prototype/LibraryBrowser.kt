@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -55,6 +56,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 
 internal fun LibraryTab.tag() = "nav_" + when (this) {
+    LibraryTab.HOME -> "home"
     LibraryTab.LIVE -> "live"; LibraryTab.MOVIES -> "movies"; LibraryTab.SERIES -> "series"
     LibraryTab.SETTINGS -> "settings"; LibraryTab.FAVOURITES -> "favourites"; LibraryTab.SEARCH -> "search"
 }
@@ -63,7 +65,8 @@ internal val ArtworkLoaded = SemanticsPropertyKey<Boolean>("ArtworkLoaded")
 internal val LocalBrowserTv = staticCompositionLocalOf { false }
 // Foundation clickable uses touch-mode-dependent focus. TV targets must always accept remote focus.
 @Composable private fun Modifier.tvFocus(): Modifier = if (LocalBrowserTv.current) focusProperties { canFocus = true } else this
-private fun LibraryTab.label() = when (this) {
+internal fun LibraryTab.label() = when (this) {
+    LibraryTab.HOME -> R.string.nav_home
     LibraryTab.LIVE -> R.string.nav_live; LibraryTab.MOVIES -> R.string.nav_movies; LibraryTab.SERIES -> R.string.nav_series
     LibraryTab.SETTINGS -> R.string.nav_settings; LibraryTab.FAVOURITES -> R.string.nav_favourites; LibraryTab.SEARCH -> R.string.nav_search
 }
@@ -103,12 +106,13 @@ internal fun LibraryBrowser(state: LibraryState, items: LazyPagingItems<Channel>
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 if (state.tab == LibraryTab.SETTINGS) settings()
                 else pages.FreshPage("${state.activeSourceId}:${state.catalogueGeneration}:${state.tab}:${state.canGoBack}") {
-                    ContentBrowser(state, items, television, imageLoader, onTab, onQuery, onCategory, onPlay, onFavourite, onBack, watch, onRecent, externalFocusEpoch, onSearchIn)
+                    if (state.tab == LibraryTab.HOME && !state.canGoBack) HomePage(state, watch, imageLoader, onTab, onRecent)
+                    else ContentBrowser(state, items, television, imageLoader, onTab, onQuery, onCategory, onPlay, onFavourite, onBack, watch, onRecent, externalFocusEpoch, onSearchIn)
                 }
             }
             HorizontalDivider(color = p.outline.copy(alpha = .2f))
             Row(Modifier.fillMaxWidth().onFocusChanged { navigationFocused = it.hasFocus }.background(p.panel).padding(horizontal = if (television) 32.dp else 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(if (television) 8.dp else 2.dp)) {
-                listOf(LibraryTab.LIVE, LibraryTab.MOVIES, LibraryTab.SERIES, LibraryTab.FAVOURITES, LibraryTab.SETTINGS).forEach { tab ->
+                (listOf(LibraryTab.LIVE, LibraryTab.MOVIES, LibraryTab.SERIES, LibraryTab.FAVOURITES, LibraryTab.SETTINGS).let { if (television) it else listOf(LibraryTab.HOME) + it }).forEach { tab ->
                     val selected = state.tab == tab
                     val label = stringResource(tab.label())
                     BrowserTarget(onClick = { onTab(tab) }, modifier = Modifier.weight(1f).focusRequester(navigationFocus.getValue(tab)).testTag(tab.tag()).semantics { this.selected = selected }, onFocused = { externalFocusEpoch++ }, quiet = true) {
@@ -119,7 +123,9 @@ internal fun LibraryBrowser(state: LibraryState, items: LazyPagingItems<Channel>
                                 Text(label, color = if (selected) p.focus else p.muted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                             } else Column(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 NavIcon(tab, Modifier.size(22.dp), selected)
-                                Text(label, color = if (selected) p.focus else p.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2,
+                                Text(label, color = if (selected) p.focus else p.muted, fontSize = 11.sp, lineHeight = 14.sp, maxLines = if (television) 2 else 1,
+                                    // Six names share a narrow phone: a long one shrinks a little rather than breaking in the middle.
+                                    autoSize = if (television) null else TextAutoSize.StepBased(7.sp, 11.sp, .25.sp),
                                     textAlign = androidx.compose.ui.text.style.TextAlign.Center, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                             }
                         }
@@ -461,7 +467,7 @@ private fun LiveTile(channel: Channel, state: LibraryState, imageLoader: ImageLo
             modifier = Modifier.fillMaxSize(), onSuccess = { loaded = true }, contentScale = if (channel.kind in setOf(ContentKind.LIVE, ContentKind.UNKNOWN)) ContentScale.Fit else ContentScale.Crop)
     }
 }
-@Composable private fun NavIcon(tab: LibraryTab, modifier: Modifier, selected: Boolean) {
+@Composable internal fun NavIcon(tab: LibraryTab, modifier: Modifier, selected: Boolean) {
     val p = cinemaPalette(); val color = if (selected) p.focus else p.muted
-    CinemaIcon(when (tab) { LibraryTab.LIVE -> CinemaSymbol.LIVE; LibraryTab.MOVIES -> CinemaSymbol.MOVIES; LibraryTab.SERIES -> CinemaSymbol.SERIES; LibraryTab.FAVOURITES -> CinemaSymbol.FAVOURITE; LibraryTab.SETTINGS -> CinemaSymbol.SETTINGS; LibraryTab.SEARCH -> CinemaSymbol.SEARCH }, modifier, color)
+    CinemaIcon(when (tab) { LibraryTab.HOME -> CinemaSymbol.HOME; LibraryTab.LIVE -> CinemaSymbol.LIVE; LibraryTab.MOVIES -> CinemaSymbol.MOVIES; LibraryTab.SERIES -> CinemaSymbol.SERIES; LibraryTab.FAVOURITES -> CinemaSymbol.FAVOURITE; LibraryTab.SETTINGS -> CinemaSymbol.SETTINGS; LibraryTab.SEARCH -> CinemaSymbol.SEARCH }, modifier, color)
 }

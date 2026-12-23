@@ -2,7 +2,11 @@ package com.fireamun.iptv.core.model
 
 import java.util.Locale
 
-enum class LibraryTab { LIVE, MOVIES, SERIES, SETTINGS, FAVOURITES, SEARCH }
+/** How much each card on the phone's Home page leads to, without hidden or locked categories. */
+data class HomeCounts(val live: Int, val movies: Int, val series: Int, val favourites: Int)
+
+/** [HOME] is a phone page; a TV starts on one of the others. */
+enum class LibraryTab { HOME, LIVE, MOVIES, SERIES, SETTINGS, FAVOURITES, SEARCH }
 data class BrowseRequest(val sourceId: String, val generation: String, val kind: ContentKind? = null, val category: String? = null, val query: String = "", val favouritesOnly: Boolean = false,
     val hidden: CategoryLocks = CategoryLocks())
 

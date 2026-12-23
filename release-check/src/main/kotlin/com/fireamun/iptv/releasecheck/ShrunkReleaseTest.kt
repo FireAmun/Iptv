@@ -72,7 +72,7 @@ class ShrunkReleaseTest {
             val field = find(By.clazz("android.widget.EditText"))
             field.text = server.url("/get.php?username=fixture-user&password=fixture-password&type=m3u&output=ts").toString()
             tap("Load playlist")
-            find(By.text("Live fixture"), 30_000)
+            openedLibrary()
 
             play()
             assertEquals("Imported once", 1, downloads.get())
@@ -80,10 +80,16 @@ class ShrunkReleaseTest {
             // A new process must decrypt and read the saved library without asking the provider again.
             device.executeShellCommand("am force-stop $APP")
             launch()
-            find(By.text("Live fixture"), 30_000)
+            openedLibrary()
             assertEquals("The library comes from the device", 1, downloads.get())
             if (television) pairPhone()
         }
+    }
+
+    /** A phone opens on Home, whose card leads to the channels; a TV opens on them. */
+    private fun openedLibrary() {
+        if (!television) { find(By.res("home_live"), 30_000); tapTag("home_live") }
+        find(By.text("Live fixture"), 30_000)
     }
 
     private fun play() {

@@ -13,6 +13,8 @@ data class ContinueWatchingState(
     val prompt: ResumePrompt? = null,
     val loading: Boolean = false,
     val error: ProgressProblem? = null,
+    /** Home lists films and episodes together, latest first. */
+    val home: Boolean = false,
 )
 data class ResumePrompt(val title: String?, val positionMs: Long, val durationMs: Long?)
 enum class ProgressProblem { READ, SAVE, RESET }
@@ -64,7 +66,7 @@ class PlaybackProgressCoordinator(
             LibraryTab.SERIES -> ContentKind.EPISODE
             else -> null
         }
-        mutableState.value = ContinueWatchingState(sourceId, kind, error = mutableState.value.error)
+        mutableState.value = ContinueWatchingState(sourceId, kind, home = tab == LibraryTab.HOME && !nested, error = mutableState.value.error)
         if (closingSession != null) { mutableState.value = mutableState.value.copy(loading = true); return }
         refreshHistory()
     }
@@ -78,7 +80,8 @@ class PlaybackProgressCoordinator(
 
     private fun refreshHistory() {
         val source = sourceId ?: return
-        val kind = mutableState.value.kind ?: return
+        val home = mutableState.value.home
+        val kinds = if (home) listOf(ContentKind.MOVIE, ContentKind.EPISODE) else listOf(mutableState.value.kind ?: return)
         val persistence = store ?: return
         if (!available || closingSession != null) return
         val token = revision
@@ -87,9 +90,9 @@ class PlaybackProgressCoordinator(
             try {
                 recorder.flush().await()
                 if (!valid(token)) return@launch
-                val items = persistence.recent(source, kind, 20)
+                val items = kinds.flatMap { persistence.recent(source, it, 20) }.let { all -> if (home) all.sortedByDescending { it.progress.watchedAtMs } else all }
                 if (!valid(token)) return@launch
-                mutableState.value = mutableState.value.copy(items = items.filter { it.reference.sourceId == source && it.kind == kind && !hidden(it) }.take(20), loading = false)
+                mutableState.value = mutableState.value.copy(items = items.filter { it.reference.sourceId == source && it.kind in kinds && !hidden(it) }.take(20), loading = false)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { if (valid(token)) mutableState.value = mutableState.value.copy(loading = false, error = ProgressProblem.READ) }
         }

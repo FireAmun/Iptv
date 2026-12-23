@@ -8,7 +8,7 @@ if [[ "$result" -eq 0 ]]; then
   bash ./gradlew --no-daemon --console=plain :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.diagnosticTimeoutSeconds=90 || result=$?
 fi
 if [[ "$result" -eq 0 ]]; then
-  python3 scripts/check_device_results.py --expected-tests 150 --results-dir app/build/outputs/androidTest-results/connected/debug || result=$?
+  python3 scripts/check_device_results.py --expected-tests 152 --results-dir app/build/outputs/androidTest-results/connected/debug || result=$?
 fi
 if [[ "$result" -eq 0 ]]; then
   bash ./scripts/persistence-process-test.sh || result=$?

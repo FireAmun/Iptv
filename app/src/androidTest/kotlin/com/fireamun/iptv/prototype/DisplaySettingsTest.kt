@@ -36,9 +36,10 @@ class DisplaySettingsTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val app get() = instrumentation.targetContext.applicationContext as IptvApplication
     private val display get() = DisplayPreferences.get(instrumentation.targetContext)
+    private fun reset() { display.reset(); display.update { it.copy(startPage = StartPage.LIVE) } }
     @get:Rule(order = 2) val choices = object : ExternalResource() {
-        override fun before() { display.reset(); app.hiddenCategories.clear() }
-        override fun after() { display.reset(); app.hiddenCategories.clear() }
+        override fun before() { reset(); app.hiddenCategories.clear() }
+        override fun after() { reset(); app.hiddenCategories.clear() }
     }
     @get:Rule(order = 3) val compose = createEmptyComposeRule()
 

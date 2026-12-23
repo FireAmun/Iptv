@@ -22,7 +22,7 @@ enum class CinemaSymbol {
     SEARCH, LIVE, MOVIES, SERIES, FAVOURITE, FAVOURITE_FILLED, SETTINGS, CATEGORIES,
     CHECK, CLOSE, BACK, ADD, REFRESH, FILE, LINK, SERVER, LANGUAGE, APPEARANCE, GUIDE,
     REMOTE, CHEVRON_UP, PLAY_PAUSE, SUN, MOON, PLAY, PAUSE, VOLUME, MUTED, FULL_SCREEN, LEAVE_FULL_SCREEN, MORE, SUBTITLES,
-    AUDIO, QUALITY, SMALL_PLAYER, LEAVE_SMALL_PLAYER, PICTURE,
+    AUDIO, QUALITY, SMALL_PLAYER, LEAVE_SMALL_PLAYER, PICTURE, HOME,
 }
 
 /** Decorative vector; the containing action supplies its localized accessible label. */
@@ -46,6 +46,7 @@ fun CinemaIcon(symbol: CinemaSymbol, modifier: Modifier = Modifier, tint: Color 
                         drawRoundRect(tint, Offset(x, y), Size(w, h), CornerRadius(radius), style = stroke)
                     when (symbol) {
                         CinemaSymbol.SEARCH -> { drawCircle(tint, 6.5f, Offset(10.5f, 10.5f), style = stroke); line(15.5f, 15.5f, 21f, 21f) }
+                        CinemaSymbol.HOME -> { path(3f, 11.5f, 12f, 3.5f, 21f, 11.5f); path(5.5f, 9.5f, 5.5f, 20.5f, 18.5f, 20.5f, 18.5f, 9.5f); path(9.5f, 20.5f, 9.5f, 14.5f, 14.5f, 14.5f, 14.5f, 20.5f) }
                         CinemaSymbol.LIVE -> { box(3f, 6f, 18f, 13f); path(8f, 2f, 12f, 6f, 16f, 2f); line(9f, 22f, 15f, 22f) }
                         CinemaSymbol.MOVIES -> {
                             box(3f, 4f, 18f, 16f); line(3f, 9f, 21f, 9f)
