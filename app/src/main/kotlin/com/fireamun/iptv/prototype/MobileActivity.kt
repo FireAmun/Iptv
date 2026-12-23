@@ -16,7 +16,7 @@ class MobileActivity : LibraryActivity() {
     private var pipVisible by mutableStateOf(false)
     private var pipAvailable by mutableStateOf(false)
     private val pictureInPicture by lazy {
-        PhonePictureInPicture(this, { pipVisible = it }, { pipAvailable = it }, ::closePlaybackFromPictureInPicture)
+        PhonePictureInPicture(this, { pipVisible = it }, { pipAvailable = it }, ::leavePlayback)
     }
 
     override val pictureInPictureActive: Boolean get() = pipVisible

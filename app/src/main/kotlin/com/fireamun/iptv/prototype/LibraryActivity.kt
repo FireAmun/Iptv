@@ -71,7 +71,8 @@ abstract class LibraryActivity : AppCompatActivity() {
     protected open fun updatePlayerBounds(bounds: android.graphics.Rect) {}
     private var playerOwnerSessionId: String? = null
     private var playerOwnerClose: (() -> Unit)? = null
-    protected fun closePlaybackFromPictureInPicture() {
+    /** Back to the library, or out of picture-in-picture: the player is told now, so it winds down while the library is drawn. */
+    protected fun leavePlayback() {
         // ON_STOP may release Media3 before Activity.onStop (API29+ pre-stop callback).
         // Keep the concrete owner close until disposal, even after active commands disappear.
         val close = playerOwnerClose
@@ -197,6 +198,11 @@ abstract class LibraryActivity : AppCompatActivity() {
         }
         return super.dispatchKeyEvent(event)
     }
+    private fun showSystemBars(show: Boolean) {
+        val bars = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        bars.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (show) bars.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) else bars.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+    }
     private fun playerOwnerDisposed(sessionId: String) {
         if (playerOwnerSessionId == sessionId) {
             playerOwnerSessionId = null
@@ -273,8 +279,9 @@ abstract class LibraryActivity : AppCompatActivity() {
         // The sleep timer outlives one channel or episode; it ends playback, and closing playback turns it off.
         lifecycleScope.launch {
             SleepTimer.instance.expired.collect {
-                if (pictureInPictureActive) { closePlaybackFromPictureInPicture(); moveTaskToBack(true) }
-                else library.closePlayback()
+                val small = pictureInPictureActive
+                leavePlayback()
+                if (small) moveTaskToBack(true)
             }
         }
         lifecycleScope.launch {
@@ -353,6 +360,13 @@ abstract class LibraryActivity : AppCompatActivity() {
                         }
                     val programmeText = playerProgrammeText(programme)
                     var presentation by remember { mutableStateOf(PlaybackPresentation()) }
+                    var controls by remember { mutableStateOf(true) }
+                    // The phone's clock and battery leave with the player's controls, and are back in the library.
+                    if (!television) {
+                        val showBars = controls || pictureInPictureActive
+                        LaunchedEffect(showBars) { showSystemBars(showBars) }
+                        DisposableEffect(Unit) { onDispose { showSystemBars(true) } }
+                    }
                     val title = state.selectedTitle ?: getString(R.string.player_title)
                     // At the end of an episode the next one in its list starts after a countdown, unless turned off or cancelled.
                     val autoplay by remember { PlayerPreferences.get(this@LibraryActivity).choices.map { it.autoplayNext } }.collectAsStateWithLifecycle(true)
@@ -378,10 +392,11 @@ abstract class LibraryActivity : AppCompatActivity() {
                         onCommands = { acceptPlayerCommands(active.sessionId, it) },
                         onVideoBounds = ::updatePlayerBounds,
                         onCue = { cue = it },
+                        onControls = { controls = it },
                     ) }
-                    BackHandler(enabled = !pictureInPictureActive) { library.closePlayback() }
-                    if (television) TvPlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, programme = programmeText, notice = upNextNotice, cue = cue)
-                    else MobilePlayback(title, status, library::closePlayback, { library.retryPlayback(active) }, surface, hideChrome = pictureInPictureActive, programme = programmeText, notice = upNextNotice, cue = cue)
+                    BackHandler(enabled = !pictureInPictureActive) { leavePlayback() }
+                    if (television) TvPlayback(title, status, ::leavePlayback, { library.retryPlayback(active) }, surface, programme = programmeText, notice = upNextNotice, cue = cue)
+                    else MobilePlayback(title, status, ::leavePlayback, { library.retryPlayback(active) }, surface, hideChrome = pictureInPictureActive, programme = programmeText, notice = upNextNotice, cue = cue, controls = controls)
                 }
             } else {
                 val onAnalytics: (Boolean) -> Unit = { LegalConsent.setAnalytics(this, it); analyticsEnabled = it }

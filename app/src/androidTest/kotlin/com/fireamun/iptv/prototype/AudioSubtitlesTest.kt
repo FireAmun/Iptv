@@ -152,7 +152,7 @@ class AudioSubtitlesTest {
     }
 
     private fun singleQuality(activity: Class<out Activity>, tv: Boolean) = playback(activity, tv, single = true, arabic = true) { scenario ->
-        compose.onNodeWithTag("player_quality").assertTextEquals("الجودة")
+        assertButtonNamed("player_quality", "الجودة", tv)
         val only = read(scenario) { choices(it, C.TRACK_TYPE_VIDEO).single() }
         open("player_quality", tv)
         compose.onNodeWithTag("track_auto").assertTextContains("تلقائي", substring = true)
@@ -257,8 +257,8 @@ class AudioSubtitlesTest {
     }
 
     private fun single(activity: Class<out Activity>, tv: Boolean) = playback(activity, tv, single = true, arabic = true) { scenario ->
-        compose.onNodeWithTag("player_audio").assertTextEquals("الصوت")
-        compose.onNodeWithTag("player_subtitles").assertTextEquals("الترجمة")
+        assertButtonNamed("player_audio", "الصوت", tv)
+        assertButtonNamed("player_subtitles", "الترجمة", tv)
         read(scenario) { assertEquals(1, choices(it, C.TRACK_TYPE_VIDEO).size); assertTrue(choices(it, C.TRACK_TYPE_TEXT).isEmpty()) }
         open("player_subtitles", tv)
         compose.onNodeWithTag("track_option_0").assertDoesNotExist()
@@ -439,6 +439,12 @@ class AudioSubtitlesTest {
         activate("track_option_$index", tv)
         awaitPlayer(scenario) { selected(it, choice) && it.trackSelectionParameters.overrides[choice.group]?.trackIndices == listOf(choice.index) }
         return choice
+    }
+
+    /** Words on a TV; an icon with the same name for screen readers on a phone. */
+    private fun assertButtonNamed(tag: String, name: String, tv: Boolean) {
+        val button = compose.onNodeWithTag(tag)
+        if (tv) button.assertTextEquals(name) else button.assertContentDescriptionEquals(name)
     }
 
     private fun open(tag: String, tv: Boolean) {
