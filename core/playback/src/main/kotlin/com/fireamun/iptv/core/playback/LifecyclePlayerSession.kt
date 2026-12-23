@@ -34,6 +34,9 @@ import com.fireamun.iptv.core.model.PlaybackStatus
 import com.fireamun.iptv.core.model.isBookmarkEligible
 import com.fireamun.iptv.core.model.resumeOffset
 
+/** Long enough for the library to be drawn and the decoder to stop first. */
+private const val LEAVING_MS = 400L
+
 @OptIn(UnstableApi::class)
 internal class LifecyclePlayerSession(
     private val context: Context,
@@ -161,7 +164,7 @@ internal class LifecyclePlayerSession(
         onCommands(PlaybackCommands(
             { if (!closed && player === active) active.play() },
             { if (!closed && player === active) active.pause() },
-            { close() },
+            { close(leaving = true) },
         ))
         active.setAudioAttributes(AudioAttributes.DEFAULT, true)
         active.setHandleAudioBecomingNoisy(true)
@@ -255,7 +258,8 @@ internal class LifecyclePlayerSession(
         return value
     }
 
-    private fun release() {
+    /** [leaving] goes back to the library: the decoder stops in the background and the rest waits until the library is drawn. */
+    private fun release(leaving: Boolean = false) {
         handler.removeCallbacks(poll)
         handler.removeCallbacks(watch)
         val old = player ?: return
@@ -268,18 +272,25 @@ internal class LifecyclePlayerSession(
         onCommands(null)
         shownCue = null
         onCue(null)
-        view?.player = null
         listener?.let(old::removeListener)
         listener = null
         instanceId = null
         prepared = false
         lastEligibleCheckpoint = null
-        old.release()
+        val target = view
+        if (leaving) {
+            old.stop()
+            handler.postDelayed({ if (target?.player === old) target.player = null; old.release() }, LEAVING_MS)
+        } else {
+            // The next video may need the only decoder, so this one is given back before anything else happens.
+            target?.player = null
+            old.release()
+        }
     }
 
-    fun close() {
+    fun close(leaving: Boolean = false) {
         if (closed) return
-        release()
+        release(leaving)
         closed = true
         view = null
         onDisposed()

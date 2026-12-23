@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,6 +43,9 @@ import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.DefaultTrackNameProvider
+import com.fireamun.iptv.core.designsystem.Cinema
+import com.fireamun.iptv.core.designsystem.CinemaIcon
+import com.fireamun.iptv.core.designsystem.CinemaSymbol
 import com.fireamun.iptv.core.designsystem.cinemaFont
 import com.fireamun.iptv.core.designsystem.cinemaPalette
 import java.util.Locale
@@ -74,10 +79,11 @@ internal fun PlayerTrackControls(
     television: Boolean,
     modifier: Modifier = Modifier,
     onMinimize: (() -> Unit)? = null,
+    visible: Boolean = true,
 ) {
     val latestPlayer by rememberUpdatedState(player)
     key(player) {
-        PlayerTrackControlsContent(player, { latestPlayer === player }, television, modifier, onMinimize)
+        PlayerTrackControlsContent(player, { latestPlayer === player }, television, modifier, onMinimize, visible)
     }
 }
 
@@ -89,6 +95,7 @@ private fun PlayerTrackControlsContent(
     television: Boolean,
     modifier: Modifier,
     onMinimize: (() -> Unit)?,
+    visible: Boolean,
 ) {
     var snapshot by remember(player) { mutableStateOf(player?.trackSnapshot()) }
     var attached by remember { mutableStateOf(false) }
@@ -169,25 +176,27 @@ private fun PlayerTrackControlsContent(
             restoreType = null
         }
     }
-    Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        TrackButton(stringResource(R.string.player_audio), Modifier.focusRequester(audioFocus).testTag("player_audio"), snapshot?.canSelect == true) {
+    val canSelect = snapshot?.canSelect == true
+    // An open list stays when the buttons behind it leave.
+    if (visible) Row(modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(if (television) 8.dp else 0.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        PlayerButton(CinemaSymbol.AUDIO, stringResource(R.string.player_audio), television, Modifier.focusRequester(audioFocus).testTag("player_audio"), canSelect) {
             requestedType = C.TRACK_TYPE_AUDIO
         }
-        TrackButton(stringResource(R.string.player_subtitles), Modifier.focusRequester(textFocus).testTag("player_subtitles"), snapshot?.canSelect == true) {
+        PlayerButton(CinemaSymbol.SUBTITLES, stringResource(R.string.player_subtitles), television, Modifier.focusRequester(textFocus).testTag("player_subtitles"), canSelect) {
             requestedType = C.TRACK_TYPE_TEXT
         }
-        TrackButton(stringResource(R.string.player_quality), Modifier.focusRequester(videoFocus).testTag("player_quality"), snapshot?.canSelect == true) {
+        PlayerButton(CinemaSymbol.QUALITY, stringResource(R.string.player_quality), television, Modifier.focusRequester(videoFocus).testTag("player_quality"), canSelect) {
             requestedType = C.TRACK_TYPE_VIDEO
         }
-        TrackButton(stringResource(R.string.player_picture), Modifier.focusRequester(pictureFocus).testTag("player_picture"), true) {
+        PlayerButton(CinemaSymbol.PICTURE, stringResource(R.string.player_picture), television, Modifier.focusRequester(pictureFocus).testTag("player_picture"), true) {
             choosingPicture = true
         }
         if (!television && onMinimize != null) {
-            TrackButton(stringResource(R.string.player_minimize), Modifier.testTag("player_pip"), true, onMinimize)
+            PlayerButton(CinemaSymbol.SMALL_PLAYER, stringResource(R.string.player_minimize), false, Modifier.testTag("player_pip"), true, onClick = onMinimize)
         }
-        // Last, so the buttons used most stay in view on a narrow phone, where the row scrolls sideways.
         val sleepLabel = sleepMinutes?.let { stringResource(R.string.player_sleep_left, it) } ?: stringResource(R.string.player_sleep)
-        TrackButton(sleepLabel, Modifier.focusRequester(sleepFocus).testTag("player_sleep"), true) {
+        PlayerButton(CinemaSymbol.MOON, sleepLabel, television, Modifier.focusRequester(sleepFocus).testTag("player_sleep"), true, sleepMinutes?.toString()) {
             choosingSleep = true
         }
     }
@@ -309,6 +318,20 @@ internal fun pictureDetail(mode: PictureMode) = when (mode) {
     PictureMode.FIT -> R.string.picture_fit_detail
     PictureMode.FILL -> R.string.picture_fill_detail
     PictureMode.STRETCH -> R.string.picture_stretch_detail
+}
+
+/** Words on a TV, read from across the room; on a phone an icon whose name shows on a long press and is read aloud. */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PlayerButton(symbol: CinemaSymbol, label: String, television: Boolean, modifier: Modifier, enabled: Boolean, note: String? = null, onClick: () -> Unit) {
+    if (television) return TrackButton(label, modifier, enabled, onClick)
+    val colour = if (enabled) Cinema.Cream else Cinema.Cream.copy(alpha = .4f)
+    TooltipBox(TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above), { PlainTooltip { Text(label, fontFamily = cinemaFont()) } }, rememberTooltipState()) {
+        TextButton(onClick, modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics { contentDescription = label }, enabled = enabled, contentPadding = PaddingValues(12.dp)) {
+            CinemaIcon(symbol, tint = colour)
+            if (note != null) Text(note, Modifier.padding(start = 4.dp), color = colour, fontFamily = cinemaFont(), maxLines = 1)
+        }
+    }
 }
 
 @Composable

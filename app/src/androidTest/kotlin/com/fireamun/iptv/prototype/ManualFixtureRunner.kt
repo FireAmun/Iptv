@@ -32,6 +32,8 @@ class ManualFixtureRunner : AndroidJUnitRunner() {
         else {
             // Instrumented flows start behind an accepted first-launch agreement; LegalGateTest resets it to test the gate itself.
             LegalConsent.accept(targetContext, analytics = false)
+            // Tests look at the player for longer than a viewer does; PlayerExtrasTest checks that its controls leave by themselves.
+            com.fireamun.iptv.core.playback.PhoneControls.timeoutOverrideMs = 0
             super.onStart()
         }
     }

@@ -267,9 +267,12 @@ private fun SettingsCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-/** [notice] appears under the status line, such as the next episode once one ends; picture-in-picture hides it with the rest. */
+/**
+ * [notice] appears under the status line, such as the next episode once one ends; picture-in-picture hides it with the rest.
+ * The title and Back leave with the player's [controls]; a notice and the card over the picture stay.
+ */
 fun MobilePlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, onRetry: () -> Unit, player: @Composable (Modifier) -> Unit, hideChrome: Boolean = false, programme: String? = null,
-    notice: @Composable () -> Unit = {}, cue: PlaybackCue? = null) {
+    notice: @Composable () -> Unit = {}, cue: PlaybackCue? = null, controls: Boolean = true) {
     CinemaTheme {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             player(Modifier.fillMaxSize())
@@ -279,8 +282,8 @@ fun MobilePlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, on
                 Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = cinemaAccent(), contentColor = Cinema.Night), modifier = Modifier.testTag("playback_retry")) { Text(stringResource(R.string.mobile_retry)) }
             }
             // Picture-in-picture shows only the video.
-            if (!hideChrome) Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .88f), Color.Transparent))).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (!hideChrome) Column(Modifier.fillMaxWidth().then(if (controls) Modifier.background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = .7f), Color.Transparent))) else Modifier).safeDrawingPadding().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (controls) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     TextButton(onClick = onBack, colors = ButtonDefaults.textButtonColors(contentColor = Cinema.Cream)) {
                         CinemaIcon(CinemaSymbol.BACK, tint = Cinema.Cream); Spacer(Modifier.width(6.dp)); Text(stringResource(R.string.mobile_back))
                     }
@@ -290,7 +293,7 @@ fun MobilePlayback(title: String, status: PlaybackStatus, onBack: () -> Unit, on
                         programme?.let { Text(it, color = Cinema.Sand, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("playback_programme")) }
                     }
                 }
-                Text(stringResource(playbackMessage(status)), Modifier.testTag("playback_status"), color = if (status == PlaybackStatus.FAILED) Cinema.Dark.error else Cinema.Sand, style = MaterialTheme.typography.labelMedium)
+                if (controls) Text(stringResource(playbackMessage(status)), Modifier.testTag("playback_status"), color = if (status == PlaybackStatus.FAILED) Cinema.Dark.error else Cinema.Sand, style = MaterialTheme.typography.labelMedium)
                 notice()
             }
         }

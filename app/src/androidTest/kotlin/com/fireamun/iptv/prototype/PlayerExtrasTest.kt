@@ -20,6 +20,7 @@ import com.fireamun.iptv.core.data.XtreamConnection
 import com.fireamun.iptv.core.model.Channel
 import com.fireamun.iptv.core.model.ContentKind
 import com.fireamun.iptv.core.model.MediaAddress
+import com.fireamun.iptv.core.playback.PhoneControls
 import com.fireamun.iptv.core.playback.PlayerPreferences
 import com.fireamun.iptv.core.playback.SleepTimer
 import kotlinx.coroutines.runBlocking
@@ -51,7 +52,86 @@ class PlayerExtrasTest {
     @Test fun phoneNextEpisodeAndSleepTimer() = exercise(MobileActivity::class.java, false)
     @Test fun tvNextEpisodeAndSleepTimer() = exercise(TvActivity::class.java, true)
 
-    private fun exercise(activity: Class<out Activity>, tv: Boolean) {
+    @Test fun phoneControlsLeaveAndComeBackTogether() {
+        PhoneControls.timeoutOverrideMs = 1_500
+        try {
+            episode(MobileActivity::class.java, false) { scenario ->
+                val together = listOf("player_audio", "player_sleep", "playback_status")
+                fun awaitControls(shown: Boolean) = compose.waitUntil(15_000) {
+                    together.all { compose.onAllNodesWithTag(it).fetchSemanticsNodes().isNotEmpty() == shown } && controllerShown(scenario) == shown
+                }
+                awaitControls(false)
+                captureSyntheticPreview(instrumentation, "phone-player-controls-gone")
+                compose.onNodeWithTag("player_surface").performClick()
+                awaitControls(true)
+                compose.onNodeWithTag("player_audio").assertContentDescriptionEquals("Audio")
+                captureSyntheticPreview(instrumentation, "phone-player-controls-shown")
+                awaitControls(false)
+                // Paused, they stay for as long as it takes to choose something.
+                read(scenario) { it.pause() }
+                awaitControls(true)
+                Thread.sleep(2_500)
+                awaitControls(true)
+            }
+        } finally { PhoneControls.timeoutOverrideMs = 0 }
+    }
+
+    private fun controllerShown(scenario: ActivityScenario<Activity>): Boolean {
+        var shown = false
+        scenario.onActivity { shown = playerView(it.window.decorView)?.isControllerFullyVisible == true }
+        return shown
+    }
+
+    private fun exercise(activity: Class<out Activity>, tv: Boolean) = episode(activity, tv) { scenario ->
+        // Play now starts the next episode at once.
+        finish(scenario)
+        await("up_next")
+        compose.onNodeWithTag("up_next_title").assertTextEquals("Episode two")
+        captureSyntheticPreview(instrumentation, if (tv) "tv-up-next" else "phone-up-next")
+        activate("up_next_play", tv)
+        awaitTitle("Episode two")
+        awaitPlaying(scenario)
+
+        // Left alone, the countdown starts the next one by itself.
+        finish(scenario)
+        await("up_next")
+        compose.onNodeWithTag("up_next_title").assertTextEquals("Episode three")
+        compose.waitUntil(20_000) { compose.onAllNodesWithTag("up_next").fetchSemanticsNodes().isEmpty() }
+        awaitTitle("Episode three")
+        awaitPlaying(scenario)
+
+        // Cancel stays on the finished episode.
+        finish(scenario)
+        await("up_next")
+        activate("up_next_cancel", tv)
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("up_next").fetchSemanticsNodes().isEmpty() }
+        Thread.sleep(11_000)
+        compose.onAllNodesWithText("Episode four").assertCountEquals(0)
+        compose.onNodeWithTag("player_surface").assertExists()
+
+        // The sleep timer: pick a time, see it on the button, turn it off.
+        activate("player_sleep", tv)
+        await("player_sleep_dialog")
+        compose.onNodeWithTag("sleep_off").assertIsSelected()
+        captureSyntheticPreview(instrumentation, if (tv) "tv-sleep-timer" else "phone-sleep-timer")
+        activate("sleep_30", tv)
+        compose.waitUntil(5000) { SleepTimer.instance.minutesLeft() == 30 }
+        compose.waitUntil(5000) { compose.onAllNodesWithTag("player_sleep_dialog").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("player_sleep").assertTextContains("30", substring = true)
+        activate("player_sleep", tv)
+        await("sleep_running")
+        activate("sleep_off", tv)
+        compose.waitUntil(5000) { SleepTimer.instance.endsAt.value == null }
+
+        // When the time runs out playback closes, and the library is shown again.
+        instrumentation.runOnMainSync { SleepTimer.instance.startMillis(1500) }
+        compose.waitUntil(10_000) { compose.onAllNodesWithTag("player_surface").fetchSemanticsNodes().isEmpty() }
+        await("nav_series")
+        assertNull(SleepTimer.instance.endsAt.value)
+    }
+
+    /** Opens the first of four synthetic episodes and hands over once it plays. */
+    private fun episode(activity: Class<out Activity>, tv: Boolean, block: (ActivityScenario<Activity>) -> Unit) {
         val clip = instrumentation.context.assets.open("synthetic-test.mp4").use { it.readBytes() }
         MockWebServer().use { server ->
             server.dispatcher = seriesDispatcher(clip)
@@ -70,52 +150,7 @@ class PlayerExtrasTest {
                 compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag("channel_0") and hasText("Episode one", substring = true)).fetchSemanticsNodes().isNotEmpty() }
                 activate("channel_0", tv)
                 awaitPlaying(scenario)
-
-                // Play now starts the next episode at once.
-                finish(scenario)
-                await("up_next")
-                compose.onNodeWithTag("up_next_title").assertTextEquals("Episode two")
-                captureSyntheticPreview(instrumentation, if (tv) "tv-up-next" else "phone-up-next")
-                activate("up_next_play", tv)
-                awaitTitle("Episode two")
-                awaitPlaying(scenario)
-
-                // Left alone, the countdown starts the next one by itself.
-                finish(scenario)
-                await("up_next")
-                compose.onNodeWithTag("up_next_title").assertTextEquals("Episode three")
-                compose.waitUntil(20_000) { compose.onAllNodesWithTag("up_next").fetchSemanticsNodes().isEmpty() }
-                awaitTitle("Episode three")
-                awaitPlaying(scenario)
-
-                // Cancel stays on the finished episode.
-                finish(scenario)
-                await("up_next")
-                activate("up_next_cancel", tv)
-                compose.waitUntil(5000) { compose.onAllNodesWithTag("up_next").fetchSemanticsNodes().isEmpty() }
-                Thread.sleep(11_000)
-                compose.onAllNodesWithText("Episode four").assertCountEquals(0)
-                compose.onNodeWithTag("player_surface").assertExists()
-
-                // The sleep timer: pick a time, see it on the button, turn it off.
-                activate("player_sleep", tv)
-                await("player_sleep_dialog")
-                compose.onNodeWithTag("sleep_off").assertIsSelected()
-                captureSyntheticPreview(instrumentation, if (tv) "tv-sleep-timer" else "phone-sleep-timer")
-                activate("sleep_30", tv)
-                compose.waitUntil(5000) { SleepTimer.instance.minutesLeft() == 30 }
-                compose.waitUntil(5000) { compose.onAllNodesWithTag("player_sleep_dialog").fetchSemanticsNodes().isEmpty() }
-                compose.onNodeWithTag("player_sleep").assertTextContains("30", substring = true)
-                activate("player_sleep", tv)
-                await("sleep_running")
-                activate("sleep_off", tv)
-                compose.waitUntil(5000) { SleepTimer.instance.endsAt.value == null }
-
-                // When the time runs out playback closes, and the library is shown again.
-                instrumentation.runOnMainSync { SleepTimer.instance.startMillis(1500) }
-                compose.waitUntil(10_000) { compose.onAllNodesWithTag("player_surface").fetchSemanticsNodes().isEmpty() }
-                await("nav_series")
-                assertNull(SleepTimer.instance.endsAt.value)
+                block(scenario)
                 diagnostics.phase(TestDiagnostics.Phase.BEFORE_SCENARIO_CLOSE)
             }
             diagnostics.phase(TestDiagnostics.Phase.AFTER_SCENARIO_CLOSE)

@@ -5,7 +5,7 @@ Version 1 requirement D25 (17 November 2026): a PiP button in the phone player, 
 ## Behaviour
 
 - **Phones only.** `MobileActivity` declares `supportsPictureInPicture`; `TvActivity` never offers or enters PiP.
-- **Minimize button.** Shown in the player's control row (English "Minimize", Arabic "تصغير") when the device has the PiP feature, the PiP app-op is allowed and the current stream has a supported video track that is ready or buffering. Works while playing or paused.
+- **Minimize button.** An icon in the player's control row, which hides with the other controls, named for screen readers (English "Minimize", Arabic "تصغير") when the device has the PiP feature, the PiP app-op is allowed and the current stream has a supported video track that is ready or buffering. Works while playing or paused.
 - **Home while playing.** Android 12+ uses system auto-enter (`setAutoEnterEnabled`); Android 9–11 enter from `onUserLeaveHint`. Paused, ended or failed playback does not auto-enter.
 - **Inside PiP.** The same `PlayerView` and Media3 player stay attached; only the video shows. Title, status, retry, track menus, the native controller and resume dialogs are hidden. System play/pause reaches that player through a `MediaSession`.
 - **Back to full screen** keeps the play/pause state and position, and the controls return.
