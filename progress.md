@@ -3,6 +3,8 @@
 Last updated: 23 December 2026 (Asia/Riyadh)
 Now (23 December 2026): releasing 0.13.3 (code 18) on the owner's go-ahead: R8 shrinking (PR #92), phone player controls and faster closing (PR #93) and the phone's Home page (PR #94). The owner asked for this version change to go straight to `main` without a PR. 0.13.2 stays the Microsoft Store version. The LG TV app is skipped; Samsung and VIDAA are on hold. Next: the owner tries 0.13.3 on a phone and uploads its bundle to Google Play (before the February 2027 deadline).
 
+Microsoft Store icon (25 December 2026): the installed Store app (0.13.2) shows accent-coloured corners behind its taskbar icon, because its package has no `resources.pri` and Windows then ignores the unplated icons. `packageMsix` now builds that index with `makepri` and adds light-theme unplated icons. The index was checked in a local package; the icon has not been seen on a taskbar yet, and the Store needs a new package to get it.
+
 Phone Home page (23 December 2026): the phone opens on Home: four cards (Live TV, Movies, Series, Favourites) with their numbers, then Continue Watching with films and episodes together, latest first. The bottom bar gains Home as its first of six items. Numbers leave out hidden and locked categories. "Opens on" in Settings offers Home and defaults to it; a saved Movies, Series or Favourites is kept, but a saved Live TV is not, because the old key stored it along with any other display choice. TV and Windows still open on Live TV. The device-test runner starts on Live TV and `HomePageFlowTest` covers Home (152 cases per device).
 
 Status recorded on 12 December 2026 (kept for its evidence):
