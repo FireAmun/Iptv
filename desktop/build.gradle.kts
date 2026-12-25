@@ -174,13 +174,19 @@ val msixPublisherName = providers.gradleProperty("amar.msix.publisherName").orEl
 val msixLayout = layout.buildDirectory.dir("msix/layout")
 val msixFile = layout.buildDirectory.file("compose/binaries/main/msix/amar-iptv-$appVersion.msix")
 
-/** makeappx.exe from the newest Windows 10/11 SDK, or MAKEAPPX when set. */
-fun makeappx(): File {
-    System.getenv("MAKEAPPX")?.let { return File(it) }
+/** A tool from the newest Windows 10/11 SDK, or the file the variable of its name (MAKEAPPX, MAKEPRI) gives. */
+fun sdkTool(name: String): File {
+    System.getenv(name.uppercase())?.let { return File(it) }
     val kits = File(System.getenv("ProgramFiles(x86)") ?: "C:/Program Files (x86)", "Windows Kits/10/bin")
     return kits.listFiles().orEmpty().filter { it.name.startsWith("10.") }.sortedByDescending { it.name }
-        .map { File(it, "x64/makeappx.exe") }.firstOrNull { it.isFile }
-        ?: throw GradleException("makeappx.exe not found: install the Windows SDK or set MAKEAPPX.")
+        .map { File(it, "x64/$name.exe") }.firstOrNull { it.isFile }
+        ?: throw GradleException("$name.exe not found: install the Windows SDK or set ${name.uppercase()}.")
+}
+
+fun runSdkTool(name: String, vararg arguments: String) {
+    val process = ProcessBuilder(sdkTool(name).path, *arguments).redirectErrorStream(true).start()
+    val log = process.inputStream.bufferedReader().readText()
+    if (process.waitFor() != 0) throw GradleException("$name failed:\n$log")
 }
 
 val packageMsix = tasks.register("packageMsix") {
@@ -201,12 +207,16 @@ val packageMsix = tasks.register("packageMsix") {
         File(target, "AppxManifest.xml").writeText(file("msix/AppxManifest.xml").readText()
             .replace("@NAME@", escape(msixName.get())).replace("@PUBLISHER@", escape(msixPublisher.get()))
             .replace("@PUBLISHER_DISPLAY_NAME@", escape(msixPublisherName.get())).replace("@VERSION@", "$appVersion.0"))
+        // Windows finds the unplated taskbar icons only through this index; without it, it draws the plain logo on a
+        // square of the accent colour. Only the logos are indexed, not the app's own files.
+        val indexed = layout.buildDirectory.dir("msix/indexed").get().asFile
+        indexed.deleteRecursively()
+        copy { from("msix/Assets"); into(File(indexed, "Assets")) }
+        runSdkTool("makepri", "new", "/o", "/pr", indexed.path, "/cf", file("msix/priconfig.xml").path, "/mn", File(target, "AppxManifest.xml").path, "/of", File(target, "resources.pri").path)
         val output = msixFile.get().asFile
         output.parentFile.mkdirs()
         output.delete()
-        val result = ProcessBuilder(makeappx().path, "pack", "/o", "/d", target.path, "/p", output.path).redirectErrorStream(true).start()
-        val log = result.inputStream.bufferedReader().readText()
-        if (result.waitFor() != 0) throw GradleException("makeappx failed:\n$log")
+        runSdkTool("makeappx", "pack", "/o", "/d", target.path, "/p", output.path)
         logger.lifecycle("Microsoft Store package: ${output.path}")
     }
 }

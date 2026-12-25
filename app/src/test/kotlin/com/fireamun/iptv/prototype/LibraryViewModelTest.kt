@@ -1,9 +1,12 @@
 package com.fireamun.iptv.prototype
 
+import androidx.lifecycle.viewModelScope
 import com.fireamun.iptv.core.data.M3uParser
 import com.fireamun.iptv.core.model.ImportError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.test.*
 import org.junit.After
@@ -92,6 +95,10 @@ class LibraryViewModelTest {
             assertTrue(withContext(Dispatchers.IO) { entered.await(2, TimeUnit.SECONDS) })
             model.cancelImport()
             assertTrue("Cancelled read must be closed promptly", withContext(Dispatchers.IO) { closed.await(500, TimeUnit.MILLISECONDS) })
-        } finally { stream.close() }
+        } finally {
+            stream.close()
+            // The read ends on a real thread; left running, it would reach the main dispatcher after the reset.
+            model.viewModelScope.coroutineContext.job.cancelAndJoin()
+        }
     }
 }
